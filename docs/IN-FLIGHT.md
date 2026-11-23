@@ -9,7 +9,25 @@ trust `git log` over it.
 
 ---
 
-## Status: WATCH ONLY — Oct 29 2026 (work 04:48 → 06:25 UTC, all shipped)
+## Status: WATCH ONLY — Nov 22 2026, late (chop retention fix shipped, commit bb86c34)
+
+### Watch items
+1. **Job 91 `cleanup_chop_screener`, first run Tue 24 Nov 03:43 UTC.** Expect `succeeded` in `cron.job_run_details`
+   and exactly 2 scan dates in `cached_chop_screener` (20 and 23 Nov). §9 OPS FIX entry (Nov 22).
+2. **Cycles `full` run dispatched by hand** at 04:37 UTC Nov 23 (pipeline_status id 1638). Expect lists, analyst snapshot
+   and the 52-week report dated 2026-11-20 in `cached_cycles_reports`; it is the first `full` run since the v703 fix.
+3. **After-market 18 Nov is still `is_partial` on all 2,645 rows**: the last live write was 19:57 ET and the 20:05 settle
+   wrote nothing. The DB was quiet then (db_watchdog: 1 active connection, no lock waits; the 20:06 snapshot is missing)
+   and the cron run history is already pruned, so the cause is unknown. A re-run would be one call to
+   `aftermarket-actives` with `{"session_date":"2026-11-18","force":true}` (a writer: one at a time, §5.2a). Not done;
+   waiting on the user. Nov 4, 5 and 11 each have 337–444 partial rows (names that left the scan before the settle, the
+   known §10 item).
+
+### Cleared on Nov 22: the Oct 29 watch item below (first EST sessions)
+Verified on 2–4 Nov and every session since: pre-market last write 09:33 ET, after-market 20:05 ET, overnight 04:05 ET,
+and `is_partial` cleared by each settle (pre-market and overnight: 0 partial rows across 15 sessions).
+
+## Status (previous): WATCH ONLY — Oct 29 2026 (work 04:48 → 06:25 UTC, all shipped)
 
 Everything is shipped and verified. §8y of CLAUDE.md is the durable write-up, and the OPS CHANGE
 (Oct 29) and v698 entries in §9 are the record. The catch-up screener (34.8 min, 2,500/2,500) and
