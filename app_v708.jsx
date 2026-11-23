@@ -14217,6 +14217,9 @@ function cxCompute(H,mins,reg,nReq,sym,opt){
   var RSI=GN.map(function(gv,i){return 100-100/(1+gv/LS[i]);});
   var TR=H.map(function(b,i){return i?Math.max(b.h-b.l,Math.abs(b.h-CL[i-1]),Math.abs(b.l-CL[i-1])):b.h-b.l;});
   var ATRs=cxEwm(TR,1/14),ATR=ATRs[nH-1];
+  // ATR ladder for the boxes under the chart (v708): the lab's Wilder ATR at 14, 5, 3 and 1 candle(s) (1 = that candle's own
+  // true range), over completed candles only (a week or month in progress is left out, as in the 3/5/20 averages).
+  var nC=PART?nH-1:nH,TRc=TR.slice(0,nC),ATRL=[14,5,3,1].map(function(n){return {n:n,d:cxEwm(TRc,1/n)[nC-1]};});
   var SMA20=cxRoll(CL,20,20,cxMean),SD20=cxRoll(CL,20,20,cxStd0),ATR20=cxRoll(TR,20,20,cxMean);
   var SQV=SD20.map(function(v,i){return v===v&&ATR20[i]===ATR20[i];}),SQZ=SQV.map(function(ok,i){return ok&&(2*SD20[i]<1.5*ATR20[i]);});
   var HH=cxRoll(HI,20,20,function(w){return Math.max.apply(null,w);}),LL=cxRoll(LO,20,20,function(w){return Math.min.apply(null,w);});
@@ -14369,7 +14372,7 @@ function cxCompute(H,mins,reg,nReq,sym,opt){
     sqm:Dsqm,sqz:Dsqz,sqv:Dsqv,sqr:Dsqr,dv:sl(DV),nt:sl(NT),ats:sl(ATS),dv3:sl(AVG.dv3),dv5:sl(AVG.dv5),dv20:sl(AVG.dv20),nt3:sl(AVG.nt3),nt5:sl(AVG.nt5),nt20:sl(AVG.nt20),
     ats3:sl(AVG.ats3),ats5:sl(AVG.ats5),ats20:sl(AVG.ats20),obv:OBV,obvs:OBVS,cmf:CMFd,cmf5:CMF5d,
     DV3:DV3,DV5:DV5,DV20:DV20,NT3:NT3,NT5:NT5,NT20:NT20,AT3:AT3,AT5:AT5,AT20:AT20,CMF:CMF,CM5:CM5,
-    last:last,hi:hi_,lo:lo_,RNG:RNG,W:W,ATR:ATR,BINS:BINS,PN:PNa,PT:PTa,LV:LV,FIB:FIB,fall:fall,ih:ih,il:il,ANCH:ANCH,AV:AV,MA:MA,
+    last:last,hi:hi_,lo:lo_,RNG:RNG,W:W,ATR:ATR,ATRL:ATRL,ATRLd:H[nC-1].dEnd,BINS:BINS,PN:PNa,PT:PTa,LV:LV,FIB:FIB,fall:fall,ih:ih,il:il,ANCH:ANCH,AV:AV,MA:MA,
     FIRE:FIRE,cross:cross,HEAVY:HEAVY,READ:READ,TITLES:TITLES,SUP:SUP,REGIME:REGIME,MOM:{state:STATE,turn:TURN,reading:MREAD},
     minuteRows:M.length,minuteNv:cxSum(M.map(function(m){return m.nv;}))};
 }
@@ -14647,6 +14650,16 @@ function ChartExportPage(p){
         </div></div>;})}
     <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'POC = the busiest $'+cxG(cx.W)+' price band of the window; the % is its share of everything traded. The value area (VAL to VAH) holds 70% of the window, built outwards from the POC. On the chart, a two-colour tag means both profiles agree.'}</div>
   </div>:null;
+  var atrBox=cx?<div data-testid="cx-atr" style={{display:'flex',flexWrap:'wrap',gap:8,padding:'8px 4px 2px'}}>
+    {[['pct','ATR %',function(v){return cxFix(100*v/cx.last,2)+'%';}],['usd','ATR $',function(v){return '$'+cxFix(v,v<1?3:2);}]].map(function(bx){
+      return <div key={bx[0]} data-cx-atr={bx[0]} style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+CXP.txt2,background:CXP.grid+'80',borderRadius:4,padding:'6px 8px'}}>
+        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{bx[1]}</div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:'4px 10px'}}>
+          {cx.ATRL.map(function(r){return <div key={r.n}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{r.n===1?'Prev '+cx.un:r.n+'-'+cx.un}</div>
+            <div data-cx-atrk={r.n} style={{fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums'}}>{bx[2](r.d)}</div></div>;})}
+        </div></div>;})}
+    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'ATR = average true range (the high-low range, widened to the previous close when the '+cx.un+' gapped), Wilder-smoothed over 14, 5 or 3 '+cx.un+'s to '+cxDm(cx.ATRLd)+(cx.partial?' (the '+cx.un+' so far is left out)':'')+'; Prev '+cx.un+' = that '+cx.un+'\'s own true range. % = ATR \u00F7 last close $'+cxFix(cx.last,2)+'. The 14-'+cx.un+' figure is the one behind the \u00B11 ATR box'+(cx.partial?' (which counts the '+cx.un+' so far)':'')+'.'}</div>
+  </div>:null;
   var readings=cx?<div style={Object.assign({},paper,{padding:'10px 12px'})} data-testid="cx-readings">
     <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+(cx.partial?', '+cx.un+' to date':'')+')'}</div>
     <div style={wide?{}:{columnWidth:250,columnGap:22}}>{cx.READ.map(function(rw,ri){return <div key={ri} data-cx-read={ri} style={{marginBottom:7,breakInside:'avoid'}}>
@@ -14688,6 +14701,7 @@ function ChartExportPage(p){
             <svg width="22" height="10">{lg[2]==='box'?<rect x="3" y="1" width="16" height="8" fill={CXP.grid} stroke={lg[1]} strokeWidth="0.9"/>:<line x1="1" x2="21" y1="5" y2="5" stroke={lg[1]} strokeWidth="1.8" strokeDasharray={lg[2]}/>}</svg>{lg[0]}</span>;})}
         </div>
         {vaBox}
+        {atrBox}
       </div>
       {wide?<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 320px',gap:10,alignItems:'start'}}><div style={{minWidth:0}}>{panels}</div><div style={{position:'sticky',top:8}}>{readings}</div></div>:<div>{readings}{panels}</div>}
       <div style={paper}>

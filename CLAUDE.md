@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v707 · Nov 23 2026
+**Status at last update:** v708 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1369,7 +1369,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v707** (Nov 23 2026): Chart Export is **legible on every device**: charts drawn at their real width with px
+**Current: v708** (Nov 23 2026): Chart Export gains **ATR % and ATR $ boxes** (14 / 5 / 3 / previous day) under the chart.
+See the v708 entry. **v707** (Nov 23 2026): Chart Export is **legible on every device**: charts drawn at their real width with px
 fonts, value-area labels on tags that never overlap, and both profiles' POC / amount at POC / VAH / VAL in the legend. See
 the v707 entry. **v706** (Nov 23 2026): Chart Export gains **candle size (daily / weekly / monthly) and look-back (3 months to
 5 years)**, and matches the lab's fixed special chart v2. See the v706 entry. **v705** (Nov 23 2026): new page **Chart
@@ -1408,6 +1409,31 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v708 — Chart Export: ATR % and ATR $ boxes, 14 / 5 / 3 / previous day (Nov 23 2026)
+
+**User request:** "we don't have ATR % nor ATR $ in the lower sections; we need 14 day, 5 day, 3 day and previous day; split
+the boxes for ATR % and ATR $".
+
+**Change.** Two boxes under the value-area boxes (`data-testid="cx-atr"`, `data-cx-atr="pct|usd"`, values `data-cx-atrk`):
+14-, 5-, 3-candle and previous-candle ATR. **Definition = the lab's ATR**, Wilder-smoothed (`ewm(alpha=1/n, adjust=False)`)
+over the whole fetched history, so the 14 is exactly the number behind the ±1 ATR box; at n = 1 it is that candle's own true
+range. This matches the app's other ladder (Holy Grail v620: Wilder on every rung, % of the last close). `% = ATR ÷ last
+close`. Computed in `cxCompute` as `ATRL` (+ `ATRLd`, the last candle used). Labels follow the candle size (14-week, Prev
+month). **A week or month still in progress is left out** (as in the 3/5/20 averages), so on monthly views in mid-month the
+14-month differs slightly from the ±1 ATR box, which counts the month so far; the note under the boxes says so.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0): every value of 14 charts against
+Alpaca bars fetched separately (daily / 1Week / 1Month, `adjustment=all`, from 2015) through pandas: AMZN, SNXX, F, BIL,
+SOFI, NVDA, SNDK daily 1y, SPY 6m, TSLA 3m, NVDA W 3y, TSLA W 1y, SNXX W 5y, SPY M 5y, F M 1y (the last two with November in
+progress, dropped as intended): **0 mismatches** in the rendered text, values within 1e-6. The daily 14 also equals the lab
+oracle's ATR; TSLA 3m differed by $1.4e-7, because the lab starts its history ~240 sessions back and the recompute in 2016
+(Wilder's memory, invisible at 2 decimals; the page equals the lab). AMZN: 14-day $9.97 = the box's $246.82 ± $9.97.
+Layout at 375 / 768 / 1280: no sideways scroll, chart labels still 0 overlaps. UI tests: the first run stopped on a harness
+exception whose output was not kept; the re-run passed 11 of 11.
+
+FULL SWEEP: app_v707 → app_v708, banner v708, package.json 7.0.8 + lock (both copies), build clean, preflight 0 failures
+0 warnings.
 
 ### v707 — Chart Export: legible labels on every device; both value areas in the legend (Nov 23 2026)
 
