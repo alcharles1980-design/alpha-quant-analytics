@@ -14378,6 +14378,9 @@ function cxCompute(H,mins,reg,nReq,sym,opt){
 }
 
 // --------------------------- drawing (SVG, on the chart's own light paper) ---------------------------
+// v710: the last trade, coloured by its move against the previous close (darker than the candle colours so white text reads)
+function cxNowCol(pr,last){return pr>=last?'#0e7c56':'#c0392b';}
+var CX_TF=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 var CXP={surf:'#fcfcfb',txt:'#0b0b0b',txt2:'#52514e',grid:'#e4e3df',up:'#1baf7a',dn:'#e34948',c1:'#2a78d6',c2:'#eb6834',vio:'#6250d6',goldz:'#eda100',fibc:'#a86f00'};
 function cxNice(lo,hi,n){var span=hi-lo;if(!(span>0))return [lo];var raw=span/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),st=mag;
   [1,2,2.5,5,10].some(function(m){if(m*mag>=raw){st=m*mag;return true;}return false;});
@@ -14471,8 +14474,9 @@ function CxFit(pp){var ref=useRef(null),s=useState(0),w=s[0],setW=s[1],sf=useSta
 function CxPrice(pp){
   var cx=pp.cx,VW=pp.vw,fs=pp.fs,N=cx.N,W=cx.W,nar=VW<480;
   var HT=nar?500:(VW<820?560:620),T=10,B=fs+12,PH=HT-T-B,ft=fs-1,ff=fs-2,fp=fs-2,ftg=fs-1;
-  var ymin=cx.lo-0.06*cx.RNG,ymax=cx.hi+0.25*cx.RNG,ys=function(v){return T+(ymax-v)/(ymax-ymin)*PH;};
-  var tks=cxNice(ymin,ymax,Math.max(5,Math.min(14,Math.round(PH/(fs*3.4))))),tkf=function(tv){return String(+tv.toPrecision(12));},lastTxt=cxFix(cx.last,2);
+  var lvP=pp.live&&isFinite(pp.live.p)?pp.live.p:null;   // v710: the last trade, drawn beside the previous close
+  var ymin=Math.min(cx.lo,lvP!=null?lvP:cx.lo)-0.06*cx.RNG,ymax=Math.max(cx.hi,lvP!=null?lvP:cx.hi)+0.25*cx.RNG,ys=function(v){return T+(ymax-v)/(ymax-ymin)*PH;};
+  var tks=cxNice(ymin,ymax,Math.max(5,Math.min(14,Math.round(PH/(fs*3.4))))),tkf=function(tv){return String(+tv.toPrecision(12));};
   var L=Math.ceil(Math.max.apply(null,tks.map(function(tv){return cxTW(tkf(tv),ft);}))+9);   // v709: sized by the tick labels only
   var FF=[0,0.236,0.382,0.5,0.618,0.786,1.0],fibTxt=function(f){return cxG((100*f).toFixed(1))+'%'+(nar?' ':'  ')+'$'+cxFix(cx.FIB[f],2);};
   var xmin=-0.8,xmax=N+0.9+3.6*N/30,xe=N+0.55*Math.max(1,N/30),sh=nar?0.64:0.66,rIn=(xmax-xe)/(xmax-xmin)*sh;
@@ -14480,9 +14484,14 @@ function CxPrice(pp){
   var LG=Math.max(10,(fibW+9-rIn*(VW-L))/(1-rIn)),GAP=6;   // the Fib labels start inside the panel's right margin and run into this gutter
   var PRW=(VW-L-LG)*sh,PFW=(VW-L-LG-PRW-2*GAP)/2,X1=L+PRW,xs=function(i){return L+(i-xmin)/(xmax-xmin)*PRW;};
   var el=[],top=[],k=0,bw=(N<=40?0.64:(N<=120?0.7:0.75))*PRW/(xmax-xmin),lw=N<=40?1.1:(N<=120?0.8:0.55),ycl=ys(cx.last),th=ft+6;
-  var lcw=cxTW(lastTxt,ft,700),cw=lcw+8,cx0=Math.max(1,L-3-cw),cRight=cx0+cw+5;   // close tag: against the axis if it fits, else from the left edge into the chart
+  // axis tags (v710): the previous close (dark) and the last trade (green up / red down against that close), against the axis if they fit,
+  // else from the left edge into the chart; pushed apart when the two prices sit close, each joined to its line
+  var nowCol=lvP==null?null:cxNowCol(lvP,cx.last),ax=[{k:'close',y:ycl,txt:(nar?'Prev ':'Prev close ')+cxFix(cx.last,2),fill:CXP.txt,fg:CXP.surf}];
+  if(lvP!=null)ax.push({k:'now',y:ys(lvP),txt:'Now '+cxFix(lvP,lvP<1?4:2),fill:nowCol,fg:'#ffffff'});
+  ax.forEach(function(a){a.tw=cxTW(a.txt,ft,700);a.cw=a.tw+8;a.x0=Math.max(1,L-3-a.cw);a.R=a.x0+a.cw+5;a.h=th;});
+  cxStack(ax,1,T,T+PH);
   tks.forEach(function(tv){var yy=ys(tv);el.push(<line key={'g'+(k++)} x1={L} x2={VW} y1={yy} y2={yy} stroke={CXP.grid} strokeWidth={0.7}/>);
-    if(Math.abs(yy-ycl)>th*0.95)el.push(<text key={'t'+(k++)} x={L-5} y={yy+ft*0.36} textAnchor="end" fontSize={ft} fill={CXP.txt2}>{tkf(tv)}</text>);});
+    if(ax.every(function(a){return Math.abs(yy-a.py)>th*0.95;}))el.push(<text key={'t'+(k++)} x={L-5} y={yy+ft*0.36} textAnchor="end" fontSize={ft} fill={CXP.txt2}>{tkf(tv)}</text>);});
   // Fibonacci band and lines; labels pushed apart if two levels sit close
   var fst=Math.min(cx.ih,cx.il),F5=cx.FIB[0.5],F6=cx.FIB[0.618];
   el.push(<rect key="fz" x={xs(fst)} y={ys(Math.max(F5,F6))} width={xs(xe)-xs(fst)} height={Math.abs(ys(F5)-ys(F6))} fill={CXP.goldz} opacity={0.13}/>);
@@ -14508,6 +14517,8 @@ function CxPrice(pp){
   // last close (a tag on the price axis) and the next-session +/-1 ATR box
   el.push(<line key="lc" x1={L} x2={VW} y1={ycl} y2={ycl} stroke={CXP.txt2} strokeWidth={0.8} strokeDasharray="1 2"/>);
   var w=Math.max(1,N/30);el.push(<rect key="atr" x={xs(N-0.42*w)} y={ys(cx.last+cx.ATR)} width={xs(N+0.42*w)-xs(N-0.42*w)} height={ys(cx.last-cx.ATR)-ys(cx.last+cx.ATR)} fill={CXP.grid} stroke={CXP.txt2} strokeWidth={0.9} opacity={0.9}/>);
+  if(lvP!=null){var yn=ys(lvP);el.push(<line key="nowl" x1={L} x2={VW} y1={yn} y2={yn} stroke={nowCol} strokeWidth={1} strokeDasharray="5 3"/>);
+    el.push(<circle key="nowd" data-cx-nowdot="1" cx={xs(N)} cy={yn} r={3.4} fill={nowCol} stroke={CXP.surf} strokeWidth={1}/>);}   // where the price is now, in the next-session column beside the ATR box
   var lastX=-1e9;cxXticks(cx).forEach(function(tk,ti){var xx=xs(tk.i),hw=cxTW(tk.label,ft)/2;if(xx-hw<lastX+6||xx-hw<L-4)return;lastX=xx+hw;   // drop a label that would run into the previous one
     el.push(<text key={'x'+ti} x={xx} y={HT-6} textAnchor="middle" fontSize={ft} fill={CXP.txt2}>{tk.label}</text>);});
   var dW=cxDecW(W),sp=function(v){return '$'+cxFix(v,dW);},band=function(v){return sp(v)+'-'+cxFix(v+W,dW);};
@@ -14535,12 +14546,13 @@ function CxPrice(pp){
     else{tags.push({y:yv(a),t:tx(a),cols:[CXP.c1],k:'n'+z[0],b:P});tags.push({y:yv(b),t:tx(b),cols:[CXP.c2],k:'t'+z[0],b:P});}});
   tags.forEach(function(tg){tg.h=ftg+5;tg.w=tagW(tg.t,tg.cols.length,ftg,tg.b);});
   var xl=L+12;cxStack(tags,2,T,T+PH).forEach(function(tg){var lc=tg.cols.length>1?CXP.txt2:tg.cols[0],
-      x=Math.abs(tg.py-ycl)<(tg.h+th)/2+1?Math.max(xl,cRight+4):xl;   // level with the close tag: start right of it
+      x=ax.reduce(function(m,a){return Math.abs(tg.py-a.py)<(tg.h+th)/2+1?Math.max(m,a.R+(Math.abs(a.py-a.y)>0.5?9:4)):m;},xl);   // level with an axis tag: start right of it
     top.push(<line key={'pl'+tg.k} x1={L+1} y1={tg.y} x2={x} y2={tg.py} stroke={lc} strokeWidth={1}/>);
     drawTag('pt'+tg.k,'price',x,tg.py,tg.w,tg.t,tg.cols,ftg,tg.b,lc);});
-  top.push(<rect key="lcr" data-cx-lbl="close" x={cx0} y={ycl-th/2} width={cw} height={th} rx={2} fill={CXP.txt}/>);
-  top.push(<path key="lcp" d={'M'+(cx0+cw)+' '+(ycl-th/2)+' L'+(cx0+cw+5)+' '+ycl+' L'+(cx0+cw)+' '+(ycl+th/2)+' Z'} fill={CXP.txt}/>);
-  top.push(<text key="lctx" x={cx0+cw-4} y={ycl+ft*0.36} textAnchor="end" fontSize={ft} fontWeight={700} fill={CXP.surf} textLength={lcw} lengthAdjust="spacingAndGlyphs">{lastTxt}</text>);
+  ax.forEach(function(a){if(Math.abs(a.py-a.y)>0.5)top.push(<line key={'axc'+a.k} x1={a.R-1} y1={a.py} x2={a.R+6} y2={a.y} stroke={a.fill} strokeWidth={1.2}/>);
+    top.push(<rect key={'axr'+a.k} data-cx-lbl={a.k} x={a.x0} y={a.py-th/2} width={a.cw} height={th} rx={2} fill={a.fill}/>);
+    top.push(<path key={'axp'+a.k} d={'M'+(a.x0+a.cw)+' '+(a.py-th/2)+' L'+(a.x0+a.cw+5)+' '+a.py+' L'+(a.x0+a.cw)+' '+(a.py+th/2)+' Z'} fill={a.fill}/>);
+    top.push(<text key={'axt'+a.k} x={a.x0+a.cw-4} y={a.py+ft*0.36} textAnchor="end" fontSize={ft} fontWeight={700} fill={a.fg} textLength={a.tw} lengthAdjust="spacingAndGlyphs">{a.txt}</text>);});
   return <svg viewBox={'0 0 '+VW+' '+HT} width="100%" data-cx-price="1" style={{display:'block',fontFamily:F}}>{el}{top}</svg>;
 }
 var CX_GUIDE=[["THE PRICE CHART", "Daily candles", "One candle a day. The body runs from the open to the close: hollow green = closed above the open, filled red = closed below it. The thin wick shows the day's high and low. The dotted grey line is the last close (or the price now, during a session).", "Read the trend and the size of the daily swings. Long wicks mark prices that were tried and rejected in the day."], [null, "Volume profiles (the two side panels; blue and orange lines)", "How many dollars (blue) and how many trades (orange) changed hands at each price over the whole window. POC is the busiest price band. VAH and VAL fence in the middle 70% of the activity, the value area; the darker bars sit inside it.", "While price stays inside the value area it tends to drift back to the POC, and VAH and VAL often act as resistance and support. A close outside the value area that holds means a new price is being accepted. Where blue and orange differ, big tickets and the crowd of small trades are busiest at different prices."], [null, "Fibonacci retracement (brown dashed lines, gold band)", "The window's main swing, from its high to its low (or low to high), cut at 23.6, 38.2, 50, 61.8 and 78.6%. The gold band is 50 to 61.8%.", "Levels where a bounce or a pullback often pauses or turns. Places to watch, not tested signals."], [null, "Anchored VWAPs (three coloured lines, dot = latest)", "The average price paid by everyone who bought since a chosen point: the start of the window, its high and its low (or its biggest opening gap when the low is very recent).", "Price above a line: the average buyer since that point is in profit, which tends to give support. Below it: they are at a loss, and selling at break-even can cap rallies. Taking back the line anchored at the high says the fall has been absorbed."], [null, "Moving averages (grey = 20-day, black = 50-day)", "The average close of the last 20 and the last 50 sessions, with their latest values in the legend.", "Price above a rising 20-day average = a short-term uptrend; below a falling one = a downtrend. The 50-day is the slower trend. A close back above the 20-day is the first trend-level sign that a turn is real. On the four lists the averages, their order and their crosses did not forecast direction (EXP-0167), but below the 50-day daily ranges ran 8-15% larger."], [null, "Next-session boxes (right edge of the price chart)", "After the close: grey = \u00b11 ATR, the average daily range over 14 days; gold = the move the options market is pricing for the next session. During a session they show the lab's 9 am fan and its latest update instead: the 80% range for today's close.", "A realistic range to plan around. The lab's fans are tested forecasts, scored every day; ATR is a rule of thumb."], ["VOLUME AND PARTICIPATION", "Averages on these panels and on net buying", "Gold = 3-day, violet = 5-day, black = 20-day, each labelled at the right with its latest value. They use finished sessions only. The right-hand title gives the gaps: 3-day vs 5-day and 5-day vs 20-day.", "3-day above 5-day above 20-day = building. The reverse = fading. The 3-day line turns first."], [null, "Dollar volume", "The money traded each day: shares x the day's average price. Green bar = up day, red = down day; hatched = today so far.", "Shows whether interest is growing. Dollars, not shares: when the price falls, the share count rises even if no more money is moving. A healthy rise has more dollars on up days than on down days (the ratio is in the readings)."], [null, "Trades per day", "The number of separate trades each day.", "More trades = more people taking part. Trades rising while the average size falls = small traders piling in."], [null, "Average trade size", "Dollar volume divided by the number of trades. The orange line is each day.", "A rising size suggests bigger players (funds) are more active; a falling size points to small traders. Note which way the price moves when the size jumps."], ["FLOWS", "On-balance volume in $ (violet; dashed = 20-day average)", "A running total: add the day's dollar volume when it closes above the previous close, subtract it when it closes below. It starts at 0 at the left edge.", "The slope shows whether money comes in on up days or down days. Crossing above the dashed line = buying pressure building; below it = fading. On-balance volume rising while the price falls (or the reverse) is a divergence that often comes before a turn."], [null, "Money flow in $ (Chaikin; bars 20-day, violet line 5-day)", "Each day scores from +1 (closed at its high) to -1 (closed at its low), weighted by its dollar volume, then averaged over 20 days (bars) and 5 days (line). The dotted lines at \u00b10.1 mark strong readings.", "Positive = closes near the highs on heavy money (buyers in control); negative = closes near the lows. The 5-day line turns first: crossing up through the bars is an early sign of buyers returning."], [null, "Net buying inside the day ($ a day and % of $ traded)", "Each trade is matched to the bid and ask at that moment: above the middle = a buyer paying up (a buy), below = a seller hitting the bid (a sell). Net buying = buys minus sells in dollars; the % divides by all dollars traded. Very busy names use the simpler tick rule instead (a trade above the previous trade = a buy).", "Shows who was pushing during the day. Steady negatives = sellers in charge. The 3-day line rising above the 5-day and 20-day = selling easing or buying taking over; the readings box gives the gaps in points. It describes what happened, not what comes next."], [null, "Buy vs sell trades (number; bars = each day, lines = 3-, 5- and 20-day)", "The same classified trades as net buying, counted instead of weighed: buy trades minus sell trades, as a % of all of them. Every trade counts once, whatever its size.", "Compare with net buying: many buy trades but net selling in $ = many small buyers against fewer, larger sellers (and the reverse). It counts trades, not people: one big order is often sliced into many prints."], [null, "Net buying by trade size (blue = trades of $100k+, orange = under $10k)", "Net buying worked out separately for big prints ($100,000 or more each) and small ones (under $10,000), each as a % of the dollars traded in that size. Dots = each day, bold = 5-day, dashed = 20-day; the title gives the big prints' share of all dollars traded.", "Big and small pulling the same way = broad pressure; big buying while small sells (or the reverse) = larger players taking the other side of the crowd. Big orders are often split into small prints, so blue shows only the part of institutional flow that trades in one piece. Description, not tested as a forecast."], ["OPTIONS", "Put / call volume (orange; black line = 10-day average)", "Put contracts traded divided by call contracts traded, expiries up to 60 days out.", "Above 1 = more puts (hedging or bets on a fall); below about 0.7 = calls dominate (bets on a rise). Extremes often come near turning points, so read the bar against the 10-day line, not alone."], [null, "Options skew (violet dots; bold line = 5-day)", "The implied volatility of a 25-delta put minus that of a 25-delta call, on the first expiry at least 7 days out, in volatility points.", "Positive = traders pay extra for protection against a fall. Rising skew = fear building; falling skew = calm returning or upside being chased."], ["MOMENTUM", "MACD (12, 26, 9)", "The 12-day average price minus the 26-day average (both exponential), in violet. The dashed signal line is its 9-day average; the bars are the gap between the two.", "Crossing above the signal = momentum turning up; below = turning down. Above zero = the short-term trend is up. Shrinking bars = momentum fading before a cross."], [null, "TTM squeeze (dots on the zero line; bars = momentum)", "Shows when the price is coiling. The squeeze is on (black dots) when the Bollinger bands (20-day average \u00b1 2 standard deviations) sit inside the Keltner channel (20-day average \u00b1 1.5 average daily ranges): the swings have gone unusually quiet. Hollow dots = off. A large green or red dot marks the day it fired: the first day off after a squeeze, coloured by the momentum. The bars are momentum: where the close sits against the middle of its 20-day range, smoothed with a 20-day straight-line fit. Strong green = above zero and rising; light green = above zero but falling; strong red = below zero and falling; light red = below zero but rising (the same four states as the cyan, blue, red and yellow bars on Thinkorswim).", "Quiet spells tend to end in a bigger move. When the squeeze fires, the bars hint at the direction: above zero and rising = up, below zero and falling = down. Light bars warn the push is fading. Many traders wait for the fire rather than guess during the squeeze. The lab has not tested it."], [null, "RSI (14, Wilder)", "The balance of up moves and down moves over 14 days, on a 0-100 scale.", "Above 70 = stretched up (overbought), below 30 = stretched down (oversold), 50 = the midline. A higher RSI low while the price makes a lower low is a positive divergence."], ["READINGS", "Readings box (right of the panels)", "The latest value of every panel in words and numbers, with the 3-, 5- and 20-day comparisons.", "The quick read on a phone: start here, then check the panel behind any line that stands out."], [null, "Regime line (second line of the readings)", "Two parts. The trend state, from the 20- and 50-day averages: uptrend = price above a rising 20-day and the 20-day above the 50-day; pullback = price below the 20-day while the 20-day is above the 50-day; recovery = price above the 20-day while the 20-day is below the 50-day; downtrend = price below a falling 20-day and the 20-day below the 50-day; sideways = anything else. Then the lab's volatility label (compression, normal, elevated or extreme) and its days in that label, with the exit-rule label when it differs. SNXX shows Sandisk's label, as it is 2x Sandisk; names without a validated model, such as recent listings, show none.", "The volatility label is tested: it ranks the next day's volatility correctly and its shift warnings flag most changes about 3 sessions early, so it tells you how big moves are likely to be. The trend state only describes: direction did not carry over from one period to the next (D-048)."], [null, "Momentum scorecard (first line of the readings)", "12 checks, each up or down. State (7): close vs the 20-day average, that average's slope over 5 sessions, MACD vs zero, RSI vs 50, the TTM bars above or below zero, 20-day money flow (beyond \u00b10.05) and 20-day net buying. Turn (5): MACD vs its signal, the TTM bars rising or falling, 5-day vs 20-day money flow, on-balance volume vs its 20-day average, and 5-day vs 20-day net buying.", "State says where momentum is; Turn says which way it is changing. State mostly down with Turn mostly up = a turn is starting (confirmed when the State checks follow); both up = positive and strengthening; State up with Turn down = starting to fade. It describes; the lab's momentum and ranking rules did not forecast (EXP-0191, EXP-0192)."], ["PUTTING IT TOGETHER", "When momentum is building", "The momentum scorecard counts these for you. Buying is building when several agree: price above a rising 20-day average; net buying 3-day above 5-day above 20-day; the 5-day money flow line above its bars and rising through 0; on-balance volume above its dashed line; dollar volume higher on up days; MACD above its signal; a TTM squeeze firing with momentum above zero and rising; RSI rising through 50; price above the anchored VWAPs. The mirror image says selling is building. One reading on its own is weak.", "The lab's fans and touch odds are tested forecasts, scored every day. The other panels describe what has happened; the lab has not tested them as forecasts."]];
@@ -14561,6 +14573,7 @@ function ChartExportPage(p){
   var s6=useState(false),busy=s6[0],setBusy=s6[1];
   var s7=useState(false),showGuide=s7[0],setShowGuide=s7[1];
   var s8=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s8[0],setWinW=s8[1];
+  var s9=useState(null),live=s9[0],setLive=s9[1];   // v710: the last trade {sym,p,t,feed} or {sym,none}
   var reqRef=useRef(0);
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
   var phone=winW<760,wide=winW>=1024,FS=winW<480?10.5:(winW<760?11:(winW<1024?11.5:12.5));   // chart text in px (v707: charts drawn at their real width)
@@ -14613,6 +14626,17 @@ function ChartExportPage(p){
     finally{if(myReq===reqRef.current)setBusy(false);}
   };
   useEffect(function(){if(p.initialTicker&&p.alpKey&&p.alpSecret&&!cx&&!busy)load(p.initialTicker,cand,look);},[p.initialTicker,p.alpKey,p.alpSecret]);
+  // v710: the last trade = the newer of the consolidated tape (4 am-8 pm ET) and Blue Ocean (overnight), every 30 s while the page is visible.
+  // A failed pull keeps the last price shown, with its time; nothing is drawn until one arrives.
+  useEffect(function(){if(!cx||!p.alpKey||!p.alpSecret)return;var sym=cx.sym,dead=false;
+    var pull=function(){if(typeof document!=='undefined'&&document.hidden)return;
+      Promise.all(['sip','boats'].map(function(fd){return alp('/v2/stocks/trades/latest?feed='+fd+'&symbols='+encodeURIComponent(sym)).then(function(j){
+        var tr=j&&j.trades?j.trades[sym]:null,tt=tr?Date.parse(tr.t):NaN;return tr&&+tr.p>0&&isFinite(tt)?{p:+tr.p,t:tt,feed:fd}:null;}).catch(function(){return null;});}))
+      .then(function(rs){if(dead)return;var best=null;rs.forEach(function(r){if(r&&(!best||r.t>best.t))best=r;});
+        setLive(function(o){return best?{sym:sym,p:best.p,t:best.t,feed:best.feed}:(o&&o.sym===sym&&!o.none?o:{sym:sym,none:true});});
+        try{window.__cxLive=best?{sym:sym,p:best.p,t:best.t,feed:best.feed}:null;}catch(e5){}});};
+    var onVis=function(){if(!document.hidden)pull();};pull();var iv=setInterval(pull,30000);document.addEventListener('visibilitychange',onVis);
+    return function(){dead=true;clearInterval(iv);document.removeEventListener('visibilitychange',onVis);};},[cx,p.alpKey,p.alpSecret]);
   var go=function(){var sym=tk.trim().toUpperCase();try{history.replaceState(null,'','#chartexport:'+sym);}catch(e4){}load(sym,cand,look);};   // replaceState: no hashchange, so the deep-link loader does not fire a second load
   var card={background:C.bgCard,border:'1px solid '+C.border,borderRadius:10,padding:phone?10:14,marginBottom:12};
   var paper={background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.grid,borderRadius:8,padding:phone?'6px 2px':'10px 10px',marginBottom:10};
@@ -14648,10 +14672,25 @@ function ChartExportPage(p){
       <div key="rs" style={paper}>{ttl('RSI (14, Wilder): above 70 overbought, below 30 oversold',cx.TITLES.ar,'ar')}{PP({N:N,h:150,ymin:10,ymax:90,ticks:[30,50,70],band:[30,70],lines:[{vals:cx.rsi,color:CXP.vio,w:1.8}],
         hlines:[{y:30,dash:'4 3'},{y:70,dash:'4 3'}]},true)}</div>];
   }
+  var liveOk=cx&&live&&live.sym===cx.sym&&!live.none?live:null;
+  var nowStrip=null;
+  if(cx){var nwhen=null,nchg=null,ncol=null;
+    if(liveOk){var nd=liveOk.p-cx.last,ndp=liveOk.p<1?4:2,sg=nd>=0?'+':'\u2212',tdE=cxEt(liveOk.t).date;ncol=cxNowCol(liveOk.p,cx.last);
+      nchg=sg+'$'+cxFix(Math.abs(nd),ndp)+' ('+sg+cxFix(Math.abs(100*nd/cx.last),2)+'%)';
+      nwhen='last trade '+(tdE===cxEt(Date.now()).date?'':cxDm(tdE)+' ')+CX_TF.format(new Date(liveOk.t))+' ET'+(liveOk.feed==='boats'?', overnight':'');}
+    var sw=function(c){return <span style={{display:'inline-block',width:11,height:11,borderRadius:2,background:c,flex:'none'}}/>;};
+    nowStrip=<div data-testid="cx-now" style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'3px 18px',padding:'4px 4px 2px',fontSize:phone?12.5:13.5,fontVariantNumeric:'tabular-nums'}}>
+      <span style={{display:'inline-flex',alignItems:'center',gap:6}}>{sw(CXP.txt)}{'Prev close '+cxDm(cx.d1)}<b data-cx-prev>{'$'+cxFix(cx.last,2)}</b></span>
+      {liveOk?<span style={{display:'inline-flex',alignItems:'center',flexWrap:'wrap',gap:'0 6px'}}>{sw(ncol)}{'Now'}<b data-cx-nowp>{'$'+cxFix(liveOk.p,liveOk.p<1?4:2)}</b>
+        <b data-cx-chg style={{color:ncol}}>{nchg}</b><span data-cx-when style={{color:CXP.txt2,fontSize:phone?10.5:11.5}}>{nwhen+' \u00B7 updates every 30 s'}</span></span>
+        :<span data-cx-when style={{color:CXP.txt2}}>{live&&live.sym===cx.sym&&live.none?'Now: no trade price from Alpaca at the moment':'Now: loading the last trade\u2026'}</span>}
+    </div>;}
   var legend=cx?[['Fib '+(cx.fall?cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)+' to '+cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2):cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2)+' to '+cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)),CXP.fibc,'8 2 1.5 2']]
     .concat(cx.ANCH.map(function(an){return ['AVWAP '+an.label+' $'+cxFix(cx.AV[an.label],2),an.col,an.dash];}))
     .concat(Object.keys(cx.MA).map(function(k2){return [k2+'-'+cx.un+' average $'+cxFix(cx.MA[k2],2),k2==='20'?CXP.txt2:CXP.txt,null];}))
-    .concat([['Last close $'+cxFix(cx.last,2),CXP.txt2,'1 2'],['Next '+cx.un+' \u00B11 ATR $'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2),CXP.txt2,'box']]):[];
+    .concat([['Prev close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2),CXP.txt2,'1 2']])
+    .concat(liveOk?[['Now $'+cxFix(liveOk.p,liveOk.p<1?4:2)+' (last trade)',cxNowCol(liveOk.p,cx.last),'5 3']]:[])
+    .concat([['Next '+cx.un+' \u00B11 ATR $'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2),CXP.txt2,'box']]):[];
   var vaBox=cx?<div data-testid="cx-va" style={{display:'flex',flexWrap:'wrap',gap:8,padding:'8px 4px 2px'}}>
     {[['notional',CXP.c1,'by $ traded (blue)'],['trades',CXP.c2,'by trade count (orange)']].map(function(z){var lv=cx.LV[z[0]],dol=z[0]==='notional';
       var items=[['poc','Point of control (POC)','$'+cxFix(lv.poc,2)+' to $'+cxFix(lv.poc+cx.W,2)],
@@ -14673,7 +14712,7 @@ function ChartExportPage(p){
           {cx.ATRL.map(function(r){return <div key={r.n}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{r.n===1?'Prev '+cx.un:r.n+'-'+cx.un}</div>
             <div data-cx-atrk={r.n} style={{fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums'}}>{bx[2](r.d)}</div></div>;})}
         </div></div>;})}
-    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'ATR = average true range (the high-low range, widened to the previous close when the '+cx.un+' gapped), Wilder-smoothed over 14, 5 or 3 '+cx.un+'s to '+cxDm(cx.ATRLd)+(cx.partial?' (the '+cx.un+' so far is left out)':'')+'; Prev '+cx.un+' = that '+cx.un+'\'s own true range. % = ATR \u00F7 last close $'+cxFix(cx.last,2)+'. The 14-'+cx.un+' figure is the one behind the \u00B11 ATR box'+(cx.partial?' (which counts the '+cx.un+' so far)':'')+'.'}</div>
+    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'ATR = average true range (the high-low range, widened to the previous close when the '+cx.un+' gapped), Wilder-smoothed over 14, 5 or 3 '+cx.un+'s to '+cxDm(cx.ATRLd)+(cx.partial?' (the '+cx.un+' so far is left out)':'')+'; Prev '+cx.un+' = that '+cx.un+'\'s own true range. % = ATR \u00F7 the previous close $'+cxFix(cx.last,2)+'. The 14-'+cx.un+' figure is the one behind the \u00B11 ATR box'+(cx.partial?' (which counts the '+cx.un+' so far)':'')+'.'}</div>
   </div>:null;
   var readings=cx?<div style={Object.assign({},paper,{padding:'10px 12px'})} data-testid="cx-readings">
     <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+(cx.partial?', '+cx.un+' to date':'')+')'}</div>
@@ -14686,7 +14725,7 @@ function ChartExportPage(p){
       <h2 style={{margin:0,fontSize:phone?18:22,color:C.txtBright}}>Chart Export</h2></div>
     <div style={card}>
       <div style={{fontSize:12.5,color:C.txtDim,marginBottom:8,lineHeight:1.45}}>The lab's special chart (saved version v2), drawn here from Alpaca SIP bars, on daily, weekly or monthly candles: price with volume profiles, Fibonacci,
-        anchored VWAPs and moving averages, dollar volume, trades and trade size, on-balance volume, money flow, MACD, TTM squeeze, RSI, the readings and the guide. Sessions run to the last finished one (8 pm ET).</div>
+        anchored VWAPs and moving averages, dollar volume, trades and trade size, on-balance volume, money flow, MACD, TTM squeeze, RSI, the readings and the guide. Sessions run to the last finished one (8 pm ET); Now is the last trade, refreshed every 30 s.</div>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
         <input value={tk} onChange={function(ev){setTk(ev.target.value.toUpperCase());}} onKeyDown={function(ev){if(ev.key==='Enter')go();}} placeholder="Ticker"
           style={{width:110,background:C.bgInput,color:C.txt,border:'1px solid '+C.border,borderRadius:6,padding:'7px 9px',fontSize:15,textTransform:'uppercase'}}/>
@@ -14710,13 +14749,14 @@ function ChartExportPage(p){
         <div data-testid="cx-suptitle" style={{fontWeight:700,fontSize:phone?13:15,padding:'2px 4px'}}>{cx.SUP}</div>
         <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, '+cx.barMin+'-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL); POC = most-traded $'+cxG(cx.W)+' band. Alpaca SIP, split/dividend adjusted.'}</div>
         <div style={{fontSize:phone?11:12.5,fontWeight:600,padding:'0 4px'}}>{({D:'Daily',W:'Weekly',M:'Monthly'})[cx.unit]+' candles (hollow = up '+cx.un+'); blue lines = $ traded profile, orange = trade count'+(cx.partial?'; the last candle is the '+cx.un+' so far':'')}</div>
-        <CxFit h={560} render={function(w){return <CxPrice cx={cx} vw={w} fs={FS}/>;}}/>
+        {nowStrip}
+        <CxFit h={560} render={function(w){return <CxPrice cx={cx} vw={w} fs={FS} live={liveOk}/>;}}/>
         <div style={{display:'flex',flexWrap:'wrap',gap:'4px 14px',padding:'6px 4px 2px',fontSize:phone?10.5:11.5}}>
           {legend.map(function(lg,li){return <span key={li} style={{display:'inline-flex',alignItems:'center',gap:5}}>
             <svg width="22" height="10">{lg[2]==='box'?<rect x="3" y="1" width="16" height="8" fill={CXP.grid} stroke={lg[1]} strokeWidth="0.9"/>:<line x1="1" x2="21" y1="5" y2="5" stroke={lg[1]} strokeWidth="1.8" strokeDasharray={lg[2]}/>}</svg>{lg[0]}</span>;})}
         </div>
-        {vaBox}
         {atrBox}
+        {vaBox}
       </div>
       {wide?<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 320px',gap:10,alignItems:'start'}}><div style={{minWidth:0}}>{panels}</div><div style={{position:'sticky',top:8}}>{readings}</div></div>:<div>{readings}{panels}</div>}
       <div style={paper}>

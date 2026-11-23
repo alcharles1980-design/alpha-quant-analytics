@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v709 · Nov 23 2026
+**Status at last update:** v710 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -247,7 +247,8 @@ Ask for a **fresh short-lived PAT** and tell the user to revoke it after the ses
    **6.3.2** against a `package.json` of **6.8.1** — ~49 versions of drift, harmless in itself
    (no dependency changed, only the version field) but a check that always warns is a check
    that gets ignored (§5.6a). Easiest correct order: bump `package.json`, run `npm install`,
-   commit whatever it rewrites.
+   commit whatever it rewrites. **The version is the app number's digits with dots: v709 = 7.0.9, v710 = 7.1.0**
+   (preflight joins the digits, so `7.0.10` reads as 7010 and warns).
 4. `npm install` if `node_modules` is absent (not committed), then `npm run build`
 5. **`npm run preflight`** — version consistency (app_vN vs the `build.js` banner
    vs `package.json`), route/menu parity, and scope-aware duplicate definitions.
@@ -1375,7 +1376,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v709** (Nov 23 2026): Chart Export's price chart **starts 44 px from a phone's edge instead of 76** (left gutter
+**Current: v710** (Nov 23 2026): Chart Export shows the **previous close and the price now** (the last trade, refreshed every 30 s)
+on the price chart and in a line above it, and the ATR boxes sit above the value-area boxes. See the v710 entry. **v709** (Nov 23 2026): Chart Export's price chart **starts 44 px from a phone's edge instead of 76** (left gutter
 sized by the tick labels only), and labels are measured by the same SVG engine that draws them. See the v709 entry. **v708** (Nov 23 2026): Chart Export gains **ATR % and ATR $ boxes** (14 / 5 / 3 / previous day) under the chart.
 See the v708 entry. **v707** (Nov 23 2026): Chart Export is **legible on every device**: charts drawn at their real width with px
 fonts, value-area labels on tags that never overlap, and both profiles' POC / amount at POC / VAH / VAL in the legend. See
@@ -1416,6 +1418,50 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v710 — Chart Export: previous close and the price now on the chart; ATR boxes above the value-area boxes (Nov 23 2026)
+
+**User requests** (phone screenshots, 23 Nov evening): "I want the 2 ATR boxes moved directly above the 2 volume profile boxes",
+then "we need to add on the chart the last close price for the previous session and current price, which is the last trade price".
+
+**What "previous close" is here.** The chart runs to the last finished session (finished at 8 pm ET, the lab's rule), so its last
+candle's close is the previous session's close: during Monday's session that is Friday's. Alpaca's daily close is the **official
+4 pm close** (AMZN 20 Nov: daily 246.82, while the 15:59 minute bar closed at 247.115 and 20:00 at 251.00). After 8 pm the last
+candle is today and "now" comes from the overnight market.
+
+**Changes (page only; `cxCompute` untouched, so no lab number moves).**
+- **Now = the newer of the latest SIP trade and the latest Blue Ocean (BOATS) trade**, from `/v2/stocks/trades/latest` through
+  `alpaca-proxy`: SIP covers 4 am-8 pm, BOATS the overnight session, so taking the newer one is right at any hour without a clock
+  rule. Refreshed every 30 s while the page is visible (and at once when it becomes visible again). A failed pull keeps the last
+  price shown with its time; with none at all the line says so and nothing is drawn. `window.__cxLive` holds it for probes.
+- **A line above the price chart** (`data-testid="cx-now"`): Prev close date and price; Now, the change in $ and % against the
+  previous close, and the trade time in ET (with the date when it is not today, ", overnight" for a BOATS print).
+- **On the price chart:** the previous close keeps its dotted line and dark axis tag, now labelled ("Prev close 246.82"; "Prev" on a
+  phone); the last trade gets a dashed line, an axis tag ("Now 256.50") green when at or above the previous close, red below
+  (darker than the candle colours so white text reads), and a dot in the next-session column beside the ±1 ATR box, so the move
+  so far can be read against the ATR range. The two tags are pushed apart when the prices are close (`cxStack`) and joined to
+  their lines; tick labels hide behind either; VAH/POC/VAL tags start right of whichever axis tag they are level with. The price
+  range widens to include the last trade.
+- Legend: "Prev close 20 Nov $246.82" and "Now $… (last trade)". The ATR note says "the previous close". Page intro mentions Now.
+- **ATR % and ATR $ boxes now sit directly under the legend, above the two volume-profile boxes.**
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- Real data, AMZN at 390 / 768 / 1280 after hours: the Now value equals the newer of the two trades/latest payloads the page itself
+  consumed (price, time and feed); +$9.68 (+3.92%) = 256.50 − 246.82 recomputed; prev close = Alpaca's 20 Nov daily close.
+  Box order on screen: Now line < price chart < ATR boxes < value-area boxes < readings, at every width.
+- Scripted `trades/latest` (four cases, 390 and 1280): Now one cent above the previous close (tags stacked, joined, no overlap);
+  a newer BOATS print beats an older SIP one (red, ", overnight"); a price 60% above the year's high (range widens, tag inside the
+  chart); both feeds failing (message, no tag, no errors). Positive control: moving the Now tag onto the Prev tag is reported.
+- Refresh: TSLA for 72 s made a pair of calls every 30.0 s and the line changed three times; switching to F showed F's own price.
+- Overlap check (now including the Now tag against the price tags, the Prev tag and the tick labels): AMZN, F, BIL, SNXX daily 1y,
+  NVDA W 3y, SPY M 5y, TSLA D 5y at 375 / 390 / 768 / 1280: **28 of 28 clean**, no sideways scroll.
+- Unchanged: oracle compare on 8 charts (only the regime line's day count differs: the lab published Monday's labels at 16:43 ET,
+  and the page equals the stored rows), legend and tag text 0 mismatches, ATR boxes vs Alpaca (TSLA 3m's known $1.4e-7), UI 11 of 11.
+- One probe failure was the probe: its overlap check rebuilt the tag list on each call, so each tag was compared with itself
+  (exactly 4 "price" and 7 "fib" hits, the group sizes). Fixed by building each group once.
+
+FULL SWEEP: app_v709 → app_v710, banner v710, package.json 7.1.0 + lock (both copies), build clean, preflight 0 failures
+0 warnings.
 
 ### v709 — Chart Export: the wasted left margin removed; labels measured by the drawing engine (Nov 23 2026)
 
