@@ -14113,6 +14113,494 @@ function CyclesReturnsListPage(p){
   </div>;
 }
 
+// ============================================================================================
+// Chart Export (v705, Nov 23 2026). Albert's "special chart" (the lab's tools/levels_chart.py,
+// saved version v1 = quant-research-lab commit 2c7414ab) drawn inside the app. Every formula is
+// a port of that file; the readings and panel titles are built with Python's formatting rules so
+// they read character for character like the lab chart (checked against the lab's own output).
+// Phase 1: the panels a browser can compute from Alpaca SIP bars. Net buying, buy vs sell trades,
+// net buying by trade size, options put/call and skew, and the implied move need every trade,
+// quote and option bar for 20-60 sessions, so they show "not available" until the server job
+// (phase 2) exists -- exactly as the lab chart does when those inputs are missing.
+// One deliberate difference: the volume profile bins are keyed by whole bin numbers. The lab
+// keys them by float price and then reindexes on rounded prices, which drops every bin whose
+// float key is not exactly the rounded one when the bin is under $0.25 (F, 252 sessions: 39% of
+// the dollars lost, VAH $17.40 instead of $14.20). Bins of $0.25 and up are identical.
+// ============================================================================================
+var CX_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var CX_ETF=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
+var CX_HR={};
+// ET date and minute of day for a UTC ms timestamp; the ET offset is whole hours, so one Intl call per UTC hour.
+function cxEt(ms){
+  var hk=Math.floor(ms/3600000), ce=CX_HR[hk];
+  if(!ce){var pp=CX_ETF.formatToParts(new Date(hk*3600000)),o={};
+    for(var i=0;i<pp.length;i++)o[pp[i].type]=pp[i].value;
+    var hh=+o.hour; if(hh===24)hh=0;
+    ce={date:o.year+'-'+o.month+'-'+o.day,h:hh}; CX_HR[hk]=ce;}
+  return {date:ce.date,min:ce.h*60+Math.floor((ms-hk*3600000)/60000)};
+}
+function cxAddDays(ds,n){var t=Date.UTC(+ds.slice(0,4),+ds.slice(5,7)-1,+ds.slice(8,10))+n*86400000;return new Date(t).toISOString().slice(0,10);}
+// Python f'{x:.Nf}': correctly rounded, ties to even (JS toFixed sends exact ties away from zero).
+function cxFix(x,dp){
+  if(x===Infinity)return 'inf'; if(x===-Infinity)return '-inf'; if(x!==x)return 'nan';
+  var sx=x.toFixed(dp), ax=Math.abs(x);
+  if(ax<1e15){
+    var ex=ax.toFixed(Math.min(100,dp+60)), dot=ex.indexOf('.'), tail=ex.slice(dot+1+dp);
+    if(tail.length&&/^50*$/.test(tail)){
+      var tr=dp>0?ex.slice(0,dot+1+dp):ex.slice(0,dot);
+      if(+tr.slice(-1)%2===0)sx=(x<0?'-':'')+tr;
+    }
+  }
+  return sx;
+}
+function cxNum(x,dp,plus,comma){
+  var sx=cxFix(x,dp);
+  if(comma&&/^-?\d/.test(sx)){var neg=sx[0]==='-',body=neg?sx.slice(1):sx,ip=body.split('.');
+    ip[0]=ip[0].replace(/\B(?=(\d{3})+(?!\d))/g,',');sx=(neg?'-':'')+ip.join('.');}
+  if(plus&&sx[0]!=='-')sx='+'+sx;
+  return sx;
+}
+function cxPf(v){var a=Math.abs(v);   // pfmt: the precise figure for averages
+  if(a>=1e9)return a>=1e10?cxFix(v/1e9,1)+'bn':cxFix(v/1e9,2)+'bn';
+  if(a>=1e6)return a>=1e7?cxFix(v/1e6,1)+'m':cxFix(v/1e6,2)+'m';
+  return cxNum(v/1e3,0,false,true)+'k';}
+function cxVf(v){   // vfmt: axis labels
+  return v>=1e10?cxFix(v/1e9,0)+'bn':(v>=1e9?cxFix(v/1e9,1)+'bn':(v>=1e8?cxFix(v/1e6,0)+'m':(v>=1e6?cxFix(v/1e6,1)+'m':(v>=1e3?cxFix(v/1e3,0)+'k':cxFix(v,0)))));}
+function cxMoney(v){return (v<0?'-':'')+'$'+cxVf(Math.abs(v));}
+function cxDm(ds,yr){return (+ds.slice(8,10))+' '+CX_MON[+ds.slice(5,7)-1]+(yr?' '+ds.slice(0,4):'');}
+function cxG(v){return String(+v);}   // Python '{:g}' for the bin sizes and Fib fractions used here
+// pandas building blocks
+function cxEwm(x,al){var out=new Array(x.length),y=NaN,st=false;
+  for(var i=0;i<x.length;i++){var v=x[i];
+    if(!st){if(v===v){y=v;st=true;}out[i]=st?y:NaN;}
+    else{if(v===v)y=al*v+(1-al)*y;out[i]=y;}}
+  return out;}
+function cxRoll(x,k,mp,fn){var out=new Array(x.length);
+  for(var i=0;i<x.length;i++){var w=[];for(var j=Math.max(0,i-k+1);j<=i;j++)if(x[j]===x[j])w.push(x[j]);
+    out[i]=(i>=k-1||mp<k)&&w.length>=(mp==null?k:mp)?fn(w):NaN;}
+  return out;}
+var cxSum=function(w){var t=0;for(var i=0;i<w.length;i++)t+=w[i];return t;};
+var cxMean=function(w){return cxSum(w)/w.length;};
+var cxStd0=function(w){var m=cxMean(w),t=0;for(var i=0;i<w.length;i++)t+=(w[i]-m)*(w[i]-m);return Math.sqrt(t/w.length);};
+var cxLrEnd=function(w){var n=w.length,mx=(n-1)/2,my=cxMean(w),sxy=0,sxx=0;
+  for(var i=0;i<n;i++){sxy+=(i-mx)*(w[i]-my);sxx+=(i-mx)*(i-mx);}var b=sxy/sxx;return my+b*((n-1)-mx);};
+function cxSg(v){return (v==null||v!==v)?0:(v>0?1:(v<0?-1:0));}
+function cxPctl(sorted,q){var n=sorted.length;if(!n)return NaN;var ps=(n-1)*q,lo=Math.floor(ps),hi=Math.ceil(ps);
+  return sorted[lo]+(sorted[hi]-sorted[lo])*(ps-lo);}
+function cxArgmax(a){var bi=-1;for(var i=0;i<a.length;i++)if(a[i]===a[i]&&(bi<0||a[i]>a[bi]))bi=i;return bi;}
+function cxArgmin(a){var bi=-1;for(var i=0;i<a.length;i++)if(a[i]===a[i]&&(bi<0||a[i]<a[bi]))bi=i;return bi;}
+
+// The chart's numbers. daily: Alpaca 1Day bars already cut to sessions before END; mins: Alpaca 1Min bars (all hours).
+function cxCompute(daily,mins,reg,nReq,sym){
+  var H=daily.map(function(b){return {d:cxEt(Date.parse(b.t)).date,o:+b.o,h:+b.h,l:+b.l,c:+b.c,v:+b.v,vw:(b.vw==null?NaN:+b.vw),n:(b.n==null?NaN:+b.n)};});
+  var nH=H.length; if(nH<2)throw new Error('Not enough daily bars for '+sym);
+  var CL=H.map(function(b){return b.c;}),HI=H.map(function(b){return b.h;}),LO=H.map(function(b){return b.l;}),OP=H.map(function(b){return b.o;});
+  var e12=cxEwm(CL,2/13),e26=cxEwm(CL,2/27),MACD=CL.map(function(_,i){return e12[i]-e26[i];}),SIG=cxEwm(MACD,2/10),MH=MACD.map(function(v,i){return v-SIG[i];});
+  var DL=CL.map(function(v,i){return i?v-CL[i-1]:NaN;});
+  var GN=cxEwm(DL.map(function(v){return v===v?Math.max(v,0):NaN;}),1/14),LS=cxEwm(DL.map(function(v){return v===v?Math.max(-v,0):NaN;}),1/14);
+  var RSI=GN.map(function(gv,i){return 100-100/(1+gv/LS[i]);});
+  var TR=H.map(function(b,i){return i?Math.max(b.h-b.l,Math.abs(b.h-CL[i-1]),Math.abs(b.l-CL[i-1])):b.h-b.l;});
+  var ATRs=cxEwm(TR,1/14),ATR=ATRs[nH-1];
+  var SMA20=cxRoll(CL,20,20,cxMean),SD20=cxRoll(CL,20,20,cxStd0),ATR20=cxRoll(TR,20,20,cxMean);
+  var SQV=SD20.map(function(v,i){return v===v&&ATR20[i]===ATR20[i];}),SQZ=SQV.map(function(ok,i){return ok&&(2*SD20[i]<1.5*ATR20[i]);});
+  var HH=cxRoll(HI,20,20,function(w){return Math.max.apply(null,w);}),LL=cxRoll(LO,20,20,function(w){return Math.min.apply(null,w);});
+  var SRC=CL.map(function(v,i){return v-((HH[i]+LL[i])/2+SMA20[i])/2;});
+  var SQM=cxRoll(SRC,20,20,cxLrEnd),SQR=SQM.map(function(v,i){return i>0&&v>SQM[i-1];});
+  var MA20=SMA20,MA50=cxRoll(CL,50,50,cxMean);
+  var DV=H.map(function(b){var px=b.vw===b.vw?b.vw:(b.h+b.l+b.c)/3;return b.v*px;}),NT=H.map(function(b){return b.n;}),ATS=DV.map(function(v,i){return v/NT[i];});
+  var AVG={};[['dv',DV],['nt',NT],['ats',ATS]].forEach(function(z){[[3,3],[5,5],[20,5]].forEach(function(km){AVG[z[0]+km[0]]=cxRoll(z[1],km[0],km[1],cxMean);});});
+  var off=Math.max(0,nH-nReq),N=nH-off,ix=function(j){return off+j;};
+  var DD=H.slice(off).map(function(b){return b.d;}),d0=DD[0],d1=DD[N-1];
+  var Dh=HI.slice(off),Dl=LO.slice(off),Dc=CL.slice(off),Do=OP.slice(off);
+  var last=CL[nH-1],hi_=Math.max.apply(null,Dh),lo_=Math.min.apply(null,Dl),RNG=hi_-lo_;
+  // minute bars: regular hours incl. the 16:00 closing auction, sessions d0..d1
+  var M=[];
+  for(var i=0;i<mins.length;i++){var b=mins[i],ms=Date.parse(b.t),et=cxEt(ms);
+    if(et.min>=570&&et.min<=960&&et.date>=d0&&et.date<=d1)M.push({ms:ms,d:et.date,h:+b.h,l:+b.l,v:+b.v,vw:+b.vw,n:+b.n,nv:(+b.v)*(+b.vw)});}
+  if(!M.length)throw new Error('No regular-hours minute bars for '+sym);
+  var STEPS=[0.01,0.02,0.05,0.1,0.2,0.25,0.5,1,2,2.5,5,10,20,25,50],W=STEPS[0];
+  STEPS.forEach(function(st){if(Math.abs(RNG/st-60)<Math.abs(RNG/W-60))W=st;});
+  // profile: integer bin numbers (see the header note)
+  var kmin=Infinity,kmax=-Infinity,PN={},PT={};
+  M.forEach(function(m){var k=Math.floor(m.vw/W);if(k<kmin)kmin=k;if(k>kmax)kmax=k;PN[k]=(PN[k]||0)+m.nv;PT[k]=(PT[k]||0)+m.n;});
+  var BINS=[],PNa=[],PTa=[];for(var k=kmin;k<=kmax;k++){BINS.push(Math.round(k*W*1e6)/1e6);PNa.push(PN[k]||0);PTa.push(PT[k]||0);}
+  var va=function(sv){var pi=cxArgmax(sv),tot=cxSum(sv),lo=pi,hi=pi,acc=sv[pi];
+    while(acc<0.7*tot&&(hi+1<sv.length||lo-1>=0)){var up=hi+1<sv.length?sv[hi+1]:-1,dn=lo-1>=0?sv[lo-1]:-1;
+      if(up>=dn){hi++;acc+=up;}else{lo--;acc+=dn;}}
+    return {poc:BINS[pi],val:BINS[lo],vah:BINS[hi]+W};};
+  var LV={notional:va(PNa),trades:va(PTa)};
+  // Fibonacci: the window's swing, fall if the high came first
+  var ih=cxArgmax(Dh),il=cxArgmin(Dl),fall=ih<il,FF=[0,0.236,0.382,0.5,0.618,0.786,1.0],FIB={};
+  FF.forEach(function(f){FIB[f]=fall?lo_+f*RNG:hi_-f*RNG;});
+  // anchored VWAPs: window start, the window's high and low (from their minute); the low becomes the largest gap when it is within the last 3 sessions
+  var minuteOf=function(day,col){var bi=-1;for(var q=0;q<M.length;q++){var m=M[q];if(m.d!==day)continue;if(bi<0||(col==='h'?m.h>M[bi].h:m.l<M[bi].l))bi=q;}return M[bi].ms;};
+  var ANCH=[{label:cxDm(d0,N>120)+' start',t0:M[0].ms,col:'#6250d6',dash:null},
+            {label:cxDm(DD[ih])+' high',t0:minuteOf(DD[ih],'h'),col:'#008300',dash:'7 2 1.5 2'},
+            {label:cxDm(DD[il])+' low',t0:minuteOf(DD[il],'l'),col:'#d55181',dash:'3 1.5'}];
+  var ig=null;
+  if(il>=N-3){var gb=-1,gv=-1;for(var j=1;j<N;j++){var gp=Math.abs(Do[j]/Dc[j-1]-1);if(gp>gv){gv=gp;gb=j;}}ig=gb;
+    var g0=null;for(var q=0;q<M.length;q++)if(M[q].d===DD[ig]){g0=M[q].ms;break;}
+    ANCH[2]={label:cxDm(DD[ig])+' gap '+cxNum(100*(Do[ig]/Dc[ig-1]-1),0,true)+'%',t0:g0,col:'#d55181',dash:'3 1.5'};}
+  ANCH.sort(function(a,b){return a.t0-b.t0;});
+  var posOf={};DD.forEach(function(dd,j){posOf[dd]=j;});
+  var AV={},AVO=[];
+  ANCH.forEach(function(an){var cnv=0,cv=0,curve=[],cur=null,dn=0,dv=0;
+    for(var q=0;q<M.length;q++){var m=M[q];if(m.ms<an.t0)continue;
+      if(m.d!==cur){if(cur!==null){cnv+=dn;cv+=dv;curve.push({x:posOf[cur],y:cnv/cv});}cur=m.d;dn=0;dv=0;}dn+=m.nv;dv+=m.v;}
+    if(cur!==null){cnv+=dn;cv+=dv;curve.push({x:posOf[cur],y:cnv/cv});}
+    an.curve=curve;AV[an.label]=curve[curve.length-1].y;AVO.push(an.label);});
+  var MA={};[[20,MA20],[50,MA50]].forEach(function(z){var tail=z[1].slice(off);if(tail.some(function(v){return v===v;}))MA[z[0]]=tail[N-1];});
+  // averages (finished sessions only; no session in progress here)
+  var at=function(key){return AVG[key][nH-1];};
+  var DV3=at('dv3'),DV5=at('dv5'),DV20=at('dv20'),NT3=at('nt3'),NT5=at('nt5'),NT20=at('nt20'),AT3=at('ats3'),AT5=at('ats5'),AT20=at('ats20');
+  var chg=function(a,b){return b?100*(a/b-1):NaN;},DVCH=chg(DV5,DV20),NTCH=chg(NT5,NT20),ATCH=chg(AT5,AT20);
+  var UPV=0,DNV=0;for(var j2=Math.max(0,nH-10);j2<nH;j2++){if(CL[j2]>=OP[j2])UPV+=DV[j2];else DNV+=DV[j2];}
+  // on-balance volume in $
+  var OBVH=[],acc=0;for(var i2=0;i2<nH;i2++){acc+=(i2?Math.sign(CL[i2]-CL[i2-1]):0)*DV[i2];OBVH.push(acc);}
+  var base_=OBVH[off],OBVSH=cxRoll(OBVH,20,5,cxMean);
+  var OBV=OBVH.slice(off).map(function(v){return v-base_;}),OBVS=OBVSH.slice(off).map(function(v){return v-base_;});
+  var K10=Math.min(10,N-1),OBV10=OBV[N-1]-OBV[N-1-K10],PX10=Dc[N-1]/Dc[N-1-K10]-1,OBVREL=DV20?OBV10/(DV20*K10):0;
+  var odir=OBVREL>0.05?'rising':(OBVREL<-0.05?'falling':'flat');
+  var ONOTE=(odir==='rising'&&PX10<0)?'rising while price fell: money backing up days (bullish divergence)':
+    ((odir==='falling'&&PX10>0)?'falling while price rose: money not backing the rise (bearish divergence)':(odir!=='flat'?odir+', in line with price':'flat'));
+  var DIF=OBV.map(function(v,j){return v-OBVS[j];}),OK=DIF.map(function(v){return v===v;});
+  var OABOVE=OK[N-1]?DIF[N-1]>0:null,OSINCE='';
+  if(OABOVE!==null){var chs=[];for(var j3=1;j3<N;j3++)if(OK[j3]&&OK[j3-1]&&Math.sign(DIF[j3])!==Math.sign(DIF[j3-1]))chs.push(j3);
+    OSINCE=chs.length?cxDm(DD[chs[chs.length-1]]):'the window start';}
+  var OSIG=OABOVE!==null?((OABOVE?'above':'below')+' its 20-day average since '+OSINCE):'signal line n/a';
+  // Chaikin money flow on $
+  var MFV=H.map(function(b,i){var rg=b.h-b.l;return (rg?((b.c-b.l)-(b.h-b.c))/rg:0)*DV[i];});
+  var s20=cxRoll(MFV,20,10,cxSum),d20=cxRoll(DV,20,10,cxSum),s5=cxRoll(MFV,5,5,cxSum),d5=cxRoll(DV,5,5,cxSum);
+  var CMFH=s20.map(function(v,i){return v/d20[i];}),CMF5H=s5.map(function(v,i){return v/d5[i];});
+  var CMFd=CMFH.slice(off),CMF5d=CMF5H.slice(off),CMF=CMFd[N-1],CM5=CMF5d[N-1],CMFAGO=N>6?CMFd[N-6]:NaN;
+  var cdir=CMF>0.05?'buyers in control':(CMF<-0.05?'sellers in control':'balanced');
+  // MACD, RSI, squeeze in the window
+  var Dmacd=MACD.slice(off),Dsig=SIG.slice(off),Dmh=MH.slice(off),Drsi=RSI.slice(off),Dsqm=SQM.slice(off),Dsqz=SQZ.slice(off),Dsqr=SQR.slice(off),Dsqv=SQV.slice(off);
+  var cross=[];for(var j4=1;j4<N;j4++)if((Dmh[j4-1]<0)!==(Dmh[j4]<0))cross.push(j4);
+  var fmtD=function(dd){return cxDm(dd,dd.slice(0,4)!==d1.slice(0,4));};
+  var macdTxt=cxNum(Dmacd[N-1],2,true)+', signal '+cxNum(Dsig[N-1],2,true);
+  if(cross.length)macdTxt+='; '+(Dmh[N-1]>0?'above':'below')+' its signal since '+fmtD(DD[cross[cross.length-1]]);
+  macdTxt+=Dmacd[N-1]>0?'; above zero':'; below zero';
+  var rlo=cxArgmin(Drsi),rhi=cxArgmax(Drsi);
+  var FIRE=[];for(var j5=1;j5<N;j5++)if(Dsqv[j5]&&Dsqv[j5-1]&&Dsqz[j5-1]&&!Dsqz[j5])FIRE.push(j5);
+  var SQ_ON=!!Dsqz[N-1],SQ_K=0;if(SQ_ON)while(SQ_K<N&&Dsqz[N-1-SQ_K])SQ_K++;
+  var SQ_DIR=Dsqr[N-1]?'rising':'falling',LF=FIRE.length?FIRE[FIRE.length-1]:null;
+  var SQ_STATE=SQ_ON?('squeeze on, '+SQ_K+' session'+(SQ_K!==1?'s':'')):(LF!==null?('fired '+cxDm(DD[LF])+' '+(Dsqm[LF]>=0?'up':'down')):'none in the window');
+  var SQ1=Dsqm[N-1];
+  // trades per day over the last 20 sessions (regular hours): the lab's busy-name switch to the tick rule
+  var byDay={},dayOrder=[];M.forEach(function(m){if(!(m.d in byDay)){byDay[m.d]=0;dayOrder.push(m.d);}byDay[m.d]+=m.n;});
+  var t20=dayOrder.slice(-20).map(function(dd){return byDay[dd];}),HEAVY=t20.length?cxMean(t20)>150000:false;
+  // momentum scorecard and regime line (net buying is not available in phase 1, so its two checks count as level)
+  var ma20=MA20[nH-1],ma20b=nH>25?MA20[nH-6]:NaN,ma50=MA50[nH-1];
+  var STATE={close_vs_20d:cxSg(last-ma20),slope_20d:cxSg(ma20-ma20b),macd_vs_zero:cxSg(Dmacd[N-1]),rsi_vs_50:cxSg(Drsi[N-1]-50),ttm_sign:cxSg(SQ1),
+             money_flow_20d:(CMF>0.05?1:(CMF<-0.05?-1:0)),net_buying_20d:0};
+  var TURN={macd_vs_signal:cxSg(Dmacd[N-1]-Dsig[N-1]),ttm_rising:SQ1===SQ1?(Dsqr[N-1]?1:-1):0,money_flow_5d_vs_20d:cxSg(CM5-CMF),
+            obv_vs_20d:OABOVE===null?0:(OABOVE?1:-1),net_buying_5d_vs_20d:0};
+  var cnt=function(o,sg){var t=0;for(var kk in o)if(sg>0?o[kk]>0:o[kk]<0)t++;return t;};
+  var su=cnt(STATE,1),sd=cnt(STATE,-1),tu=cnt(TURN,1),td=cnt(TURN,-1);
+  var st_=su-sd>=4?'positive':(sd-su>=4?'negative':'mixed'),tn_=tu>=4?'up':(td>=4?'down':'none');
+  var MREAD={'positive|up':'positive and strengthening','positive|down':'positive, starting to fade','positive|none':'positive, no clear turn',
+    'negative|up':'negative, starting to turn up','negative|down':'negative and still weakening','negative|none':'negative, no clear turn',
+    'mixed|up':'mixed, turning up','mixed|down':'mixed, turning down','mixed|none':'mixed, no clear direction'}[st_+'|'+tn_];
+  var ok=function(v){return v!=null&&v===v&&isFinite(v);};
+  var TREND=(function(){if(!(ok(last)&&ok(ma20)&&ok(ma20b)))return 'n/a';var ri=ma20>ma20b,fa=ma20<ma20b;
+    if(!ok(ma50))return last>ma20&&ri?'uptrend':(last<ma20&&fa?'downtrend':'sideways');
+    if(last>ma20&&ri&&ma20>ma50)return 'uptrend';if(last<ma20&&fa&&ma20<ma50)return 'downtrend';
+    if(ma20>ma50&&last<ma20)return 'pullback';if(ma20<ma50&&last>ma20)return 'recovery';return 'sideways';})();
+  var volTxt=(function(){if(!reg||typeof reg.label!=='string')return 'no label (no validated model)';
+    var dd=+reg.days_in_label,t=(/^Sandisk/.test(reg.source||'')?"Sandisk's ":'')+reg.label+', '+dd+' day'+(dd!==1?'s':'');
+    if(typeof reg.label_exit==='string'&&reg.label_exit!==reg.label)t+=' (exit rule: '+reg.label_exit+')';return t;})();
+  var REGIME=TREND+' · volatility '+volTxt;
+  // readings, built in the lab's order (READ list and its inserts)
+  var nv_=LV.notional,tv_=LV.trades,f2=function(v){return cxFix(v,2);};
+  var READ=[['RSI (14)',cxFix(Drsi[N-1],0)+'; window low '+cxFix(Drsi[rlo],0)+' on '+fmtD(DD[rlo])+', high '+cxFix(Drsi[rhi],0)+' on '+fmtD(DD[rhi])],
+    ['MACD',macdTxt],
+    ['Anchored VWAP ('+AVO.join(' · ')+')',AVO.map(function(k2){return '$'+f2(AV[k2]);}).join(' · ')],
+    ['Next session range','±1 ATR $'+f2(last-ATR)+'-'+f2(last+ATR)+' · implied move n/a'],
+    ['Fibonacci retracement (23.6 · 38.2 · 50 · 61.8 · 78.6%)',[0.236,0.382,0.5,0.618,0.786].map(function(f){return '$'+f2(FIB[f]);}).join(' · ')],
+    ['Value area VAL-VAH and POC, by $ traded · by trades','$'+f2(nv_.val)+'-'+f2(nv_.vah)+', POC $'+f2(nv_.poc+W/2)+' · $'+f2(tv_.val)+'-'+f2(tv_.vah)+', POC $'+f2(tv_.poc+W/2)]];
+  READ.splice(2,0,['Dollar volume, average 3-day · 5-day · 20-day (up / down-day $, 10 sessions)','$'+cxPf(DV3)+' · $'+cxPf(DV5)+' · $'+cxPf(DV20)+' ('+cxFix(DNV?UPV/DNV:Infinity,1)+'x)']);
+  READ.splice(3,0,['Trades per day, average 3-day · 5-day · 20-day',cxPf(NT3)+' · '+cxPf(NT5)+' · '+cxPf(NT20)]);
+  READ.splice(4,0,['Average trade size, average 3-day · 5-day · 20-day','$'+cxNum(AT3,0,false,true)+' · $'+cxNum(AT5,0,false,true)+' · $'+cxNum(AT20,0,false,true)]);
+  READ.splice(5,0,['On-balance volume in $, last 10 sessions (net, in normal days of $ volume)',cxNum(OBVREL,1,true)+'x, '+ONOTE+'; price '+cxNum(100*PX10,0,true)+'%; '+OSIG]);
+  READ.splice(6,0,['Money flow in $ (Chaikin, 20 days; beyond ±0.1 = strong)',cxNum(CMF,2,true)+', '+cdir+'; 5d '+cxNum(CM5,2,true)+'; 20d 5 sessions ago '+cxNum(CMFAGO,2,true)+' ('+(CMF>CMFAGO+0.02?'improving':(CMF<CMFAGO-0.02?'weakening':'unchanged'))+')']);
+  READ.splice(7,0,['Net buying inside the day, $ a day (% of $ traded): last · 3d · 5d · 20d'+(HEAVY?' (tick rule)':''),'not available']);
+  READ.splice(8,0,['Options: put / call volume · 25-delta skew (last, 20-day average)','not available']);
+  READ.splice(8,0,["Net buying by trade size, % of each size's $ (5d · 20d): big $100k+ · small under $10k",'not available']);
+  READ.splice(8,0,['Buy vs sell trades, number (buys minus sells, % of trades): last · 3d · 5d · 20d','not available']);
+  READ.splice(2,0,['TTM squeeze (Bollinger 20, 2 inside Keltner 20, 1.5)',(SQ_STATE==='none in the window'?'no squeeze in the window':SQ_STATE)+(SQ_ON?' (since '+cxDm(DD[N-SQ_K])+')':'')+'; momentum '+cxNum(SQ1,2,true)+', '+SQ_DIR+', '+(SQ1>=0?'above':'below')+' zero']);
+  var maKeys=Object.keys(MA);
+  READ.splice(0,0,['Momentum scorecard: state (7) · turn (5)'+(maKeys.length?' · close vs '+maKeys.map(function(k3){return k3+'-day';}).join(' / ')+' avg':''),
+    su+' up, '+sd+' down · '+tu+' up, '+td+' down'+(maKeys.length?' · '+maKeys.map(function(k3){return cxNum(100*(last/MA[k3]-1),1,true)+'%';}).join(' / '):'')+': '+MREAD]);
+  READ.splice(1,0,['Regime: trend (20- / 50-day averages) · volatility label (daily model)',REGIME]);
+  var TITLES={
+    av:'last $'+cxPf(DV[nH-1])+' · 3d vs 5d '+cxNum(chg(DV3,DV5),0,true)+'% · 5d vs 20d '+cxNum(DVCH,0,true)+'%',
+    an:'last '+cxPf(NT[nH-1])+' · 3d vs 5d '+cxNum(chg(NT3,NT5),0,true)+'% · 5d vs 20d '+cxNum(NTCH,0,true)+'%',
+    az:'last $'+cxNum(ATS[nH-1],0,false,true)+' · 3d vs 5d '+cxNum(chg(AT3,AT5),0,true)+'% · 5d vs 20d '+cxNum(ATCH,0,true)+'%',
+    ao:OSIG.replace('its 20-day average','20d avg')+' · 10d '+odir,
+    ac:'20d '+cxNum(CMF,2,true)+' ('+cdir+') · a week ago '+cxNum(CMFAGO,2,true),
+    am:'MACD '+cxNum(Dmacd[N-1],2,true)+' · signal '+cxNum(Dsig[N-1],2,true)+' · hist '+cxNum(Dmh[N-1],2,true),
+    aq:SQ_STATE+' · momentum '+cxNum(SQ1,2,true)+', '+SQ_DIR,
+    ar:'RSI '+cxFix(Drsi[N-1],0)};
+  var SUP=sym+': '+(N===nReq?'last '+N+' sessions':'all '+N+' sessions since listing')+' ('+cxDm(d0,d0.slice(0,4)!==d1.slice(0,4))+' - '+cxDm(d1,true)+'): levels, volume and flows, options, MACD, TTM squeeze, RSI';
+  var sl=function(a){return a.slice(off);};
+  return {sym:sym,N:N,NREQ:nReq,d0:d0,d1:d1,DD:DD,o:Do,h:Dh,l:Dl,c:Dc,ma20:sl(MA20),ma50:sl(MA50),macd:Dmacd,sig:Dsig,mh:Dmh,rsi:Drsi,
+    sqm:Dsqm,sqz:Dsqz,sqv:Dsqv,sqr:Dsqr,dv:sl(DV),nt:sl(NT),ats:sl(ATS),dv3:sl(AVG.dv3),dv5:sl(AVG.dv5),dv20:sl(AVG.dv20),nt3:sl(AVG.nt3),nt5:sl(AVG.nt5),nt20:sl(AVG.nt20),
+    ats3:sl(AVG.ats3),ats5:sl(AVG.ats5),ats20:sl(AVG.ats20),obv:OBV,obvs:OBVS,cmf:CMFd,cmf5:CMF5d,
+    DV3:DV3,DV5:DV5,DV20:DV20,NT3:NT3,NT5:NT5,NT20:NT20,AT3:AT3,AT5:AT5,AT20:AT20,CMF:CMF,CM5:CM5,
+    last:last,hi:hi_,lo:lo_,RNG:RNG,W:W,ATR:ATR,BINS:BINS,PN:PNa,PT:PTa,LV:LV,FIB:FIB,fall:fall,ih:ih,il:il,ANCH:ANCH,AV:AV,MA:MA,
+    FIRE:FIRE,cross:cross,HEAVY:HEAVY,READ:READ,TITLES:TITLES,SUP:SUP,REGIME:REGIME,MOM:{state:STATE,turn:TURN,reading:MREAD},
+    minuteRows:M.length,minuteNv:cxSum(M.map(function(m){return m.nv;}))};
+}
+
+// --------------------------- drawing (SVG, on the chart's own light paper) ---------------------------
+var CXP={surf:'#fcfcfb',txt:'#0b0b0b',txt2:'#52514e',grid:'#e4e3df',up:'#1baf7a',dn:'#e34948',c1:'#2a78d6',c2:'#eb6834',vio:'#6250d6',goldz:'#eda100',fibc:'#a86f00'};
+function cxNice(lo,hi,n){var span=hi-lo;if(!(span>0))return [lo];var raw=span/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),st=mag;
+  [1,2,2.5,5,10].some(function(m){if(m*mag>=raw){st=m*mag;return true;}return false;});
+  var out=[];for(var v=Math.ceil(lo/st)*st;v<=hi+1e-9*st;v+=st)out.push(Math.round(v/st)*st);return out;}
+// generic indicator panel: bars, lines, dots, horizontal lines, the 3/5/20-day ladder at the right, an axis cut above outliers
+function CxPanel(pp){
+  var cfg=pp.cfg,VW=pp.vw,HT=cfg.h||150,L=56,RT=pp.phone?98:122,T=8,B=8,PW=VW-L-RT,PH=HT-T-B,N=cfg.N;
+  var xs=function(i){return L+(i+0.8)/(N+1.6)*PW;},bw=Math.max(0.6,PW/(N+1.6)*(N<=40?0.64:(N<=120?0.7:0.75)));
+  var all=[];(cfg.bars?[cfg.bars.vals]:[]).concat((cfg.lines||[]).map(function(l){return l.vals;})).forEach(function(a){a.forEach(function(v){if(v===v&&v!=null)all.push(v);});});
+  var y0=cfg.ymin!=null?cfg.ymin:Math.min.apply(null,all.concat(cfg.zero?[0]:[])),y1=cfg.ymax!=null?cfg.ymax:Math.max.apply(null,all.concat(cfg.zero?[0]:[]));
+  if(cfg.cut){y0=cfg.cut.lo;y1=cfg.cut.top;}else if(cfg.ymax==null){var pd=(y1-y0)*0.06||1;y1+=pd;if(!cfg.zero||y0<0)y0-=(cfg.ymin!=null?0:pd);}
+  var ys=function(v){return T+(y1-Math.max(y0,Math.min(y1,v)))/(y1-y0)*PH;};
+  var el=[],k=0;
+  var ticks=cfg.ticks||cxNice(y0,y1,4);
+  ticks.forEach(function(tv){var yy=ys(tv);el.push(<line key={'g'+(k++)} x1={L} x2={L+PW} y1={yy} y2={yy} stroke={CXP.grid} strokeWidth={0.8}/>);
+    el.push(<text key={'t'+(k++)} x={L-5} y={yy+4} textAnchor="end" fontSize={pp.fs-1} fill={CXP.txt2}>{cfg.yfmt?cfg.yfmt(tv):tv}</text>);});
+  if(cfg.band)el.push(<rect key="band" x={L} y={ys(cfg.band[1])} width={PW} height={ys(cfg.band[0])-ys(cfg.band[1])} fill={CXP.grid} opacity={0.5}/>);
+  (cfg.hlines||[]).forEach(function(hl){var yy=ys(hl.y);el.push(<line key={'h'+(k++)} x1={L} x2={L+PW} y1={yy} y2={yy} stroke={hl.color||CXP.txt2} strokeWidth={hl.w||0.8} strokeDasharray={hl.dash||null}/>);});
+  if(cfg.bars){var bz=ys(Math.max(y0,0));cfg.bars.vals.forEach(function(v,i){if(!(v===v)||v==null)return;var yv=ys(v),top=Math.min(yv,bz),hh=Math.max(0.5,Math.abs(bz-yv));
+    el.push(<rect key={'b'+i} x={xs(i)-bw/2} y={top} width={bw} height={hh} fill={cfg.bars.colors?cfg.bars.colors[i]:cfg.bars.color} opacity={cfg.bars.op||1}/>);});}
+  (cfg.lines||[]).forEach(function(ln,li){var pts=[],segs=[];ln.vals.forEach(function(v,i){if(v===v&&v!=null)pts.push(xs(i).toFixed(1)+','+ys(v).toFixed(1));else if(pts.length){segs.push(pts);pts=[];}});if(pts.length)segs.push(pts);
+    segs.forEach(function(sg,si){if(sg.length>1)el.push(<polyline key={'l'+li+'_'+si} points={sg.join(' ')} fill="none" stroke={ln.color} strokeWidth={ln.w||1.4} strokeDasharray={ln.dash||null} opacity={ln.op||1}/>);});
+    if(ln.marks)ln.vals.forEach(function(v,i){if(v===v&&v!=null)el.push(<circle key={'m'+li+'_'+i} cx={xs(i)} cy={ys(v)} r={1.6} fill={ln.color} opacity={0.5}/>);});});
+  (cfg.dots||[]).forEach(function(dt,di){el.push(<circle key={'d'+di} cx={xs(dt.i)} cy={ys(dt.y)} r={dt.r} fill={dt.fill} stroke={dt.stroke||'none'} strokeWidth={dt.sw||0}/>);});
+  if(cfg.cut&&cfg.cut.idx.length){cfg.cut.idx.forEach(function(i){el.push(<text key={'c'+i} x={xs(i)} y={T+7} textAnchor="middle" fontSize={8} fill={CXP.txt2}>{'▲'}</text>);});
+    el.push(<text key="cutn" x={L+PW-4} y={T+12} textAnchor="end" fontSize={pp.fs-2} fill={CXP.txt2}>{cfg.cut.note}</text>);}
+  if(cfg.ladder){var lad=cfg.ladder.filter(function(z){return z.v===z.v&&z.v!=null;}).map(function(z){return {y:ys(z.v),z:z};}).sort(function(a,b){return a.y-b.y;}),pl=[];
+    lad.forEach(function(it,ii){pl.push(ii?Math.max(it.y,pl[ii-1]+pp.fs+3):it.y);});
+    var over=pl.length?pl[pl.length-1]-(T+PH-6):0;if(over>0)pl=pl.map(function(v){return v-over;});
+    lad.forEach(function(it,ii){var yy=pl[ii],tw=it.z.txt.length*(pp.fs-1.5)*0.58+8;
+      el.push(<line key={'ll'+ii} x1={L+PW} x2={L+PW+6} y1={it.y} y2={yy} stroke={it.z.color} strokeWidth={0.7}/>);
+      el.push(<rect key={'lr'+ii} x={L+PW+6} y={yy-pp.fs/2-1} width={tw} height={pp.fs+2} rx={3} fill={CXP.surf} stroke={it.z.color} strokeWidth={0.8}/>);
+      el.push(<text key={'lt'+ii} x={L+PW+10} y={yy+pp.fs/2-2} fontSize={pp.fs-1.5} fontWeight="bold" fill={it.z.color}>{it.z.txt}</text>);});}
+  var lastX=-1e9;if(pp.xt)pp.xt.forEach(function(tk,ti){var xx=xs(tk.i);if(xx-lastX<pp.fs*(tk.label.length>4?3.6:2.4))return;lastX=xx;
+    el.push(<text key={'x'+ti} x={xx} y={HT-1} textAnchor="middle" fontSize={pp.fs-1} fill={CXP.txt2}>{tk.label}</text>);});
+  return <svg viewBox={'0 0 '+VW+' '+(HT+(pp.xt?12:0))} width="100%" style={{display:'block'}}>{el}</svg>;
+}
+// the lab's fine(): a finer axis and a cut above outliers (listing days etc.) so the usual levels can be read
+function cxCut(vals,zero,fmt,DD){var v=vals.filter(function(x){return x===x&&x!=null&&isFinite(x);}).sort(function(a,b){return a-b;});if(!v.length)return null;
+  var lo=zero?0:cxPctl(v,0.01)*0.9,top=Math.max(cxPctl(v,0.95)*1.25,cxPctl(v,0.5)*2.2),st=Math.pow(10,Math.floor(Math.log10(top)))/2;top=Math.ceil(top/st)*st;
+  if(v[v.length-1]>top*1.03){var idx=[],mi=-1;vals.forEach(function(x,i){if(x>top){idx.push(i);if(mi<0||x>vals[mi])mi=i;}});
+    return {lo:lo,top:top,idx:idx,note:'▲ above '+fmt(top)+' cut off (max '+fmt(vals[mi])+', '+cxDm(DD[mi])+')'};}
+  return zero?null:{lo:lo,top:v[v.length-1]*1.08,idx:[],note:''};}
+function cxXticks(cx){var N=cx.N,DD=cx.DD,out=[];
+  if(N>120){for(var i=1;i<N;i++)if(DD[i].slice(5,7)!==DD[i-1].slice(5,7))out.push({i:i,label:CX_MON[+DD[i].slice(5,7)-1]+(DD[i].slice(5,7)==='01'?' '+DD[i].slice(0,4):'')});}
+  else{var kk=N<=40?5:(N<=70?10:15);for(var i2=0;i2<N;i2+=kk)out.push({i:i2,label:cxDm(DD[i2])});if(N-1-out[out.length-1].i>=kk/2)out.push({i:N-1,label:cxDm(DD[N-1])});}
+  return out;}
+// price panel with the two volume profiles beside it
+function CxPrice(pp){
+  var cx=pp.cx,VW=pp.vw,phone=pp.phone,fs=pp.fs,HT=phone?640:600,L=46,T=10,B=22,N=cx.N,W=cx.W;
+  var LG=phone?92:88,GAP=6,PRW=(VW-L-LG)*(phone?0.64:0.66),PFW=(VW-L-LG-PRW-2*GAP)/2,X1=L+PRW;   // LG: gutter for the Fibonacci labels
+  var xmin=-0.8,xmax=N+0.9+3.6*N/30,xs=function(i){return L+(i-xmin)/(xmax-xmin)*PRW;};
+  var u=cx.RNG/100,ymin=cx.lo-0.06*cx.RNG,ymax=cx.hi+0.25*cx.RNG,PH=HT-T-B,ys=function(v){return T+(ymax-v)/(ymax-ymin)*PH;};
+  var el=[],k=0,bw=(N<=40?0.64:(N<=120?0.7:0.75))*PRW/(xmax-xmin),lw=N<=40?1.1:(N<=120?0.8:0.55);
+  cxNice(ymin,ymax,phone?10:14).forEach(function(tv){var yy=ys(tv);el.push(<line key={'g'+(k++)} x1={L} x2={VW} y1={yy} y2={yy} stroke={CXP.grid} strokeWidth={0.7}/>);
+    el.push(<text key={'t'+(k++)} x={L-4} y={yy+3.5} textAnchor="end" fontSize={fs-1} fill={CXP.txt2}>{tv}</text>);});
+  // Fibonacci band and lines
+  var xe=N+0.55*Math.max(1,N/30),fst=Math.min(cx.ih,cx.il),F5=cx.FIB[0.5],F6=cx.FIB[0.618];
+  el.push(<rect key="fz" x={xs(fst)} y={ys(Math.max(F5,F6))} width={xs(xe)-xs(fst)} height={Math.abs(ys(F5)-ys(F6))} fill={CXP.goldz} opacity={0.13}/>);
+  [0,0.236,0.382,0.5,0.618,0.786,1.0].forEach(function(f){var y=cx.FIB[f],x0=cx.fall?(f===0?cx.il:cx.ih):(f===0?cx.ih:cx.il);
+    el.push(<line key={'f'+f} x1={xs(x0)} x2={xs(xe)} y1={ys(y)} y2={ys(y)} stroke={CXP.fibc} strokeWidth={1} strokeDasharray={(f===0||f===1)?null:'8 2 1.5 2'} opacity={0.9}/>);
+    el.push(<text key={'fl'+f} x={xs(xe)+3} y={ys(y)+3.5} fontSize={fs-2} fill={CXP.txt}>{cxG((100*f).toFixed(1))+'%  $'+cxFix(y,2)}</text>);});
+  // value areas and POCs ($ traded blue, trade count orange)
+  [['notional',CXP.c1],['trades',CXP.c2]].forEach(function(z){var lv=cx.LV[z[0]];
+    el.push(<line key={'p'+z[0]} x1={L} x2={X1} y1={ys(lv.poc+W/2)} y2={ys(lv.poc+W/2)} stroke={z[1]} strokeWidth={1.8}/>);
+    ['vah','val'].forEach(function(kk){el.push(<line key={kk+z[0]} x1={L} x2={X1} y1={ys(lv[kk])} y2={ys(lv[kk])} stroke={z[1]} strokeWidth={1.1} strokeDasharray="6 3"/>);});});
+  var nv=cx.LV.notional,tv=cx.LV.trades,same=function(a,b){return Math.abs(a-b)<W/2;};
+  var pair=function(kind,ya,yb,fa,fb){if(same(ya,yb)){el.push(<text key={'pl'+kind} x={xs(-0.5)} y={ys(ya+0.6*u)} fontSize={fs-1.5} fill={CXP.txt}>{kind+' (both) '+fa}</text>);return;}
+    var pr=[[ya,kind+' ($ traded) '+fa],[yb,kind+' (trades) '+fb]].sort(function(a,b){return b[0]-a[0];});
+    el.push(<text key={'pa'+kind} x={xs(-0.5)} y={ys(pr[0][0]+0.6*u)} fontSize={fs-1.5} fill={CXP.txt}>{pr[0][1]}</text>);
+    el.push(<text key={'pb'+kind} x={xs(-0.5)} y={ys(pr[1][0]-0.6*u)+fs-2} fontSize={fs-1.5} fill={CXP.txt}>{pr[1][1]}</text>);};
+  pair('VAH',nv.vah,tv.vah,'$'+cxFix(nv.vah,2),'$'+cxFix(tv.vah,2));
+  pair('POC',nv.poc+W/2,tv.poc+W/2,'$'+cxFix(nv.poc,2)+'-'+cxFix(nv.poc+W,2),'$'+cxFix(tv.poc,2)+'-'+cxFix(tv.poc+W,2));
+  pair('VAL',nv.val,tv.val,'$'+cxFix(nv.val,2),'$'+cxFix(tv.val,2));
+  // candles (hollow = up day)
+  for(var i=0;i<N;i++){var up=cx.c[i]>=cx.o[i],col=up?CXP.up:CXP.dn,a=Math.min(cx.o[i],cx.c[i]),b2=Math.max(cx.o[i],cx.c[i]);
+    el.push(<line key={'w'+i} x1={xs(i)} x2={xs(i)} y1={ys(cx.l[i])} y2={ys(cx.h[i])} stroke={col} strokeWidth={lw}/>);
+    el.push(<rect key={'k'+i} x={xs(i)-bw/2} y={ys(b2)} width={bw} height={Math.max(0.6,ys(a)-ys(b2))} fill={up?CXP.surf:col} stroke={col} strokeWidth={lw}/>);}
+  // 20- and 50-day averages
+  [['ma20',CXP.txt2,1.4],['ma50',CXP.txt,1.8]].forEach(function(z){var pts=[];cx[z[0]].forEach(function(v,i2){if(v===v)pts.push(xs(i2).toFixed(1)+','+ys(v).toFixed(1));});
+    if(pts.length>1)el.push(<polyline key={z[0]} points={pts.join(' ')} fill="none" stroke={z[1]} strokeWidth={z[2]} opacity={0.85}/>);});
+  // anchored VWAPs
+  cx.ANCH.forEach(function(an,ai){var pts=an.curve.map(function(q){return xs(q.x).toFixed(1)+','+ys(q.y).toFixed(1);});
+    if(pts.length>1)el.push(<polyline key={'av'+ai} points={pts.join(' ')} fill="none" stroke={an.col} strokeWidth={1.8} strokeDasharray={an.dash}/>);
+    var lp=an.curve[an.curve.length-1];el.push(<circle key={'avd'+ai} cx={xs(lp.x)} cy={ys(lp.y)} r={2.6} fill={an.col}/>);});
+  // last close and the next-session +/-1 ATR box
+  el.push(<line key="lc" x1={L} x2={VW} y1={ys(cx.last)} y2={ys(cx.last)} stroke={CXP.txt2} strokeWidth={0.8} strokeDasharray="1 2"/>);
+  el.push(<text key="lct" x={xs(N*0.86)} y={ys(cx.last)+fs} textAnchor="end" fontSize={fs-1.5} fill={CXP.txt2}>{'Last close $'+cxFix(cx.last,2)}</text>);
+  var w=Math.max(1,N/30);el.push(<rect key="atr" x={xs(N-0.42*w)} y={ys(cx.last+cx.ATR)} width={xs(N+0.42*w)-xs(N-0.42*w)} height={ys(cx.last-cx.ATR)-ys(cx.last+cx.ATR)} fill={CXP.grid} stroke={CXP.txt2} strokeWidth={0.9} opacity={0.9}/>);
+  var lastX=-1e9;cxXticks(cx).forEach(function(tk,ti){var xx=xs(tk.i);if(xx-lastX<fs*(tk.label.length>4?3.6:2.4))return;lastX=xx;   // drop a label that would run into the previous one
+    el.push(<text key={'x'+ti} x={xx} y={HT-6} textAnchor="middle" fontSize={fs-1} fill={CXP.txt2}>{tk.label}</text>);});
+  // profiles: dollars (blue) and trades (orange) by price, value area darker, POC outlined
+  [['PN',CXP.c1,'notional'],['PT',CXP.c2,'trades']].forEach(function(z,zi){var arr=cx[z[0]],mx=Math.max.apply(null,arr),x0=X1+LG+GAP+zi*(PFW+GAP),lv=cx.LV[z[2]];
+    el.push(<line key={'pax'+zi} x1={x0} x2={x0} y1={T} y2={T+PH} stroke={CXP.grid} strokeWidth={1}/>);
+    arr.forEach(function(v,bi){if(!v)return;var b0=cx.BINS[bi],inva=b0>=lv.val-1e-9&&b0<lv.vah-1e-9,poc=Math.abs(b0-lv.poc)<1e-9,y_t=ys(b0+W*0.91),hh=Math.max(0.6,ys(b0+0.09*W)-y_t);
+      el.push(<rect key={'pb'+zi+'_'+bi} x={x0} y={y_t} width={v/mx*PFW*0.82} height={hh} fill={z[1]} opacity={inva?1:0.33} stroke={poc?CXP.txt:'none'} strokeWidth={poc?0.8:0}/>);});
+    ['vah','val'].forEach(function(kk){el.push(<line key={'pv'+zi+kk} x1={x0} x2={x0+PFW} y1={ys(lv[kk])} y2={ys(lv[kk])} stroke={z[1]} strokeWidth={1.1} strokeDasharray="6 3"/>);
+      el.push(<text key={'pt'+zi+kk} x={x0+PFW} y={ys(lv[kk])+(kk==='vah'?-3:fs-1)} textAnchor="end" fontSize={fs-2} fill={CXP.txt}>{kk.toUpperCase()+' $'+cxFix(lv[kk],2)}</text>);});
+    el.push(<text key={'pp'+zi} x={x0+2} y={ys(lv.poc+W/2)-3} fontSize={fs-2} fill={CXP.txt}>{'POC $'+cxFix(lv.poc,2)+'-'+cxFix(lv.poc+W,2)}</text>);
+    el.push(<text key={'ph'+zi} x={x0+2} y={HT-6} fontSize={fs-2} fill={CXP.txt2}>{phone?(zi?'By trades':'By $'):(zi?'Trade count by price':'Notional ($) by price')}</text>);});
+  return <svg viewBox={'0 0 '+VW+' '+HT} width="100%" style={{display:'block'}}>{el}</svg>;
+}
+var CX_GUIDE=[["THE PRICE CHART", "Daily candles", "One candle a day. The body runs from the open to the close: hollow green = closed above the open, filled red = closed below it. The thin wick shows the day's high and low. The dotted grey line is the last close (or the price now, during a session).", "Read the trend and the size of the daily swings. Long wicks mark prices that were tried and rejected in the day."], [null, "Volume profiles (the two side panels; blue and orange lines)", "How many dollars (blue) and how many trades (orange) changed hands at each price over the whole window. POC is the busiest price band. VAH and VAL fence in the middle 70% of the activity, the value area; the darker bars sit inside it.", "While price stays inside the value area it tends to drift back to the POC, and VAH and VAL often act as resistance and support. A close outside the value area that holds means a new price is being accepted. Where blue and orange differ, big tickets and the crowd of small trades are busiest at different prices."], [null, "Fibonacci retracement (brown dashed lines, gold band)", "The window's main swing, from its high to its low (or low to high), cut at 23.6, 38.2, 50, 61.8 and 78.6%. The gold band is 50 to 61.8%.", "Levels where a bounce or a pullback often pauses or turns. Places to watch, not tested signals."], [null, "Anchored VWAPs (three coloured lines, dot = latest)", "The average price paid by everyone who bought since a chosen point: the start of the window, its high and its low (or its biggest opening gap when the low is very recent).", "Price above a line: the average buyer since that point is in profit, which tends to give support. Below it: they are at a loss, and selling at break-even can cap rallies. Taking back the line anchored at the high says the fall has been absorbed."], [null, "Moving averages (grey = 20-day, black = 50-day)", "The average close of the last 20 and the last 50 sessions, with their latest values in the legend.", "Price above a rising 20-day average = a short-term uptrend; below a falling one = a downtrend. The 50-day is the slower trend. A close back above the 20-day is the first trend-level sign that a turn is real. On the four lists the averages, their order and their crosses did not forecast direction (EXP-0167), but below the 50-day daily ranges ran 8-15% larger."], [null, "Next-session boxes (right edge of the price chart)", "After the close: grey = \u00b11 ATR, the average daily range over 14 days; gold = the move the options market is pricing for the next session. During a session they show the lab's 9 am fan and its latest update instead: the 80% range for today's close.", "A realistic range to plan around. The lab's fans are tested forecasts, scored every day; ATR is a rule of thumb."], ["VOLUME AND PARTICIPATION", "Averages on these panels and on net buying", "Gold = 3-day, violet = 5-day, black = 20-day, each labelled at the right with its latest value. They use finished sessions only. The right-hand title gives the gaps: 3-day vs 5-day and 5-day vs 20-day.", "3-day above 5-day above 20-day = building. The reverse = fading. The 3-day line turns first."], [null, "Dollar volume", "The money traded each day: shares x the day's average price. Green bar = up day, red = down day; hatched = today so far.", "Shows whether interest is growing. Dollars, not shares: when the price falls, the share count rises even if no more money is moving. A healthy rise has more dollars on up days than on down days (the ratio is in the readings)."], [null, "Trades per day", "The number of separate trades each day.", "More trades = more people taking part. Trades rising while the average size falls = small traders piling in."], [null, "Average trade size", "Dollar volume divided by the number of trades. The orange line is each day.", "A rising size suggests bigger players (funds) are more active; a falling size points to small traders. Note which way the price moves when the size jumps."], ["FLOWS", "On-balance volume in $ (violet; dashed = 20-day average)", "A running total: add the day's dollar volume when it closes above the previous close, subtract it when it closes below. It starts at 0 at the left edge.", "The slope shows whether money comes in on up days or down days. Crossing above the dashed line = buying pressure building; below it = fading. On-balance volume rising while the price falls (or the reverse) is a divergence that often comes before a turn."], [null, "Money flow in $ (Chaikin; bars 20-day, violet line 5-day)", "Each day scores from +1 (closed at its high) to -1 (closed at its low), weighted by its dollar volume, then averaged over 20 days (bars) and 5 days (line). The dotted lines at \u00b10.1 mark strong readings.", "Positive = closes near the highs on heavy money (buyers in control); negative = closes near the lows. The 5-day line turns first: crossing up through the bars is an early sign of buyers returning."], [null, "Net buying inside the day ($ a day and % of $ traded)", "Each trade is matched to the bid and ask at that moment: above the middle = a buyer paying up (a buy), below = a seller hitting the bid (a sell). Net buying = buys minus sells in dollars; the % divides by all dollars traded. Very busy names use the simpler tick rule instead (a trade above the previous trade = a buy).", "Shows who was pushing during the day. Steady negatives = sellers in charge. The 3-day line rising above the 5-day and 20-day = selling easing or buying taking over; the readings box gives the gaps in points. It describes what happened, not what comes next."], [null, "Buy vs sell trades (number; bars = each day, lines = 3-, 5- and 20-day)", "The same classified trades as net buying, counted instead of weighed: buy trades minus sell trades, as a % of all of them. Every trade counts once, whatever its size.", "Compare with net buying: many buy trades but net selling in $ = many small buyers against fewer, larger sellers (and the reverse). It counts trades, not people: one big order is often sliced into many prints."], [null, "Net buying by trade size (blue = trades of $100k+, orange = under $10k)", "Net buying worked out separately for big prints ($100,000 or more each) and small ones (under $10,000), each as a % of the dollars traded in that size. Dots = each day, bold = 5-day, dashed = 20-day; the title gives the big prints' share of all dollars traded.", "Big and small pulling the same way = broad pressure; big buying while small sells (or the reverse) = larger players taking the other side of the crowd. Big orders are often split into small prints, so blue shows only the part of institutional flow that trades in one piece. Description, not tested as a forecast."], ["OPTIONS", "Put / call volume (orange; black line = 10-day average)", "Put contracts traded divided by call contracts traded, expiries up to 60 days out.", "Above 1 = more puts (hedging or bets on a fall); below about 0.7 = calls dominate (bets on a rise). Extremes often come near turning points, so read the bar against the 10-day line, not alone."], [null, "Options skew (violet dots; bold line = 5-day)", "The implied volatility of a 25-delta put minus that of a 25-delta call, on the first expiry at least 7 days out, in volatility points.", "Positive = traders pay extra for protection against a fall. Rising skew = fear building; falling skew = calm returning or upside being chased."], ["MOMENTUM", "MACD (12, 26, 9)", "The 12-day average price minus the 26-day average (both exponential), in violet. The dashed signal line is its 9-day average; the bars are the gap between the two.", "Crossing above the signal = momentum turning up; below = turning down. Above zero = the short-term trend is up. Shrinking bars = momentum fading before a cross."], [null, "TTM squeeze (dots on the zero line; bars = momentum)", "Shows when the price is coiling. The squeeze is on (black dots) when the Bollinger bands (20-day average \u00b1 2 standard deviations) sit inside the Keltner channel (20-day average \u00b1 1.5 average daily ranges): the swings have gone unusually quiet. Hollow dots = off. A large green or red dot marks the day it fired: the first day off after a squeeze, coloured by the momentum. The bars are momentum: where the close sits against the middle of its 20-day range, smoothed with a 20-day straight-line fit. Strong green = above zero and rising; light green = above zero but falling; strong red = below zero and falling; light red = below zero but rising (the same four states as the cyan, blue, red and yellow bars on Thinkorswim).", "Quiet spells tend to end in a bigger move. When the squeeze fires, the bars hint at the direction: above zero and rising = up, below zero and falling = down. Light bars warn the push is fading. Many traders wait for the fire rather than guess during the squeeze. The lab has not tested it."], [null, "RSI (14, Wilder)", "The balance of up moves and down moves over 14 days, on a 0-100 scale.", "Above 70 = stretched up (overbought), below 30 = stretched down (oversold), 50 = the midline. A higher RSI low while the price makes a lower low is a positive divergence."], ["READINGS", "Readings box (right of the panels)", "The latest value of every panel in words and numbers, with the 3-, 5- and 20-day comparisons.", "The quick read on a phone: start here, then check the panel behind any line that stands out."], [null, "Regime line (second line of the readings)", "Two parts. The trend state, from the 20- and 50-day averages: uptrend = price above a rising 20-day and the 20-day above the 50-day; pullback = price below the 20-day while the 20-day is above the 50-day; recovery = price above the 20-day while the 20-day is below the 50-day; downtrend = price below a falling 20-day and the 20-day below the 50-day; sideways = anything else. Then the lab's volatility label (compression, normal, elevated or extreme) and its days in that label, with the exit-rule label when it differs. SNXX shows Sandisk's label, as it is 2x Sandisk; names without a validated model, such as recent listings, show none.", "The volatility label is tested: it ranks the next day's volatility correctly and its shift warnings flag most changes about 3 sessions early, so it tells you how big moves are likely to be. The trend state only describes: direction did not carry over from one period to the next (D-048)."], [null, "Momentum scorecard (first line of the readings)", "12 checks, each up or down. State (7): close vs the 20-day average, that average's slope over 5 sessions, MACD vs zero, RSI vs 50, the TTM bars above or below zero, 20-day money flow (beyond \u00b10.05) and 20-day net buying. Turn (5): MACD vs its signal, the TTM bars rising or falling, 5-day vs 20-day money flow, on-balance volume vs its 20-day average, and 5-day vs 20-day net buying.", "State says where momentum is; Turn says which way it is changing. State mostly down with Turn mostly up = a turn is starting (confirmed when the State checks follow); both up = positive and strengthening; State up with Turn down = starting to fade. It describes; the lab's momentum and ranking rules did not forecast (EXP-0191, EXP-0192)."], ["PUTTING IT TOGETHER", "When momentum is building", "The momentum scorecard counts these for you. Buying is building when several agree: price above a rising 20-day average; net buying 3-day above 5-day above 20-day; the 5-day money flow line above its bars and rising through 0; on-balance volume above its dashed line; dollar volume higher on up days; MACD above its signal; a TTM squeeze firing with momentum above zero and rising; RSI rising through 50; price above the anchored VWAPs. The mirror image says selling is building. One reading on its own is weak.", "The lab's fans and touch odds are tested forecasts, scored every day. The other panels describe what has happened; the lab has not tested them as forecasts."]];
+
+function ChartExportPage(p){
+  var PROXY='https://alpaca-proxy.alcharles1980.workers.dev';
+  var s1=useState((p.initialTicker||'').toUpperCase()),tk=s1[0],setTk=s1[1];
+  var s2=useState(252),nSes=s2[0],setNSes=s2[1];
+  var s3=useState(null),cx=s3[0],setCx=s3[1];
+  var s4=useState(''),status=s4[0],setStatus=s4[1];
+  var s5=useState(null),err=s5[0],setErr=s5[1];
+  var s6=useState(false),busy=s6[0],setBusy=s6[1];
+  var s7=useState(false),showGuide=s7[0],setShowGuide=s7[1];
+  var s8=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s8[0],setWinW=s8[1];
+  var reqRef=useRef(0);
+  useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
+  var phone=winW<760,VW=phone?600:1000,FS=phone?15:12;
+  var alp=function(path){return fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':path,'X-Alpaca-Base':'data'}})
+    .then(function(rs){if(!rs.ok)throw new Error('Alpaca '+rs.status+' for '+path.split('?')[0]);return rs.json();});};
+  // every page of one bars request (Alpaca caps a page well below limit=10000)
+  var allBars=async function(sym,qs,myReq,onPage){var out=[],tok=null,guard=0;
+    do{if(myReq!==reqRef.current)throw new Error('cancelled');
+      var jj=await alp('/v2/stocks/'+sym+'/bars?'+qs+(tok?'&page_token='+encodeURIComponent(tok):''));
+      out=out.concat(jj.bars||[]);tok=jj.next_page_token||null;guard++;if(onPage)onPage(out.length);
+      if(tok&&guard>=200)throw new Error('Pagination guard hit: the bars would be truncated');}while(tok);
+    return out;};
+  var load=async function(symIn,nIn){
+    var sym=(symIn||'').trim().toUpperCase();if(!sym)return;
+    if(!p.alpKey||!p.alpSecret){setErr('Alpaca keys not loaded yet');return;}
+    var myReq=++reqRef.current;setBusy(true);setErr(null);setCx(null);
+    try{
+      // sessions through the last finished one: a session is finished at 8 pm ET
+      var nowEt=cxEt(Date.now()),END=nowEt.min>=1200?cxAddDays(nowEt.date,1):nowEt.date;
+      var start=cxAddDays(END,-(Math.floor(nIn*1.5)+260)),endIso=new Date(Date.parse(etIso(END,0,0,0))-60000).toISOString();
+      setStatus('Daily bars…');
+      var daily=await allBars(sym,'timeframe=1Day&start='+start+'&end='+encodeURIComponent(endIso)+'&adjustment=all&feed=sip&limit=10000',myReq);
+      daily=daily.filter(function(b){return cxEt(Date.parse(b.t)).date<END;});
+      if(daily.length<2)throw new Error('No daily bars for '+sym);
+      var dsel=daily.slice(Math.max(0,daily.length-nIn)),d0=cxEt(Date.parse(dsel[0].t)).date,d1=cxEt(Date.parse(dsel[dsel.length-1].t)).date;
+      // minute bars d0 00:00 ET to d1 21:00 ET, in 40-day chunks fetched 4 at a time
+      var chunks=[],cs=d0;while(cs<=d1){var ce=cxAddDays(cs,40);chunks.push([etIso(cs,0,0,0),ce>d1?etIso(d1,21,0,0):new Date(Date.parse(etIso(ce,0,0,0))-1000).toISOString()]);cs=ce;}
+      var got=chunks.map(function(){return 0;}),parts=new Array(chunks.length),next=0;
+      var worker=async function(){while(next<chunks.length){var ci=next++;
+        parts[ci]=await allBars(sym,'timeframe=1Min&start='+encodeURIComponent(chunks[ci][0])+'&end='+encodeURIComponent(chunks[ci][1])+'&adjustment=all&feed=sip&limit=10000',myReq,
+          function(nn){got[ci]=nn;setStatus('Minute bars… '+cxSum(got).toLocaleString()+' so far');});}};
+      await Promise.all([worker(),worker(),worker(),worker()]);
+      var seen={},mins=[];parts.forEach(function(pa){pa.forEach(function(b){if(!seen[b.t]){seen[b.t]=1;mins.push(b);}});});
+      mins.sort(function(a,b){return Date.parse(a.t)-Date.parse(b.t);});
+      setStatus('Regime label…');
+      var reg=null;try{var rr=await fetch(SB_URL+'/rest/v1/cached_regime_labels?ticker=eq.'+encodeURIComponent(sym)+'&select=ticker,asof,label,days_in_label,label_exit,source',{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
+        if(rr.ok){var ra=await rr.json();reg=ra[0]||null;}}catch(e2){reg=null;}
+      if(myReq!==reqRef.current)return;
+      var out=cxCompute(daily,mins,reg,nIn,sym);out.minuteBars=mins.length;out.dailyBars=daily.length;out.regAsof=reg?reg.asof:null;
+      try{window.__chartExport=out;}catch(e3){}
+      setCx(out);setStatus('');
+    }catch(ex){if(ex.message!=='cancelled'&&myReq===reqRef.current){setErr(ex.message);setStatus('');}}
+    finally{if(myReq===reqRef.current)setBusy(false);}
+  };
+  useEffect(function(){if(p.initialTicker&&p.alpKey&&p.alpSecret&&!cx&&!busy)load(p.initialTicker,nSes);},[p.initialTicker,p.alpKey,p.alpSecret]);
+  var go=function(){var sym=tk.trim().toUpperCase();try{history.replaceState(null,'','#chartexport:'+sym);}catch(e4){}load(sym,nSes);};   // replaceState: no hashchange, so the deep-link loader does not fire a second load
+  var card={background:C.bgCard,border:'1px solid '+C.border,borderRadius:10,padding:phone?10:14,marginBottom:12};
+  var paper={background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.grid,borderRadius:8,padding:phone?'6px 4px':'10px 10px',marginBottom:10};
+  var ttl=function(left,right,key){return <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',gap:'2px 12px',padding:'2px 4px 0',fontSize:phone?11:12.5}}>
+    <span style={{color:CXP.txt,fontWeight:600}}>{left}</span><span data-cx-title={key} style={{color:CXP.txt}}>{right}</span></div>;};
+  var panels=null;
+  if(cx){
+    var N=cx.N,DDx=cx.DD,xt=cxXticks(cx),col3='#a86f00',col5='#6250d6',PP=function(cfg,xtick){return <CxPanel cfg={cfg} vw={VW} fs={FS} phone={phone} xt={xtick?xt:null}/>;};
+    var vcol=cx.c.map(function(v,i){return v>=cx.o[i]?CXP.up:CXP.dn;});
+    var av3=function(pre){return [{vals:cx[pre+'20'],color:CXP.txt,w:1.4},{vals:cx[pre+'5'],color:col5,w:1.3},{vals:cx[pre+'3'],color:col3,w:1.3}];};
+    var dvCut=cxCut(cx.dv,true,cxMoney,DDx),ntCut=cxCut(cx.nt,true,cxVf,DDx),atCut=cxCut(cx.ats,false,function(v){return '$'+cxNum(v,0,false,true);},DDx);
+    var qcol=cx.sqm.map(function(m,i){var rs=cx.sqr[i];return (m===m?m:0)>=0?(rs?CXP.up:CXP.up+'70'):(rs?CXP.dn+'70':CXP.dn);});
+    var msz=N<=70?3.2:(N<=130?2.6:2),sqDots=[];
+    for(var i=0;i<N;i++){if(!cx.sqv[i])continue;var fired=cx.FIRE.indexOf(i)>=0;
+      sqDots.push(fired?{i:i,y:0,r:msz*1.35,fill:(cx.sqm[i]>=0?CXP.up:CXP.dn),stroke:CXP.txt,sw:0.6}:(cx.sqz[i]?{i:i,y:0,r:msz,fill:CXP.txt}:{i:i,y:0,r:msz*0.85,fill:CXP.surf,stroke:CXP.txt2,sw:0.6}));}
+    panels=[
+      <div key="dv" style={paper}>{ttl('Dollar volume',cx.TITLES.av,'av')}{PP({N:N,h:150,zero:true,cut:dvCut,bars:{vals:cx.dv,colors:vcol,op:0.5},lines:av3('dv'),yfmt:function(v){return v?cxMoney(v):'0';},
+        ladder:[{v:cx.DV3,txt:'3d $'+cxPf(cx.DV3),color:col3},{v:cx.DV5,txt:'5d $'+cxPf(cx.DV5),color:col5},{v:cx.DV20,txt:'20d $'+cxPf(cx.DV20),color:CXP.txt}]})}</div>,
+      <div key="nt" style={paper}>{ttl('Trades per day',cx.TITLES.an,'an')}{PP({N:N,h:140,zero:true,cut:ntCut,bars:{vals:cx.nt,color:CXP.c1,op:0.4},lines:av3('nt'),yfmt:function(v){return v?cxVf(v):'0';},
+        ladder:[{v:cx.NT3,txt:'3d '+cxPf(cx.NT3),color:col3},{v:cx.NT5,txt:'5d '+cxPf(cx.NT5),color:col5},{v:cx.NT20,txt:'20d '+cxPf(cx.NT20),color:CXP.txt}]})}</div>,
+      <div key="at" style={paper}>{ttl('Average trade size ($; orange = each day)',cx.TITLES.az,'az')}{PP({N:N,h:140,cut:atCut,lines:[{vals:cx.ats,color:CXP.c2,w:1.2,op:0.55}].concat(av3('ats')),yfmt:function(v){return '$'+cxNum(v,0,false,true);},
+        ladder:[{v:cx.AT3,txt:'3d $'+cxNum(cx.AT3,0,false,true),color:col3},{v:cx.AT5,txt:'5d $'+cxNum(cx.AT5,0,false,true),color:col5},{v:cx.AT20,txt:'20d $'+cxNum(cx.AT20,0,false,true),color:CXP.txt}]})}</div>,
+      <div key="ob" style={paper}>{ttl('On-balance volume in $ (dashed = 20d avg)',cx.TITLES.ao,'ao')}{PP({N:N,h:140,lines:[{vals:cx.obv,color:CXP.vio,w:1.8},{vals:cx.obvs,color:CXP.txt,w:1.2,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return v?cxMoney(v):'0';}})}</div>,
+      <div key="mf" style={paper}>{ttl('Money flow in $ (bars 20-day, line 5-day)',cx.TITLES.ac,'ac')}{PP({N:N,h:140,bars:{vals:cx.cmf,colors:cx.cmf.map(function(v){return (v===v?v:0)>=0?CXP.up:CXP.dn;}),op:0.6},
+        lines:[{vals:cx.cmf5,color:col5,w:1.6}],hlines:[{y:0},{y:0.1,dash:'3 3',w:0.6},{y:-0.1,dash:'3 3',w:0.6}],yfmt:function(v){return cxFix(v,1);},
+        ladder:[{v:cx.CM5,txt:'5d '+cxNum(cx.CM5,2,true),color:col5},{v:cx.CMF,txt:'20d '+cxNum(cx.CMF,2,true),color:CXP.txt}]})}</div>,
+      <div key="srv" style={Object.assign({},paper,{fontSize:12,color:CXP.txt2,padding:'10px 12px'})} data-testid="cx-server-panels">
+        <b style={{color:CXP.txt}}>Not available yet:</b> net buying inside the day, buy vs sell trades, net buying by trade size, options put / call volume and skew, and the options-implied move.
+        They need every trade, quote and option bar for 20-60 sessions, which a browser cannot pull; they arrive with the server job (phase 2).</div>,
+      <div key="md" style={paper}>{ttl('MACD (12, 26, 9)',cx.TITLES.am,'am')}{PP({N:N,h:150,bars:{vals:cx.mh,colors:cx.mh.map(function(v){return v>=0?CXP.up:CXP.dn;}),op:0.55},
+        lines:[{vals:cx.macd,color:CXP.vio,w:1.8},{vals:cx.sig,color:CXP.txt2,w:1.3,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return cxFix(v,Math.abs(v)<1?2:1);}})}</div>,
+      <div key="sq" style={paper}>{ttl('TTM squeeze (black dots = on)',cx.TITLES.aq,'aq')}{PP({N:N,h:140,bars:{vals:cx.sqm,colors:qcol,op:1},hlines:[{y:0}],dots:sqDots,yfmt:function(v){return Math.abs(v)<1e-12?'0':(v<0?'-':'')+'$'+(+Math.abs(v).toPrecision(4));}})}</div>,
+      <div key="rs" style={paper}>{ttl('RSI (14, Wilder): above 70 overbought, below 30 oversold',cx.TITLES.ar,'ar')}{PP({N:N,h:150,ymin:10,ymax:90,ticks:[30,50,70],band:[30,70],lines:[{vals:cx.rsi,color:CXP.vio,w:1.8}],
+        hlines:[{y:30,dash:'4 3'},{y:70,dash:'4 3'}]},true)}</div>];
+  }
+  var legend=cx?[['Fib '+(cx.fall?cxDm(cx.DD[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)+' to '+cxDm(cx.DD[cx.il])+' $'+cxFix(cx.l[cx.il],2):cxDm(cx.DD[cx.il])+' $'+cxFix(cx.l[cx.il],2)+' to '+cxDm(cx.DD[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)),CXP.fibc,'8 2 1.5 2']]
+    .concat(cx.ANCH.map(function(an){return ['AVWAP '+an.label+' $'+cxFix(cx.AV[an.label],2),an.col,an.dash];}))
+    .concat(Object.keys(cx.MA).map(function(k2){return [k2+'-day average $'+cxFix(cx.MA[k2],2),k2==='20'?CXP.txt2:CXP.txt,null];}))
+    .concat([['Next day ±1 ATR $'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2),CXP.txt2,'box']]):[];
+  var readings=cx?<div style={Object.assign({},paper,{padding:'10px 12px'})} data-testid="cx-readings">
+    <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+')'}</div>
+    {cx.READ.map(function(rw,ri){return <div key={ri} data-cx-read={ri} style={{marginBottom:7}}>
+      <div data-cx-k style={{fontSize:11,color:CXP.txt2}}>{rw[0]}</div><div data-cx-v style={{fontSize:12.5,color:rw[1]==='not available'?CXP.txt2:CXP.txt}}>{rw[1]}</div></div>;})}
+  </div>:null;
+  return <div style={{maxWidth:1100,margin:'0 auto',padding:phone?'8px 6px':'14px 16px',color:C.txt}}>
+    <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:10}}>
+      <button onClick={p.onBack} style={{background:'none',border:'1px solid '+C.border,color:C.txtDim,borderRadius:6,padding:'4px 10px',cursor:'pointer'}}>{'←'}</button>
+      <h2 style={{margin:0,fontSize:phone?18:22,color:C.txtBright}}>Chart Export</h2></div>
+    <div style={card}>
+      <div style={{fontSize:12.5,color:C.txtDim,marginBottom:8,lineHeight:1.45}}>The lab's special chart (saved version v1), drawn here from Alpaca SIP bars: price with volume profiles, Fibonacci,
+        anchored VWAPs and moving averages, dollar volume, trades and trade size, on-balance volume, money flow, MACD, TTM squeeze, RSI, the readings and the guide. Sessions run to the last finished one (8 pm ET).</div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
+        <input value={tk} onChange={function(ev){setTk(ev.target.value.toUpperCase());}} onKeyDown={function(ev){if(ev.key==='Enter')go();}} placeholder="Ticker"
+          style={{width:110,background:C.bgInput,color:C.txt,border:'1px solid '+C.border,borderRadius:6,padding:'7px 9px',fontSize:15,textTransform:'uppercase'}}/>
+        {[60,120,252,504].map(function(nn){return <button key={nn} onClick={function(){setNSes(nn);if(cx)load(cx.sym,nn);}}
+          style={{background:nSes===nn?C.accentDim:'none',color:nSes===nn?C.accent:C.txtDim,border:'1px solid '+(nSes===nn?C.accent:C.border),borderRadius:14,padding:'4px 11px',fontSize:12.5,cursor:'pointer'}}>{nn+' sessions'}</button>;})}
+        <button onClick={go} disabled={busy||!tk.trim()} style={{background:C.accent,color:C.bg,border:'none',borderRadius:6,padding:'7px 16px',fontWeight:700,cursor:busy?'wait':'pointer',opacity:busy||!tk.trim()?0.6:1}}>{busy?'Loading…':'Draw chart'}</button>
+      </div>
+      {status&&<div data-testid="cx-status" style={{marginTop:8,fontSize:12.5,color:C.gold}}>{status}</div>}
+      {err&&<div data-testid="cx-error" style={{marginTop:8,fontSize:12.5,color:C.warn}}>{err}</div>}
+    </div>
+    {cx&&<div data-testid="cx-chart">
+      <div style={paper}>
+        <div data-testid="cx-suptitle" style={{fontWeight:700,fontSize:phone?13:15,padding:'2px 4px'}}>{cx.SUP}</div>
+        <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, 1-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL); POC = most-traded $'+cxG(cx.W)+' band. Alpaca SIP, split/dividend adjusted.'}</div>
+        <div style={{fontSize:phone?11:12.5,fontWeight:600,padding:'0 4px'}}>Daily candles (hollow = up day); blue lines = $ traded profile, orange = trade count</div>
+        <CxPrice cx={cx} vw={VW} fs={FS} phone={phone}/>
+        <div style={{display:'flex',flexWrap:'wrap',gap:'4px 14px',padding:'6px 4px 2px',fontSize:phone?10.5:11.5}}>
+          {legend.map(function(lg,li){return <span key={li} style={{display:'inline-flex',alignItems:'center',gap:5}}>
+            <svg width="22" height="10">{lg[2]==='box'?<rect x="3" y="1" width="16" height="8" fill={CXP.grid} stroke={lg[1]} strokeWidth="0.9"/>:<line x1="1" x2="21" y1="5" y2="5" stroke={lg[1]} strokeWidth="1.8" strokeDasharray={lg[2]}/>}</svg>{lg[0]}</span>;})}
+        </div>
+      </div>
+      {phone?<div>{readings}{panels}</div>:<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 320px',gap:10,alignItems:'start'}}><div>{panels}</div><div style={{position:'sticky',top:8}}>{readings}</div></div>}
+      <div style={paper}>
+        <div onClick={function(){setShowGuide(!showGuide);}} data-testid="cx-guide-toggle" style={{cursor:'pointer',fontWeight:700,fontSize:14,padding:'4px 4px'}}>{(showGuide?'▾ ':'▸ ')+'How to read this chart'}</div>
+        {showGuide&&<div data-testid="cx-guide" style={{padding:'4px 6px',columnWidth:phone?'auto':300,columnGap:24}}>
+          {CX_GUIDE.map(function(ge,gi){return <div key={gi} style={{breakInside:'avoid',marginBottom:10}}>
+            {ge[0]&&<div style={{fontWeight:800,fontSize:12,letterSpacing:0.3,color:CXP.txt,margin:'8px 0 4px'}}>{ge[0]}</div>}
+            <div style={{fontWeight:700,fontSize:12.5}}>{ge[1]}</div>
+            <div style={{fontSize:12,color:CXP.txt,lineHeight:1.4}}>{ge[2]}</div>
+            <div style={{fontSize:12,color:CXP.txt2,lineHeight:1.4}}><i>How to use it:</i> {ge[3]}</div></div>;})}
+        </div>}
+      </div>
+      <div style={{fontSize:11,color:C.txtDim,padding:'2px 4px 12px'}}>{cx.dailyBars+' daily bars · '+cx.minuteBars.toLocaleString()+' minute bars ('+cx.minuteRows.toLocaleString()+' in regular hours) · regime label '+(cx.regAsof?'as of '+cx.regAsof:'none for this ticker')+' · research and description only'}</div>
+    </div>}
+  </div>;
+}
+
 function VolatilityRankingsPage(p){
   // Volatility Rankings (v696). Universe from index_constituents via get_index_constituents; bars from
   // Alpaca SIP daily, adjustment=all. NOT adjustment=split: that leaves spin-offs raw, and HON's Jun 29 2026
@@ -39222,11 +39710,11 @@ function App(){
     var parseHash=function(){
       var h=window.location.hash.slice(1);
       if(h&&h.indexOf('cheatsheet:')===0){var tk=h.split(':')[1];setCsTarget(tk||'');return 'cheatsheet';}
-      var dm=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts):(.+)$/);
+      var dm=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport):(.+)$/);
       if(dm){setDeepTk(dm[2]);return dm[1];}
       // Bare page nav (e.g. from the menu) to a deep-link page: clear any stale deep-link
       // ticker so it doesn't wrongly pre-load the previously deep-linked symbol.
-      if(h==='volumeprofile'||h==='gexprofile'||h==='alpaca24atr'||h==='multiviewcharts')setDeepTk('');
+      if(h==='volumeprofile'||h==='gexprofile'||h==='alpaca24atr'||h==='multiviewcharts'||h==='chartexport')setDeepTk('');
       return h||'home';
     };
     var onPop=function(){setPageRaw(parseHash());};
@@ -39260,7 +39748,7 @@ function App(){
   var ps=useState(function(){
     var h=window.location.hash.slice(1);
     if(h&&h.indexOf('cheatsheet:')===0)return 'cheatsheet';
-    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts):(.+)$/);
+    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport):(.+)$/);
     if(m)return m[1];
     return h||'home';
   }),page=ps[0],setPageRaw=ps[1];
@@ -39281,7 +39769,7 @@ function App(){
   // prefilled, nothing loaded.
   var dlt=useState(function(){
     var h=window.location.hash.slice(1);
-    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts):(.+)$/);
+    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport):(.+)$/);
     return m?m[2]:'';
   }),deepTk=dlt[0],setDeepTk=dlt[1];
   var s2=useState('SOXL'),ticker=s2[0],setTicker=s2[1];
@@ -39545,7 +40033,7 @@ function App(){
       setProg('');
     }catch(e){setErr(e.message);setProg('');}finally{setLd(false);}
   };
-  var menuItems=[{key:'home',label:'Home',icon:'\u2302'},{key:'ethdr',label:'Essential Tools',type:'header'},{key:'stocksatglance',label:'Stocks At Glance',icon:'\u25A6'},{key:'violentchop',label:'Holy Grail Screener',icon:'\u2928'},{key:'cyclesreturns',label:'Stocks By Cycles Returns % List',icon:'\u21BB'},{key:'narrowrange',label:'Narrow Range Screener',icon:'\u2261'},{key:'bandprediction',label:'Band Prediction',icon:'\u2195'},{key:'eveningswing',label:'Evening Swing Screen',icon:'\u263D'},{key:'volrankings',label:'Volatility Rankings',icon:'\u25A5'},{key:'mostactives',label:'Most Actives',icon:'\u2191'},{key:'compound',label:'Compounding Tracker',icon:'\u25F7'},{key:'hiddenlevels',label:'Hidden Liquidity Levels',icon:'\u25C9'},{key:'multiviewcharts',label:'Multi View Charts',icon:'\u25A6'},{key:'sectoroverview',label:'US Market Sector Overview',icon:'\u25F4'},{key:'dailylowswing',label:'Daily Low To Swing High Screener',icon:'\u2922'},{key:'swingscreener',label:'Hourly Low To Swing High Screener',icon:'\u2922'},{key:'minuteswingscreener',label:'Minute Low To Swing High Screener',icon:'\u22CF'},{key:'volumeprofile',label:'Volume Profile (Multi-TF)',icon:'\u2637'},{key:'alpaca24atr',label:'24 Hour Stock Trade Profile',icon:'\u2261'},{key:'atrscreener',label:'ATR Stock Screener',icon:'\u25A4'},{key:'companyfundamentals',label:'Company Fundamentals',icon:'\u25F0'},{key:'optionschain',label:'Options Chain Viewer',icon:'\u25C7'},{key:'gexprofile',label:'GEX & Options Profile',icon:'\u0393'},{key:'hedgecalc',label:'Config Calculator & Hedging',icon:'\u2637'},{key:'nextdayrange',label:'Next Day Range Tool',icon:'\u2194'},{key:'fullmarketscan',label:'Full Market Scan',icon:'\u2316'},{key:'overnighthourly',label:'Overnight Hourly Activity',icon:'\u263E'},{key:'tradingzones',label:'World Trading Time Zones',icon:'\u25D1'},{key:'dktracker',label:'Leverage DK Tracker',icon:'\u2A4D'},{key:'s1h',label:'Stage 1: Measurement',type:'header'},{key:'objectives',label:'Objectives',icon:'\u25C9',indent:true},{key:'theproblem',label:'The Problem',icon:'\u26A0',indent:true},{key:'logic',label:'Core Logic',icon:'\u2261',indent:true},{key:'tradefinder',label:'Polygon Trade Finder',icon:'\u2315',indent:true},{key:'alpacafinder',label:'Alpaca Trade Finder',icon:'\u2726',indent:true},{key:'upload',label:'Verify Logic Data Upload',icon:'\u21E7',indent:true},{key:'main',label:'Cycles Analysis',icon:'\u2941',indent:true},{key:'optimal',label:'Daily Optimal TP% Finder',icon:'\u2605',indent:true},{key:'s1div',type:'divider'},{key:'s2h',label:'Stage 2: Optimization',type:'header'},{key:'adaptive',label:'Adaptive Optimization Logic',icon:'\u2699',indent:true},{key:'hourlyopt',label:'Hourly Optimal TP% Finder',icon:'\u2606',indent:true},{key:'s2div',type:'divider'},{key:'s3h',label:'Stage 3: Correlation',type:'header'},{key:'corrlogic',label:'Correlation Analysis Logic',icon:'\u2263',indent:true},{key:'features',label:'Features List',icon:'\u2630',indent:true},{key:'builddata',label:'Build Data Set',icon:'\u25B7',indent:true},{key:'corrfinder',label:'Correlation Finder',icon:'\u2726',indent:true},{key:'s3div',type:'divider'},{key:'s4h',label:'Stage 4: Prediction',type:'header'},{key:'predictlogic',label:'Prediction Logic',icon:'\u2263',indent:true},{key:'modelfinder',label:'ML Model Finder',icon:'\u2726',indent:true},{key:'predict',label:'Hourly TP% Predictor',icon:'\u2605',indent:true},{key:'s4div',type:'divider'},{key:'s5h',label:'Stage 5: Reinforcement Learning & AI Agents',type:'header'},{key:'aiagents',label:'Overview',icon:'\u2726',indent:true},{key:'s5div',type:'divider'},{key:'s6h',label:'Stage 6: Screening',type:'header'},{key:'oscscreener',label:'Stock Oscillation Screener',icon:'\u25CE',indent:true},{key:'closehighscreener',label:'Close To Swing High Screener',icon:'\u2934',indent:true},{key:'dailyswingscreener',label:'Daily Close To High Screener',icon:'\u2935',indent:true},{key:'dirbias',label:'Directional Bias & Streaks',icon:'\u2195',indent:true},{key:'recovery',label:'Recovery After Drop',icon:'\u21A9',indent:true},{key:'pullback',label:'Pullback After Rally',icon:'\u21AA',indent:true},{key:'zscore',label:'Mean Reversion Z-Score',icon:'\u2124',indent:true},{key:'squeeze',label:'Volatility Squeeze Detector',icon:'\u2B25',indent:true},{key:'rangepos',label:'52-Week Range Position',icon:'\u2195',indent:true},{key:'confluence',label:'Multi-Signal Confluence',icon:'\u2726',indent:true},{key:'volregime',label:'Volatility Regime Classification',icon:'\u25A3',indent:true},{key:'hourlyregime',label:'Hourly Volatility Regimes',icon:'\u2591',indent:true},{key:'cyclesim',label:'Cycle Simulator',icon:'\u21BB',indent:true},{key:'mfetracker',label:'MFE Tracker',icon:'\u2197',indent:true},{key:'overlapscreener',label:'Overlap Ratio Screener',icon:'\u2588',indent:true},{key:'extvol',label:'Extended Hours Activity',icon:'\u23F0',indent:true},{key:'ahprofile',label:'After-Hours Profile',icon:'\u223F',indent:true},{key:'unimembership',label:'Universe Membership',icon:'\u25CE',indent:true},{key:'hourlydata',label:'Hourly Data',icon:'\u23F2',indent:true},{key:'tradeanalysis',label:'Trade Analysis',icon:'\u25A3',indent:true},{key:'atranalysis',label:'Highest ATR %',icon:'\u25B2',indent:true},{key:'s6div',type:'divider'},{key:'s7h',label:'Stage 7: Live Analytics',type:'header'},{key:'mfedash',label:'MFE Dashboard',icon:'\u2605',indent:true},{key:'trueswing',label:'True Swing Analyzer',icon:'\u223F',indent:true},{key:'gridscanner',label:'Oscillation Candidate Scanner',icon:'\u25A6',indent:true},{key:'s7div',type:'divider'},{key:'s8h',label:'Stage 8: Forecasting',type:'header'},{key:'rangepredictor',label:'Range Predictor',icon:'\u2194',indent:true},{key:'volconcentration',label:'Volume Concentration',icon:'\u2585',indent:true},{key:'cycledensity',label:'Cycle Density Scanner',icon:'\u21BB',indent:true},{key:'cyclespeed',label:'Cycle Speed Analyzer',icon:'\u23F1',indent:true},{key:'gridplanner',label:'Oscillation Deployment Planner',icon:'\u25A8',indent:true},{key:'hourlyreturns',label:'Hourly Returns Heatmap',icon:'\u2600',indent:true},{key:'volstability',label:'Vol Stability Ranking',icon:'\u2261',indent:true},{key:'s8div',type:'divider'},{key:'s9h',label:'Stage 9: Dollar Volume Time',type:'header'},{key:'dvtlogic',label:'Dollar Volume Time Logic',icon:'\u2263',indent:true},{key:'dvtcalibrate',label:'Calibrate Thresholds',icon:'\u2699',indent:true},{key:'dvtbuilder',label:'Dollar Bar Builder',icon:'\u25A6',indent:true},{key:'dvtcompare',label:'Dollar vs Clock Comparison',icon:'\u2A4D',indent:true},{key:'dvtfeatures',label:'Dollar Features List',icon:'\u2630',indent:true},{key:'dvtbuild',label:'Build Dollar Data Set',icon:'\u25B7',indent:true},{key:'dvtcorr',label:'Dollar Correlation Finder',icon:'\u2726',indent:true},{key:'s9div',type:'divider'},{key:'s10h',label:'Stage 10: Chart Patterns',type:'header'},{key:'chartpatterns',label:'Chart Pattern Detection',icon:'\u25E2',indent:true},{key:'s10div',type:'divider'},{key:'sAh',label:'Stage A: Stock Classification',type:'header'},{key:'stockclass',label:'Vol \u00D7 Trend Regime Grid',icon:'\u25A6',indent:true},{key:'sAdiv',type:'divider'},{key:'sBh',label:'Stage B: Live Oscillation',type:'header'},{key:'opttpmin',label:'Optimal TP% · Minute Bars',icon:'\u25C9',indent:true},{key:'sBdiv',type:'divider'},{key:'batch',label:'Import Stock Data',icon:'\u25B6'},{key:'dbmanage',label:'Database Management',icon:'\u2630',indent:true},{key:'rawdata',label:'Download Raw Data',icon:'\u21E9',indent:true},{key:'source',label:'Source Code',icon:'\u2039\u203A'},{key:'alerting',label:'Alerting System',icon:'\u2709'},{key:'settings',label:'Settings',icon:'\u2699'},{key:'logout',label:'Logout',icon:'\u2192'}];
+  var menuItems=[{key:'home',label:'Home',icon:'\u2302'},{key:'ethdr',label:'Essential Tools',type:'header'},{key:'stocksatglance',label:'Stocks At Glance',icon:'\u25A6'},{key:'violentchop',label:'Holy Grail Screener',icon:'\u2928'},{key:'cyclesreturns',label:'Stocks By Cycles Returns % List',icon:'\u21BB'},{key:'narrowrange',label:'Narrow Range Screener',icon:'\u2261'},{key:'bandprediction',label:'Band Prediction',icon:'\u2195'},{key:'eveningswing',label:'Evening Swing Screen',icon:'\u263D'},{key:'volrankings',label:'Volatility Rankings',icon:'\u25A5'},{key:'mostactives',label:'Most Actives',icon:'\u2191'},{key:'compound',label:'Compounding Tracker',icon:'\u25F7'},{key:'hiddenlevels',label:'Hidden Liquidity Levels',icon:'\u25C9'},{key:'multiviewcharts',label:'Multi View Charts',icon:'\u25A6'},{key:'chartexport',label:'Chart Export',icon:'\u21E9'},{key:'sectoroverview',label:'US Market Sector Overview',icon:'\u25F4'},{key:'dailylowswing',label:'Daily Low To Swing High Screener',icon:'\u2922'},{key:'swingscreener',label:'Hourly Low To Swing High Screener',icon:'\u2922'},{key:'minuteswingscreener',label:'Minute Low To Swing High Screener',icon:'\u22CF'},{key:'volumeprofile',label:'Volume Profile (Multi-TF)',icon:'\u2637'},{key:'alpaca24atr',label:'24 Hour Stock Trade Profile',icon:'\u2261'},{key:'atrscreener',label:'ATR Stock Screener',icon:'\u25A4'},{key:'companyfundamentals',label:'Company Fundamentals',icon:'\u25F0'},{key:'optionschain',label:'Options Chain Viewer',icon:'\u25C7'},{key:'gexprofile',label:'GEX & Options Profile',icon:'\u0393'},{key:'hedgecalc',label:'Config Calculator & Hedging',icon:'\u2637'},{key:'nextdayrange',label:'Next Day Range Tool',icon:'\u2194'},{key:'fullmarketscan',label:'Full Market Scan',icon:'\u2316'},{key:'overnighthourly',label:'Overnight Hourly Activity',icon:'\u263E'},{key:'tradingzones',label:'World Trading Time Zones',icon:'\u25D1'},{key:'dktracker',label:'Leverage DK Tracker',icon:'\u2A4D'},{key:'s1h',label:'Stage 1: Measurement',type:'header'},{key:'objectives',label:'Objectives',icon:'\u25C9',indent:true},{key:'theproblem',label:'The Problem',icon:'\u26A0',indent:true},{key:'logic',label:'Core Logic',icon:'\u2261',indent:true},{key:'tradefinder',label:'Polygon Trade Finder',icon:'\u2315',indent:true},{key:'alpacafinder',label:'Alpaca Trade Finder',icon:'\u2726',indent:true},{key:'upload',label:'Verify Logic Data Upload',icon:'\u21E7',indent:true},{key:'main',label:'Cycles Analysis',icon:'\u2941',indent:true},{key:'optimal',label:'Daily Optimal TP% Finder',icon:'\u2605',indent:true},{key:'s1div',type:'divider'},{key:'s2h',label:'Stage 2: Optimization',type:'header'},{key:'adaptive',label:'Adaptive Optimization Logic',icon:'\u2699',indent:true},{key:'hourlyopt',label:'Hourly Optimal TP% Finder',icon:'\u2606',indent:true},{key:'s2div',type:'divider'},{key:'s3h',label:'Stage 3: Correlation',type:'header'},{key:'corrlogic',label:'Correlation Analysis Logic',icon:'\u2263',indent:true},{key:'features',label:'Features List',icon:'\u2630',indent:true},{key:'builddata',label:'Build Data Set',icon:'\u25B7',indent:true},{key:'corrfinder',label:'Correlation Finder',icon:'\u2726',indent:true},{key:'s3div',type:'divider'},{key:'s4h',label:'Stage 4: Prediction',type:'header'},{key:'predictlogic',label:'Prediction Logic',icon:'\u2263',indent:true},{key:'modelfinder',label:'ML Model Finder',icon:'\u2726',indent:true},{key:'predict',label:'Hourly TP% Predictor',icon:'\u2605',indent:true},{key:'s4div',type:'divider'},{key:'s5h',label:'Stage 5: Reinforcement Learning & AI Agents',type:'header'},{key:'aiagents',label:'Overview',icon:'\u2726',indent:true},{key:'s5div',type:'divider'},{key:'s6h',label:'Stage 6: Screening',type:'header'},{key:'oscscreener',label:'Stock Oscillation Screener',icon:'\u25CE',indent:true},{key:'closehighscreener',label:'Close To Swing High Screener',icon:'\u2934',indent:true},{key:'dailyswingscreener',label:'Daily Close To High Screener',icon:'\u2935',indent:true},{key:'dirbias',label:'Directional Bias & Streaks',icon:'\u2195',indent:true},{key:'recovery',label:'Recovery After Drop',icon:'\u21A9',indent:true},{key:'pullback',label:'Pullback After Rally',icon:'\u21AA',indent:true},{key:'zscore',label:'Mean Reversion Z-Score',icon:'\u2124',indent:true},{key:'squeeze',label:'Volatility Squeeze Detector',icon:'\u2B25',indent:true},{key:'rangepos',label:'52-Week Range Position',icon:'\u2195',indent:true},{key:'confluence',label:'Multi-Signal Confluence',icon:'\u2726',indent:true},{key:'volregime',label:'Volatility Regime Classification',icon:'\u25A3',indent:true},{key:'hourlyregime',label:'Hourly Volatility Regimes',icon:'\u2591',indent:true},{key:'cyclesim',label:'Cycle Simulator',icon:'\u21BB',indent:true},{key:'mfetracker',label:'MFE Tracker',icon:'\u2197',indent:true},{key:'overlapscreener',label:'Overlap Ratio Screener',icon:'\u2588',indent:true},{key:'extvol',label:'Extended Hours Activity',icon:'\u23F0',indent:true},{key:'ahprofile',label:'After-Hours Profile',icon:'\u223F',indent:true},{key:'unimembership',label:'Universe Membership',icon:'\u25CE',indent:true},{key:'hourlydata',label:'Hourly Data',icon:'\u23F2',indent:true},{key:'tradeanalysis',label:'Trade Analysis',icon:'\u25A3',indent:true},{key:'atranalysis',label:'Highest ATR %',icon:'\u25B2',indent:true},{key:'s6div',type:'divider'},{key:'s7h',label:'Stage 7: Live Analytics',type:'header'},{key:'mfedash',label:'MFE Dashboard',icon:'\u2605',indent:true},{key:'trueswing',label:'True Swing Analyzer',icon:'\u223F',indent:true},{key:'gridscanner',label:'Oscillation Candidate Scanner',icon:'\u25A6',indent:true},{key:'s7div',type:'divider'},{key:'s8h',label:'Stage 8: Forecasting',type:'header'},{key:'rangepredictor',label:'Range Predictor',icon:'\u2194',indent:true},{key:'volconcentration',label:'Volume Concentration',icon:'\u2585',indent:true},{key:'cycledensity',label:'Cycle Density Scanner',icon:'\u21BB',indent:true},{key:'cyclespeed',label:'Cycle Speed Analyzer',icon:'\u23F1',indent:true},{key:'gridplanner',label:'Oscillation Deployment Planner',icon:'\u25A8',indent:true},{key:'hourlyreturns',label:'Hourly Returns Heatmap',icon:'\u2600',indent:true},{key:'volstability',label:'Vol Stability Ranking',icon:'\u2261',indent:true},{key:'s8div',type:'divider'},{key:'s9h',label:'Stage 9: Dollar Volume Time',type:'header'},{key:'dvtlogic',label:'Dollar Volume Time Logic',icon:'\u2263',indent:true},{key:'dvtcalibrate',label:'Calibrate Thresholds',icon:'\u2699',indent:true},{key:'dvtbuilder',label:'Dollar Bar Builder',icon:'\u25A6',indent:true},{key:'dvtcompare',label:'Dollar vs Clock Comparison',icon:'\u2A4D',indent:true},{key:'dvtfeatures',label:'Dollar Features List',icon:'\u2630',indent:true},{key:'dvtbuild',label:'Build Dollar Data Set',icon:'\u25B7',indent:true},{key:'dvtcorr',label:'Dollar Correlation Finder',icon:'\u2726',indent:true},{key:'s9div',type:'divider'},{key:'s10h',label:'Stage 10: Chart Patterns',type:'header'},{key:'chartpatterns',label:'Chart Pattern Detection',icon:'\u25E2',indent:true},{key:'s10div',type:'divider'},{key:'sAh',label:'Stage A: Stock Classification',type:'header'},{key:'stockclass',label:'Vol \u00D7 Trend Regime Grid',icon:'\u25A6',indent:true},{key:'sAdiv',type:'divider'},{key:'sBh',label:'Stage B: Live Oscillation',type:'header'},{key:'opttpmin',label:'Optimal TP% · Minute Bars',icon:'\u25C9',indent:true},{key:'sBdiv',type:'divider'},{key:'batch',label:'Import Stock Data',icon:'\u25B6'},{key:'dbmanage',label:'Database Management',icon:'\u2630',indent:true},{key:'rawdata',label:'Download Raw Data',icon:'\u21E9',indent:true},{key:'source',label:'Source Code',icon:'\u2039\u203A'},{key:'alerting',label:'Alerting System',icon:'\u2709'},{key:'settings',label:'Settings',icon:'\u2699'},{key:'logout',label:'Logout',icon:'\u2192'}];
   if(showSplash)return <Splash onDone={function(){setShowSplash(false);try{sessionStorage.setItem('aq_auth','1');}catch(e){}window.scrollTo(0,0);}}/>;
   return <div style={{background:C.bg,minHeight:'100vh',fontFamily:F,color:C.txt,padding:'12px 14px 80px',position:'relative',maxWidth:devMaxW,margin:'0 auto',transition:'background 0.3s, max-width 0.25s ease'}}>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}>
@@ -39592,6 +40080,7 @@ function App(){
     {page==='atrscreener'&&<ATRScreenerPage devView={devView} ghToken={ghToken} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
     {page==='companyfundamentals'&&<CompanyFundamentalsPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
     {page==='multiviewcharts'&&<MultiViewChartsPage apiKey={pgKey} initialTicker={deepTk} onBack={function(){setPage('home');}}/>}
+    {page==='chartexport'&&<ChartExportPage alpKey={alpKey} alpSecret={alpSecret} initialTicker={deepTk} onBack={function(){setPage('home');}}/>}
     {page==='swingscreener'&&<SwingScreenerPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
     {page==='minuteswingscreener'&&<MinuteSwingScreenerPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
     {page==='overnighthourly'&&<OvernightHourlyPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
