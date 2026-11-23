@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v706 · Nov 23 2026
+**Status at last update:** v707 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -937,6 +937,13 @@ live app and inspect it:
 - **Absence of an element may mean the container never rendered.** When a probe finds nothing, check
   whether the *parent* exists before concluding the child is broken — the v632 VWAP "bug" was an empty
   `bars` array killing the whole `<svg>` two levels up.
+- **A fixed viewBox makes text size a property of the device** (v707). An SVG drawn 1000 units wide and shown at 100% width
+  renders a 12-unit font at 12 x (container / 1000) px: Chart Export's panels were 3.2 px on an iPad portrait and its price
+  chart 7.4 px on a phone. Draw at the container's measured width (`CxFit`) with fonts in px, and size gutters from the text.
+  **Measure text in the font the SVG really uses:** this app's body is Times New Roman while everything inside sets
+  `F` (JetBrains Mono), so `measureText` with the body font read "POC $246-248" as 58.8 px against a real 68.4 and every tag
+  overflowed its box. Set the font on the SVG explicitly and measure with that one. Check label overlap from bounding boxes
+  at several widths, and give the check a positive control (move one tag onto another).
 - **Chart-order gotcha:** don't assume MV-Charts SVG order maps to timeframes — read each chart's
   timeframe label from the DOM before interpreting its caption (a v615 near-miss came from
   mis-mapping chart index → timeframe).
@@ -1362,7 +1369,9 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v706** (Nov 23 2026): Chart Export gains **candle size (daily / weekly / monthly) and look-back (3 months to
+**Current: v707** (Nov 23 2026): Chart Export is **legible on every device**: charts drawn at their real width with px
+fonts, value-area labels on tags that never overlap, and both profiles' POC / amount at POC / VAH / VAL in the legend. See
+the v707 entry. **v706** (Nov 23 2026): Chart Export gains **candle size (daily / weekly / monthly) and look-back (3 months to
 5 years)**, and matches the lab's fixed special chart v2. See the v706 entry. **v705** (Nov 23 2026): new page **Chart
 Export**, the lab's special chart drawn in the app from Alpaca bars (phase 1: everything a browser can compute; order flow
 and options need a server job; PDF export next). **v704** (Nov 23 2026): Stocks By Cycles Returns % List gets a **"Content and data explained"** box at the bottom
@@ -1399,6 +1408,50 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v707 — Chart Export: legible labels on every device; both value areas in the legend (Nov 23 2026)
+
+**User request** (phone screenshot of AMZN daily 1 year): "some of the labels ... on the volume profile, such as point of
+control [are not clear]. Make this more user-friendly whilst keeping the same layout and structure. Also in the lower legend
+... put the point of control volume, value area high, value area low ... based on trades and on notional value traded", then
+"make sure this setup is cross-device friendly ... a laptop or an iPad, a tablet or another device".
+
+**Measured first (11 widths, 375-1920 px).** Every chart had a fixed viewBox (600 wide under 760 px, else 1000) scaled to
+its container, so text size depended on the device: median chart text **7.4 px on a 390 phone, 7.1 on an iPad portrait**,
+and the lower panels on an iPad portrait sat beside the 320 px readings column at **3.2 px** (47 px tall). On the phone the
+two VAH labels ran into each other between the profiles, POC labels were cut off at the panel edge, "POC (both)" sat on
+"Last close", and candles crossed the VAL text (labels were drawn before the candles).
+
+**Changes (page only; no number changed).**
+- `CxFit` measures each chart's container (ResizeObserver, also on rotation) and draws it at that real width; text is in
+  px: 10.5 under 480 px wide, 11 under 760, 11.5 under 1024, 12.5 above. Price chart 500 / 560 / 620 px tall by width.
+- Gutters are sized from the text they hold, measured with canvas `measureText` in the charts' own font (`F`, JetBrains
+  Mono; set explicitly on the SVGs). Lesson in §5.7a.
+- Price chart: VAH / POC / VAL as tags drawn after the candles: blue = $ traded, orange = trades, both swatches when the two
+  profiles agree, compact prices (bin decimals: `$246-248`), pushed apart (`cxStack`) and joined to their line when moved.
+  The last close is a dark tag on the price axis; tick labels under it are hidden. Fib labels are pushed apart the same way.
+- Profiles: VAH / POC / VAL tags inside each panel's own width (price added when it fits); titles shorten to fit.
+- Legend: a "Last close" chip, and a box per profile (`data-testid="cx-va"`): POC band, the $ traded / trades at the POC
+  with its share of the window, VAH, VAL. `va()` now also returns `amt`, `tot`, `share`, `vaShare`.
+- Readings sit beside the panels only from 1024 px; below that they come first, in columns (2 on an iPad).
+- The panels' "cut off above" note gets a paper background (the bars under it are usually the latest, cut ones).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- Text size: chart median 9.5 px phone, 10.5 tablet, 11.5 laptop; panels 8.5-11 (were 3.2-7.4).
+- Overlap check (bounding boxes of every tag, per group; profile tags inside their panel; ticks vs the close tag): AMZN on
+  11 widths and F, BIL, SNXX, SNDK (daily 1y), NVDA weekly 3y, SPY monthly 5y, TSLA daily 5y, SNXX weekly 5y each at 375 /
+  768 / 1280: **0 overlaps, 0 outside, no sideways scroll**. Positive control: moving one tag onto another and one profile
+  tag 60 px right made it report `price-price`, `prof0-prof1` and the tag outside its panel.
+- Legend and tags against the lab oracle (v2 `profile_fixed` / `LV_fixed`, formatted in Python with the lab's own `pfmt`):
+  SNXX, F, BIL, SOFI, NVDA, SNDK, SPY 6m, TSLA 3m, bins $0.05 to $5: **0 mismatches** (e.g. AMZN: POC $246.00-248.00,
+  $118.7bn (4.6%) / 6,691,357 trades (4.5%), VAH $272.00, VAL $228.00 / $226.00).
+- Daily compare vs the oracle: unchanged except F and SOFI's regime line. **Explained, not a defect:** the lab republished at
+  03:19 ET (671 names labelled, was 277), so they now show "compression"; the oracle predates it.
+- Rotation 390x844 -> 844x390 -> back and laptop 1366 -> 900 -> 1366: every SVG redrawn at its new width, readings move
+  beside / below at 1024; UI tests 11 of 11.
+
+FULL SWEEP: app_v706 → app_v707, banner v707, package.json 7.0.7 + lock (both copies), build clean, preflight 0 failures
+0 warnings.
 
 ### v706 — Chart Export: candle size and look-back; the lab chart's profile fixed (Nov 23 2026)
 

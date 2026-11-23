@@ -1,6 +1,6 @@
 {
   "name": "alpha-quant-analytics",
-  "version": "7.0.6",
+  "version": "7.0.7",
   "private": true,
   "scripts": {
     "build": "node build.js",
