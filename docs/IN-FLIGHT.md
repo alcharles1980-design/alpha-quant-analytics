@@ -14,8 +14,9 @@ trust `git log` over it.
 ### Watch items
 1. **Job 91 `cleanup_chop_screener`, first run Tue 24 Nov 03:43 UTC.** Expect `succeeded` in `cron.job_run_details`
    and exactly 2 scan dates in `cached_chop_screener` (20 and 23 Nov). §9 OPS FIX entry (Nov 22).
-2. **Cycles `full` run dispatched by hand** at 04:37 UTC Nov 23 (pipeline_status id 1638). Expect lists, analyst snapshot
-   and the 52-week report dated 2026-11-20 in `cached_cycles_reports`; it is the first `full` run since the v703 fix.
+2. ~~Cycles `full` run dispatched by hand~~ **DONE**, 04:37 → 04:48 UTC Nov 23 (pipeline_status id 1638, complete, ~11 min):
+   day / roll5 / roll22 / w52 all snap 2026-11-20, w52 2025-11-24 → 2026-11-20. Day report 562 ranked rows, 413 with an
+   analyst rating (old lists: 561 / 422), so the v703 TipRanks fix held. The next scheduled `full` is Sat 28 Nov 13:11 UTC.
 3. **After-market 18 Nov is still `is_partial` on all 2,645 rows**: the last live write was 19:57 ET and the 20:05 settle
    wrote nothing. The DB was quiet then (db_watchdog: 1 active connection, no lock waits; the 20:06 snapshot is missing)
    and the cron run history is already pruned, so the cause is unknown. A re-run would be one call to
