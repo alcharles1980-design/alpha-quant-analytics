@@ -13726,6 +13726,8 @@ function CyclesReturnsListPage(p){
   // simulator and stores each report's markdown in cached_cycles_reports; this page only parses and draws it, so every column
   // name, number format and note is the kit's own text. Sorting re-orders rows by the number at the start of a cell; it never
   // changes a cell. The report's own order (its ranking) is the default and comes back with "Report order".
+  // v703: regime columns from cached_regime_labels (the research lab's vol_d label) are inserted after "Stock"; sorting is by
+  // header text so the inserted columns cannot move a sort onto another column.
   var KINDS=[{k:'day',label:'Previous day'},{k:'roll5',label:'Last 5 sessions'},{k:'roll22',label:'Last 22 sessions'},{k:'w52',label:'52 weeks'}];   // roll22 = last 4 weeks (v702)
   var LIST_ORDER=['$10bn','$5bn','$1bn','$500m'];
   var s1=useState('day'),kind=s1[0],setKind=s1[1];
@@ -13735,9 +13737,26 @@ function CyclesReturnsListPage(p){
   var s5=useState(null),err=s5[0],setErr=s5[1];
   var s6=useState('$10bn'),list=s6[0],setList=s6[1];
   var s7=useState(''),q=s7[0],setQ=s7[1];
-  var s8=useState(null),sort=s8[0],setSort=s8[1];            // null = the report's own order; else {col, dir}
+  var s8=useState(null),sort=s8[0],setSort=s8[1];            // null = the report's own order; else {col: header text, dir} (v703: by name, not index)
   var s9=useState(false),showNotes=s9[0],setShowNotes=s9[1];
+  var s10=useState(null),reg=s10[0],setReg=s10[1];           // v703: {rows:{ticker:row}, meta, n} from cached_regime_labels, or {err}
+  var s11=useState(false),showRegNotes=s11[0],setShowRegNotes=s11[1];
   var reqRef=React.useRef(0);
+
+  // v703: the quant research lab's volatility regime label for every ADV-list name (cached_regime_labels + cached_regime_meta,
+  // replaced each weeknight by the lab through regime_labels_publish). The latest label, whatever report is on screen. Read with
+  // Range pages until a short page (CLAUDE.md 5.1b), capped at 10 pages.
+  useEffect(function(){
+    var H=getSbHeaders(), all=[];
+    var page=function(off){ return fetch(SB_URL+'/rest/v1/cached_regime_labels?select=*&order=ticker',
+        {headers:Object.assign({},H,{'Range-Unit':'items','Range':off+'-'+(off+999)})})
+      .then(function(r){ if(!r.ok)throw new Error('HTTP '+r.status); return r.json(); })
+      .then(function(j){ all=all.concat(j); return (j.length<1000||off>=9000)?all:page(off+1000); }); };
+    Promise.all([page(0), fetch(SB_URL+'/rest/v1/cached_regime_meta?id=eq.1&select=*',{headers:H})
+        .then(function(r){ if(!r.ok)throw new Error('HTTP '+r.status); return r.json(); })])
+      .then(function(x){ var m={}; x[0].forEach(function(r){ m[r.ticker]=r; }); setReg({rows:m,meta:x[1][0]||null,n:x[0].length}); })
+      .catch(function(e){ setReg({err:e.message}); });
+  },[]);
 
   var get=function(qs){ return fetch(SB_URL+'/rest/v1/cached_cycles_reports?'+qs,{headers:getSbHeaders()}).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status); return r.json(); }); };
@@ -13784,19 +13803,48 @@ function CyclesReturnsListPage(p){
   var cellNum=function(s){ if(s==null)return null; var t=String(s).replace(/,/g,'');
     var m=t.match(/^([+-]?)\$?([+-]?\d+(?:\.\d+)?)/); if(!m)return null; var v=parseFloat(m[2]); return m[1]==='-'?-v:v; };
 
-  var tbl=parsed&&parsed.lists[list];
+  // v703: regime columns inserted after "Stock". The kit's own cells are never changed; Shift and Odds appear only when some
+  // name in the list has them (they are published only where the lab's registered tests passed).
+  var REG_RANK={compression:0,normal:1,elevated:2,extreme:3};
+  var REG_COLS={'Regime':1,'Days in regime':1,'Shift':1,'Odds lower in 5 sessions':1};
+  var REG_COLOR={compression:C.blue,normal:C.txt,elevated:C.gold,extreme:C.red};
+  var SHIFT_RANK={'↓ down':0,'steady':1,'↑ up':2};
+  var regFor=function(tk){ if(!reg||!reg.rows||!tk)return null; return reg.rows[tk]||reg.rows[String(tk).replace(/-/g,'.')]||null; };
+  var withReg=function(t){
+    if(!t||!reg||!reg.rows||!reg.n)return t; var si=t.hdr.indexOf('Stock'); if(si<0)return t;
+    var R=t.rows.map(function(r){ return regFor(r[si]); });
+    var cols=['Regime','Days in regime'];
+    if(R.some(function(x){ return x&&x.label&&x.shift; }))cols.push('Shift');
+    if(R.some(function(x){ return x&&x.label&&x.p_down5!=null; }))cols.push('Odds lower in 5 sessions');
+    var val=function(x,h){ if(!x||!x.label)return '–';
+      if(h==='Regime')return x.label;
+      if(h==='Days in regime')return x.days_in_label==null?'–':String(x.days_in_label);
+      if(h==='Shift')return x.shift==='up'?'↑ up':x.shift==='down'?'↓ down':x.shift==='steady'?'steady':'–';
+      return x.p_down5==null?'–':Math.round(100*x.p_down5)+'%'; };
+    return {hdr:t.hdr.slice(0,si+1).concat(cols,t.hdr.slice(si+1)),sub:t.sub,
+      rows:t.rows.map(function(r,i){ return r.slice(0,si+1).concat(cols.map(function(h){ return val(R[i],h); }),r.slice(si+1)); })};
+  };
+  var sortNum=function(h,v){ if(h==='Regime')return REG_RANK.hasOwnProperty(v)?REG_RANK[v]:null;
+    if(h==='Shift')return SHIFT_RANK.hasOwnProperty(v)?SHIFT_RANK[v]:null; return cellNum(v); };
+
+  var tbl=withReg(parsed&&parsed.lists[list]);
   var frozen=0;                                     // columns kept in view when scrolling sideways: through "Stock"
   if(tbl){ for(var fi=0;fi<tbl.hdr.length;fi++){ if(tbl.hdr[fi]==='Stock'){frozen=fi+1;break;} } }
   var stockIx=tbl?tbl.hdr.indexOf('Stock'):-1;
   var rows=tbl?tbl.rows.slice():[];
   if(tbl&&q.trim()){ var Q=q.trim().toUpperCase().split(/[\s,]+/).filter(Boolean);
     rows=rows.filter(function(r){ var s=(r[stockIx]||'').toUpperCase(); return Q.some(function(x){return s.indexOf(x)===0;}); }); }
-  if(tbl&&sort){ var ci=sort.col;
-    rows.sort(function(a,b){ var x=cellNum(a[ci]),y=cellNum(b[ci]);
+  var sortIx=(tbl&&sort)?tbl.hdr.indexOf(sort.col):-1;
+  if(sortIx>=0){ var ci=sortIx, sh=sort.col;
+    rows.sort(function(a,b){ var x=sortNum(sh,a[ci]),y=sortNum(sh,b[ci]);
       if(x==null&&y==null){ var sa=a[ci]||'',sb=b[ci]||''; return sort.dir==='desc'?sb.localeCompare(sa):sa.localeCompare(sb); }
       if(x==null)return 1; if(y==null)return -1;            // blanks last in both directions
       return sort.dir==='desc'?y-x:x-y; }); }
-  var clickHdr=function(ci){ if(sort&&sort.col===ci)setSort({col:ci,dir:sort.dir==='desc'?'asc':'desc'}); else setSort({col:ci,dir:'desc'}); };
+  var clickHdr=function(h){ if(sort&&sort.col===h)setSort({col:h,dir:sort.dir==='desc'?'asc':'desc'}); else setSort({col:h,dir:'desc'}); };
+  // the selected list's regime mix (every name in the list, not only the filtered ones)
+  var regMix=null;
+  if(tbl&&reg&&reg.n&&tbl.hdr.indexOf('Regime')>=0){ var ri=tbl.hdr.indexOf('Regime'); regMix={compression:0,normal:0,elevated:0,extreme:0,none:0};
+    tbl.rows.forEach(function(r){ if(REG_RANK.hasOwnProperty(r[ri]))regMix[r[ri]]++; else regMix.none++; }); }
 
   var cellColor=function(h,v){ if(v==='n/a'||v==='–')return C.txtDim;
     if(/return|From peak|Upside|Open P&L|4-mo|Price difference/i.test(h)&&String(v).charAt(0)==='-')return C.red;
@@ -13816,15 +13864,15 @@ function CyclesReturnsListPage(p){
   var peakParts=function(v){ var m=/^(\S+) \((\d{2}) ([A-Z][a-z]{2}) (\d{2})\)$/.exec(String(v||''));
     if(!m||!PK_MON[m[3]])return null; return {px:m[1],dt:(+m[2])+'/'+PK_MON[m[3]]+'/'+m[4]}; };
   var drawTable=function(t,rowsIn,opts){
-    opts=opts||{}; var fz=opts.frozen||0; var lefts=[0,34];
+    opts=opts||{}; var fz=opts.frozen||0; var lefts=[0,34]; var sIx=t.hdr.indexOf('Stock');
     return <div style={{overflowX:'auto',overflowY:'auto',maxHeight:opts.maxH||'70vh',border:'1px solid '+C.border+'55',borderRadius:6}}>
       <table style={{borderCollapse:'collapse',fontFamily:F,fontSize:9.5}}>
         <thead><tr>{t.hdr.map(function(h,ci){
-          var act=opts.sortable&&sort&&sort.col===ci;
+          var act=opts.sortable&&sort&&sort.col===h;
           var st=Object.assign({},thBase,{cursor:opts.sortable?'pointer':'default',color:act?C.gold:C.txtDim},
             ci<fz?{left:lefts[ci]||0,zIndex:3}:{}, (ci===0&&fz>1)?{minWidth:34,maxWidth:34,width:34,padding:'5px 4px',boxSizing:'border-box'}:{},
-            PK_NARROW[h]?{minWidth:50,padding:'5px 5px'}:{});
-          return <th key={ci} style={st} onClick={opts.sortable?function(){clickHdr(ci);}:undefined}>{h}{act?(sort.dir==='desc'?' ▾':' ▴'):''}</th>; })}</tr></thead>
+            PK_NARROW[h]?{minWidth:50,padding:'5px 5px'}:{}, REG_COLS[h]?{minWidth:46,color:act?C.gold:C.txtDim,boxShadow:'inset 0 -1px 0 '+C.gold+'66'}:{});
+          return <th key={ci} style={st} onClick={opts.sortable?function(){clickHdr(h);}:undefined}>{h}{act?(sort.dir==='desc'?' ▾':' ▴'):''}</th>; })}</tr></thead>
         <tbody>{rowsIn.map(function(r,ri){ return <tr key={ri}>{r.map(function(v,ci){
           var h=t.hdr[ci]||''; var isStock=h==='Stock'||h==='List';
           var st={padding:'4px 7px',borderBottom:'1px solid '+C.border+'44',whiteSpace:'nowrap',
@@ -13832,6 +13880,13 @@ function CyclesReturnsListPage(p){
           if(ci<fz)Object.assign(st,{position:'sticky',left:lefts[ci]||0,background:C.bg,zIndex:1});
           if(ci===0&&fz>1)Object.assign(st,{minWidth:34,maxWidth:34,width:34,padding:'4px 4px',boxSizing:'border-box',color:C.txtDim});
           if(PK_NARROW[h])st.padding='4px 5px';
+          // v703: regime cells. The tooltip carries the four state odds, the model and the label's date (desktop only).
+          if(h==='Regime'){ var rr=regFor(r[sIx]);
+            var tip=(rr&&rr.label)?(['compression','normal','elevated','extreme'].map(function(k){ return k+' '+Math.round(100*(Number(rr['p_'+k])||0))+'%'; }).join(' · ')+
+              ' · '+(rr.source||'')+(rr.label_exit&&rr.label_exit!==rr.label?' · exit rule: '+rr.label_exit:'')+' · as of '+rr.asof):((rr&&rr.note)||'no label');
+            return <td key={ci} title={tip} style={Object.assign(st,{color:REG_COLOR[v]||C.txtDim,fontWeight:REG_COLOR[v]?700:400})}>{v}</td>; }
+          if(h==='Shift')return <td key={ci} style={Object.assign(st,{color:v.charAt(0)==='↑'?C.warn:v.charAt(0)==='↓'?C.blue:C.txtDim})}>{v}</td>;
+          if(REG_COLS[h]&&v==='–')st.color=C.txtDim;
           if(isStock&&h==='Stock')return <td key={ci} style={st}><a href={'https://finance.yahoo.com/quote/'+v.replace('.','-')} target="_blank"
             rel="noopener noreferrer" style={{color:C.txtBright,textDecoration:'none'}}>{v}</a></td>;
           // v701: "$300.77 (22 Jun 26)" -> "$300.77 22/6/26" (day/month/yy, the report's own order), so Peak, Now and From peak fit
@@ -13851,6 +13906,7 @@ function CyclesReturnsListPage(p){
     <div style={{color:C.txtDim,fontSize:10,fontFamily:F,marginBottom:8,lineHeight:1.7,maxWidth:960}}>
       The four ADV segmented lists ranked by the cycles bot's simulated return (cycles): the previous session, the last 5 sessions,
       the last 22 sessions (about 4 weeks) and 52 weeks. Built every weeknight after 9 pm ET by the cycles-bot simulator. The lists and the 52-week columns refresh on Saturday morning, and Friday's rankings are then rebuilt on the new lists.
+      Beside each stock: its volatility regime from the research lab, refreshed every weeknight.
     </div>
 
     <div style={{display:'flex',gap:7,flexWrap:'wrap',alignItems:'center',marginBottom:8,padding:'9px 11px',
@@ -13884,6 +13940,24 @@ function CyclesReturnsListPage(p){
           style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'5px 8px',fontSize:10,fontFamily:F,width:110}}/>
         {sort&&<div style={pill(false)} onClick={function(){setSort(null);}}>Report order</div>}
       </div>
+      {reg&&reg.n>0&&reg.meta&&<div style={{color:C.txtDim,fontSize:9,fontFamily:F,margin:'0 0 7px',lineHeight:1.6,maxWidth:1100,
+        borderLeft:'2px solid '+C.gold+'66',paddingLeft:8}}>
+        <b style={{color:C.gold}}>Regime</b>{' is the research lab’s volatility label for each stock, as of the '+reg.meta.asof+' close: '}
+        <span style={{color:C.blue,fontWeight:700}}>compression</span>{' (unusually quiet for this stock), '}
+        <span style={{color:C.txt,fontWeight:700}}>normal</span>{', '}<span style={{color:C.gold,fontWeight:700}}>elevated</span>{', '}
+        <span style={{color:C.red,fontWeight:700}}>extreme</span>{' (unusually wild). It describes volatility, not direction. Days = sessions in the current label; – = no label (too new, or its model did not pass the lab’s test).'}
+        {regMix&&<div style={{marginTop:3}}>{'This list: '}
+          <span style={{color:C.blue}}>{regMix.compression+' compression'}</span>{' · '}<span style={{color:C.txt}}>{regMix.normal+' normal'}</span>{' · '}
+          <span style={{color:C.gold}}>{regMix.elevated+' elevated'}</span>{' · '}<span style={{color:C.red}}>{regMix.extreme+' extreme'}</span>
+          {regMix.none?' · '+regMix.none+' without a label':''}</div>}
+        <span onClick={function(){setShowRegNotes(!showRegNotes);}} style={{cursor:'pointer',color:C.accent,fontWeight:700}}>{(showRegNotes?'▾':'▸')+' How the regime is set'}</span>
+        {showRegNotes&&<div style={{marginTop:3}}>
+          {[reg.meta.legend,reg.meta.shift_note,reg.meta.odds_note,reg.meta.age_note].filter(Boolean).map(function(n,i){
+            return <div key={i} style={{marginTop:3,fontStyle:'italic'}}>{n}</div>; })}
+          <div style={{marginTop:3,fontStyle:'italic'}}>{'Published '+fmtGen(reg.meta.published_at)+' for '+reg.meta.names+' list names ('+reg.meta.labelled+' labelled). The label is the latest one, whichever report is on screen.'}</div>
+        </div>}
+      </div>}
+      {reg&&reg.err&&<div style={{color:C.txtDim,fontSize:9,fontFamily:F,margin:'0 0 6px'}}>{'Regime labels could not be loaded ('+reg.err+').'}</div>}
       {tbl&&<div style={{color:C.txtDim,fontSize:9,fontFamily:F,marginBottom:5}}>{list+' list ('+tbl.sub+')'+(q.trim()?' · '+rows.length+' shown':'')}</div>}
       {tbl&&drawTable(tbl,rows,{frozen:frozen,sortable:true})}
       {rep&&<div style={{color:C.txtDim,fontSize:8.5,fontFamily:F,marginTop:7,lineHeight:1.6}}>

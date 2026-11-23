@@ -59,8 +59,21 @@ def yahoo(tickers):
 def tipranks(tickers):
     q = [t.replace('.', '-') for t in tickers] + list(tickers)
     qs = sorted(set(q)); rows = []
-    for i in range(0, len(qs), 60):          # the JSON extraction times out server-side on very long ticker lists
-        rows += rest('tipranks_cache', {'select': 'ticker,fetched_at,cons:data->consensuses,pt:data->ptConsensus', 'ticker': f'in.({",".join(qs[i:i + 60])})'})
+
+    # The JSON extraction runs under the anon role's 3 s statement timeout and its cost grows with the cache (~55 KB a row):
+    # 60 tickers took 0.7-2.0 s on a quiet evening (22 Nov 2026) and timed out (HTTP 500) on the Saturday runs of 14 and 21
+    # Nov, which stopped the weekly list rebuild (v703). So 20 at a time, and a batch that fails with a server error is split
+    # in half and retried, down to one ticker; a single ticker that still fails stops the run (nothing is silently dropped).
+    def get(batch):
+        try:
+            return rest('tipranks_cache', {'select': 'ticker,fetched_at,cons:data->consensuses,pt:data->ptConsensus', 'ticker': f'in.({",".join(batch)})'})
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code >= 500 and len(batch) > 1:
+                h = len(batch) // 2
+                return get(batch[:h]) + get(batch[h:])
+            raise
+    for i in range(0, len(qs), 20):
+        rows += get(qs[i:i + 20])
     out = []
     for r in rows:
         c = [x for x in (r.get('cons') or []) if x.get('bench') == 1 and x.get('period') == 3]

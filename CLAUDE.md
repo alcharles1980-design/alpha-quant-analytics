@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v702 · Nov 1 2026
+**Status at last update:** v703 · Nov 22 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -549,6 +549,11 @@ feature dropped entirely.
   Actions minutes, Edge Function timeouts (150s), CF Worker limits (300s CPU /
   128 MB), statement timeouts (anon = 3s via PostgREST) — and raise them with the
   user *before* building.
+- **A read that fits the anon 3 s timeout today stops fitting as the table grows** (v703, Nov 22 2026). The cycles kit read
+  `tipranks_cache` JSON (`data->consensuses`, ~55 KB a row) 60 tickers at a time: 0.7–2.0 s on a quiet evening, and an HTTP
+  500 (statement timeout) on the Saturday runs of 14 and 21 Nov, which stopped the weekly list rebuild for two weeks while
+  the nightly reports kept publishing on stale lists. Batch small, and split a batch that gets a 5xx instead of failing
+  the run; let only a single-row failure stop it.
 - **A throttle on one code path is not a throttle** (v699, Oct 30 2026). Stocks at a Glance had a
   careful 2.5 s sequential TipRanks batch, used when a list opened, while **bulk add** called the
   fetcher once per pasted ticker with no gap. A 146-ticker paste sent ~60 requests in 20 s, TipRanks
@@ -804,6 +809,9 @@ drawdown) should use `adjustment=all`.** Positive control: HON across Jun 26 →
 
 ### 5.6 Ordering and scoping bugs
 
+- **Hold a table's sort as the column's header text, not its index** (v703). Inserting columns (the regime columns after
+  "Stock") moves every index after them, so an index-based sort quietly lands on a different column. The Cycles Returns page
+  now stores `{col: headerText}` and looks the index up when it sorts.
 - **Filter *then* cap, not cap then filter.** Most Actives fetched Top-100
   server-side then filtered client-side → ~47 visible rows while ~480 qualifying
   names sat below the cutoff, permanently invisible (v540).
@@ -1060,6 +1068,10 @@ cleanups, Sunday 4 AM vacuums and `db_size_guard` every 6h; ~18 Edge Functions (
 Convention: `cached_*` tables have **RLS off**, anon-key readable, `SECURITY DEFINER`
 RPCs. Advisors will flag ~55 `rls_disabled_in_public` — that is the intended design,
 not a bug to "fix".
+
+**One deliberate exception (v703): `regime_labels_publish`** is anon-executable because the research lab writes from outside
+with the public anon key; it refuses any call whose token does not hash to `app_config.regime_writer_sha256` (app_config is
+RLS-forced and not anon-readable, and `get_app_client_keys` returns only its three keys). Proven: wrong or missing token 401.
 
 **But SECURITY DEFINER *writers* must not be anon-executable.** This includes functions that
 write only incidentally — `data_integrity_check(true)` inserts into `integrity_log`, so it was
@@ -1328,7 +1340,10 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v702** (Nov 1 2026): Stocks By Cycles Returns % List gains a **Last 22 sessions** view (about 4
+**Current: v703** (Nov 22 2026): Stocks By Cycles Returns % List shows **each stock's volatility regime** from the
+user's quant research lab (new table `cached_regime_labels`, written each weeknight by the lab), and the **Saturday list
+rebuild works again** (it had failed on 14 and 21 Nov, so the lists were stuck at 6 Nov). See the v703 entry.
+**v702** (Nov 1 2026): Stocks By Cycles Returns % List gains a **Last 22 sessions** view (about 4
 weeks), built nightly. **v701** (Nov 1 2026): the peak date shows as `25/6/26` so the peak, current price and
 drop fit one phone screen. **v700** (Nov 1 2026): **new page Stocks By Cycles Returns % List**, built by a nightly GitHub
 job that runs the user's cycles-bot kit (`cycles/`, §9d). See the v700 entry. Before that, **v699** (Oct 30
@@ -1358,6 +1373,53 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v703 — Cycles Returns list: regime columns from the research lab; the Saturday list rebuild fixed (Nov 22 2026)
+
+**User request** (in the quant research lab's chat, 22 Nov): "there is a full segmented list based on average daily volume
+... add in a regime classification and transition modes". Chosen: show it on this page and on the lab's evening sheet, for
+every list name. The labels are computed by the lab (its `vol_d` model: a 4-state hidden Markov model of each stock's daily
+range, intraday volatility and gaps; the label switches only when another state reaches 80%). This app only stores and draws
+them.
+
+**Changes.**
+- **Table `cached_regime_labels`** (one row per ADV-list name: label, days in it, the four state odds, the exit-rule label,
+  shift arrow, odds of a lower label within 5 sessions, model, note) and **`cached_regime_meta`** (one row: date, flags,
+  notes, counts by band). Migration `cached_regime_labels`; SQL in `docs/sql/2026-11-22-cached-regime-labels.sql`. RLS on,
+  select-only policies for anon/authenticated, no write grants. ~700 rows, under 1 MB.
+- **Writer `regime_labels_publish(p_token, p_payload)`**, SECURITY DEFINER. It is anon-executable on purpose (the lab writes
+  with the public anon key) and refuses any call whose token's sha256 is not `app_config.regime_writer_sha256` (§8, the one
+  exception to the service-role rule). It also refuses a payload with fewer than half the stored rows (a truncated build),
+  replaces every row, deletes names that left the lists, and writes the meta row, in one transaction.
+- **Page:** after "Stock", every list table gains **Regime** (coloured: compression blue, normal, elevated gold, extreme red;
+  the tooltip has the four odds, the model and the date), **Days in regime**, and, only when some name in the list has them,
+  **Shift** (↑ up / ↓ down / steady) and **Odds lower in 5 sessions**. The lab publishes Shift and Odds only where its
+  registered tests passed (today: the 34 names of its first set; the rest follow if its EXP-0223 passes). A legend above the
+  table gives the date, the list's regime mix and, folded, how the label is set. The kit's own cells are untouched.
+- **Sorting is now by header text, not column index**, so the inserted columns cannot move a sort onto another column
+  (lesson in §5.6). Regime sorts by state (extreme highest), Shift by direction.
+- **`cycles/analyst_snapshot.py`:** the TipRanks read went 60 tickers at a time and **timed out (HTTP 500) on the Saturday
+  runs of 14 and 21 Nov**, so `full` stopped before the list rebuild and every report since has used the 6 Nov lists and the
+  6 Nov 52-week run. Now 20 at a time, and a batch that gets a server error is split in half and retried down to one ticker,
+  which still fails loudly (lesson in §5.2).
+
+**Verified.**
+- Writer, through the live REST API with the anon key: wrong token 401 (`not authorised`), no token 401, direct insert into
+  the table 401, direct delete of the meta row 401, empty payload refused (400). The lab's first publish (20 Nov close, 690
+  names, 277 labelled) read back with **0 mismatches on every field of every row** and the meta row equal.
+- Page, new build served at the live origin (real Supabase reads, writes blocked and counted): on all four lists of the day
+  view (**561 rows**), every Regime / Days / Shift / Odds cell equals the stored row; each list's regime mix equals a count of
+  its rendered cells; sort by Regime (state order), by Days (numeric) and by a kit column after the inserted columns (Avg
+  weekly return) all correct; the legend carries the label date; 0 page errors, 0 writes. Same at 390 px wide.
+- **The kit's cells are unchanged:** for the day, last-5-sessions and 52-week views, all 12 tables (1,683 rows), the rendered
+  headers and every kit cell (regime columns removed) equal the published markdown, with v701's compact peak date applied.
+- Two probe failures were the probe (§4a rule 3): it clicked the summary table's identically named header, and it rounded
+  8.5% half-even (Python) where the page rounds half-up (JS).
+- TipRanks read: the new code returns exactly the old code's rows on the 351 list names (128 after the 14-day staleness
+  filter, 11 s); with a fake server refusing any batch over 7 tickers it returned the same table after splitting.
+
+FULL SWEEP: app_v702 → app_v703, banner v703, package.json 7.0.3 + lock (both copies), build clean, preflight 0 failures
+0 warnings, 93 nav items.
 
 ### v702 — Cycles Returns list: Last 22 sessions view (about 4 weeks) (Nov 1 2026)
 
@@ -3681,6 +3743,20 @@ from pipeline_status where mode = 'cycles' order by id desc limit 5;
 select kind, period_start, period_end, snap, generated_at from cached_cycles_reports order by generated_at desc limit 6;
 ```
 
+**Regime columns (v703).** The list tables also show each stock's volatility regime from the user's quant research lab
+(`alcharles1980-design/quant-research-lab`, module `regime/aqa.py`). The lab writes `cached_regime_labels` and
+`cached_regime_meta` each weeknight after its evening run (about 19:30–21:00 ET), through `regime_labels_publish`, and reads
+every row back to compare it. Nothing in `cycles/` or the nightly job touches them; the page joins by ticker in the browser.
+The label is the latest one whatever report is on screen. Names with no label show "–" (too new, or the lab's model for
+them did not pass its test); the tooltip and the lab's note say which. **Token:** the writer needs the lab's token, whose
+sha256 is `app_config.regime_writer_sha256`; the token itself lives only in the lab's container
+(`~/.config/aqa/regime_writer.env`). If it is lost, the lab makes a new one (`python -m regime.aqa newtoken`, which prints
+only the hash) and the hash row is updated.
+```sql
+select asof, published_at at time zone 'America/New_York' et, names, labelled, shift_published, odds_published from cached_regime_meta;
+select label, count(*) from cached_regime_labels group by 1 order by 1;     -- null = no label
+```
+
 **Verify a change here** with `python3 example_run.py samples/sample_TQQQ_2026-10-26_to_30.csv`
 (reproduces the reference TQQQ figure exactly) and by rendering a reference run: `write_outputs` must
 stay byte-identical to `cycles/reference_outputs/` for day, week and 52 weeks. **Those reference day and
@@ -3690,6 +3766,15 @@ check the code, not the market.
 ---
 
 ## 10. Known open items
+
+> **NEW (Nov 22 2026) — nothing alarms when the Saturday `full` cycles run fails.** It failed on 14 and 21 Nov (TipRanks read
+> timeout, fixed in v703) and the only trace was a `pipeline_status` error row: the nightly runs kept succeeding on the 6 Nov
+> lists, and the reports say "lists snapshot 2026-11-06" in small print. A check that the newest `w52` report is at most 8
+> days old would have caught it on the first Sunday.
+>
+> **NEW (Nov 22 2026) — the regime writer's token lives only in the research lab's container** (`regime_labels_publish`,
+> §9d). If that container is lost, the labels stop updating until a new token is made and its hash stored. The page shows
+> the label date, so staleness is visible.
 
 > **NEW (Oct 29 2026) — the database freezes are the free Nano instance's ceiling.** Calm database,
 > then a disk stall (shared CPU, ≤0.5 GB RAM, swap, IO burst budget). Load reduction (§8y) lowers the
