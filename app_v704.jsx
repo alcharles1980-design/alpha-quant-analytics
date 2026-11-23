@@ -13741,6 +13741,7 @@ function CyclesReturnsListPage(p){
   var s9=useState(false),showNotes=s9[0],setShowNotes=s9[1];
   var s10=useState(null),reg=s10[0],setReg=s10[1];           // v703: {rows:{ticker:row}, meta, n} from cached_regime_labels, or {err}
   var s11=useState(false),showRegNotes=s11[0],setShowRegNotes=s11[1];
+  var s12=useState(false),showExplain=s12[0],setShowExplain=s12[1];   // v704: "Content and data explained" box, closed by default
   var reqRef=React.useRef(0);
 
   // v703: the quant research lab's volatility regime label for every ADV-list name (cached_regime_labels + cached_regime_meta,
@@ -13897,6 +13898,135 @@ function CyclesReturnsListPage(p){
           return <td key={ci} style={st}>{v}</td>; })}</tr>; })}</tbody>
       </table></div>; };
 
+  // ---- v704: "Content and data explained": every column header of the view on screen, with what the data is, what it means
+  // and what it is useful for. Definitions follow the kit (cycles/docs/05, 06, 07 and consist_report.write_outputs) and, for the
+  // regime columns, the lab's own notes in cached_regime_meta. Period columns carry a date prefix ("Fri 20 Nov", "5 sessions
+  // 16-20 Nov", "22 sessions 22 Oct-20 Nov"), so they are matched on the text after it. A header with no entry shows
+  // "No explanation yet" (data-explained="0"), which the v704 check counts across all four views.
+  var nSess=kind==='roll5'?5:kind==='roll22'?22:null;
+  var perShort=kind==='day'?'the day':nSess?'the '+nSess+' sessions':'the period';
+  var perFull=kind==='day'?'one bot day (8:00 pm the evening before to 8:00 pm), starting with no lots'
+    :nSess?'the '+nSess+' sessions run as one (no lots at 8:00 pm the evening before the first session, then lots carried from day to day)':'the period';
+  var CONT='one continuous run per stock over the 52 weeks (lots carried, $1 per level, 0.1% steps, 0.5% profit taker)';
+  var EXP_SUM={
+    'List':{what:'The four Average Daily Volume lists: every US stock and ETF whose average daily dollar volume over the last 20 sessions is over $10bn, $5bn, $1bn or $500m on the snapshot date.',
+      means:'The lists are nested: a $10bn name is also on the $5bn, $1bn and $500m lists.',use:'Comparing how the cycles bot does in each liquidity tier.'},
+    'Names':{what:'How many stocks and ETFs are on the list.',means:'The counts include each other: the $500m list also contains every name on the $1bn, $5bn and $10bn lists.',use:'Knowing how many names stand behind each list figure.'},
+    'Avg weekly return (cycles)':{what:'The list’s average weekly return over the last 52 weeks. Each week starts fresh with no lots, and the whole list is treated as one book: total profit from completed cycles ÷ total capital tied up that week.',
+      means:'What a typical week earned per dollar tied up, at the base settings (0.1% steps, 0.5% profit taker).',use:'The steady benchmark to judge the latest day or sessions against.'},
+    'Worst weekly return (cycles)':{what:'The list’s lowest weekly return in the 52 weeks.',
+      means:'The weakest week. It cannot go below zero, because lots are never sold at a loss; losses sit in Open P&L instead.',use:'Seeing how thin a bad week gets.'},
+    'Number of weeks with list returns of 5% or more (cycles)':{what:'How many of the 52 weekly list returns reached 5%, shown as “N of 52”.',
+      means:'How consistently the list delivers a good week.',use:'Telling a steady list from one carried by a few big weeks.'},
+    'Median from peak':{what:'The median of the members’ drops from their highest close in the 52 weeks to the latest close.',
+      means:'How far the typical member sits below its high. Lots bought near the high are underwater by about this much.',use:'Gauging how much capital could be stuck in unsold lots.'},
+    'Share of names above their 200-day moving average':{what:'The share of members whose latest close is above their 200-day average close.',
+      means:'High = most names are in long-term uptrends; low = most are in downtrends.',use:'The list’s overall trend health.'},
+    '4-mo return: median (positive)':{what:'The median 4-month price return of the members (latest close ÷ the close 84 sessions earlier − 1). In brackets: how many were positive, out of those with enough history.',
+      means:'Whether the list has been rising or falling over the last four months.',use:'Momentum context for the whole list.'},
+    'Capital now':{what:'From '+CONT+': the cost of all lots still unsold at the end, added up over the list.',
+      means:'Capital still tied up after a year of trading every member at $1 per level.',use:'Sizing the cash the list would lock up: multiply by your $ per level.'},
+    'Open P&L':{what:'The market value of those unsold lots minus their cost, in dollars and as a % of Capital now.',
+      means:'Paper gain or loss on lots still held. It is not counted in any return column.',use:'The other half of the picture beside Realized $.'},
+    'Realized $':{what:'Total profit from completed cycles in the continuous 52-week run, added up over the list, at $1 per level.',
+      means:'Money actually banked by selling lots at their profit taker.',use:'Realized $ plus Open P&L is the overall result.'},
+    'On capital now':{what:'Realized $ ÷ Capital now.',
+      means:'The year’s banked profit compared with the capital still stuck at the end. Over 100% means the profit is larger than the stuck capital.',use:'Judging whether profit has outrun the capital left tied up.'},
+    'On avg capital':{what:'Realized $ ÷ the average capital tied up over the continuous run.',
+      means:'A year’s return on the capital typically in use.',use:'The long-run counterpart of the weekly return.'},
+    'Rated Buy or better':{what:'Among members with an analyst rating (funds excluded): how many have a Yahoo Finance consensus of Buy or Strong Buy, shown as “k of n stocks”.',
+      means:'How positive analysts are about the list.',use:'Sentiment context.'},
+    'Median upside':{what:'The median gap between the Yahoo Finance average 12-month price target and the latest close, over the rated stocks.',
+      means:'How far analysts expect the typical member to move.',use:'Sentiment context.'},
+    'TipRanks coverage':{what:'How many members have a TipRanks price target, shown as “k of n”.',
+      means:'How much of the list the TipRanks columns cover.',use:'Knowing how complete the TipRanks figures are.'}
+  };
+  var EXP_SUM_P=[
+    [/: list return at 0\.5% \(cycles\)$/,{what:'The whole list as one book over '+perFull+': total profit from completed cycles ÷ total average capital tied up, at the base 0.5% profit taker.',
+      means:'What the list earned per dollar tied up over '+perShort+'.',use:'Comparing tiers, and judging single stocks against their list.'}],
+    [/: list return at each stock's best profit taker$/,{what:'The same, with each stock at the profit taker that suited it best over '+perShort+' (see each stock’s best profit taker column).',
+      means:'An upper bound: the best profit taker is only known afterwards.',use:'How much choosing the profit taker stock by stock could add.'}],
+    [/: profit at 0\.5%$/,{what:'“$X on $Y”: total profit from completed cycles over '+perShort+' at $1 per level, on $Y of average capital tied up.',
+      means:'The dollars behind the list return.',use:'Scaling to your size: multiply by your $ per level.'}],
+    [/: median true range$/,{what:'The median of the members’ true range over '+perShort+': (highest − lowest price, counting the 8 pm close before it) ÷ that 8 pm close.',
+      means:'How much the typical member moved.',use:'More movement usually brings more cycles: context for the returns.'}]
+  ];
+  var EXP_LIST={
+    '#':{what:'The stock’s place in the report’s own ranking: by '+(kind==='day'?'the day’s':'the period’s')+' return at the best profit taker, then the return at 0.5%, then the average weekly return.',
+      means:'1 = the best over '+perShort+'.',use:'After sorting by another column, “Report order” brings this order back.'},
+    'Stock':{what:'The ticker. Tapping it opens Yahoo Finance.'},
+    'Regime':{what:(reg&&reg.meta&&reg.meta.legend)||'The research lab’s volatility label for the stock: compression, normal, elevated or extreme.',
+      means:'It describes volatility, not direction. – = no label yet (too new, or its model did not pass the lab’s test).',
+      use:'Context for the other columns: how wild the stock is right now compared with its own history.'},
+    'Days in regime':{what:'Trading sessions since the label last changed.',means:(reg&&reg.meta&&reg.meta.age_note)||'',use:'Judging how settled the current label is.'},
+    'Shift':{what:'↑ up / ↓ down when the chance of a higher (lower) regime has reached 50%; steady otherwise.',
+      means:((reg&&reg.meta&&reg.meta.shift_note)||'').replace(/^↑ shifting up[^.]*\.\s*/,''),   // the lab's note restates the definition first
+      use:'An early sign that the stock’s volatility is about to change.'},
+    'Odds lower in 5 sessions':{what:(reg&&reg.meta&&reg.meta.odds_note)||'The chance the label moves down within 5 sessions.',
+      means:'A high number means the stock is likely to calm down soon.',use:'Judging whether the current volatility is likely to last.'},
+    'Weeks on list (of 52)':{what:'In how many of the last 52 weeks the stock was over this list’s cut-off at the time (checked every Monday: 20-day average daily $ volume).',
+      means:'Low numbers mean a new listing or a recent riser.',use:'Knowing how long the stock has traded at this size.'},
+    'Avg weekly return (cycles)':{what:'The stock’s average weekly return over the last 52 weeks. Each week starts fresh with no lots, at the base settings, over every week it traded (on the list or not).',
+      means:'What a typical week earned per dollar tied up.',use:'The steady benchmark for the stock. The 52-week view is ranked by it.'},
+    'Worst weekly return (cycles)':{what:'The stock’s lowest weekly return in the 52 weeks.',
+      means:'Never below zero, because lots are never sold at a loss; losses sit in Open P&L instead.',use:'How thin a bad week gets.'},
+    'Peak (date)':{what:'The highest close in the last 52 weeks, and its date (day/month/year).',use:'With Now and From peak: how far the stock has come off its high.'},
+    'Now':{what:'The latest regular-session close (the price-check date is in the footer).'},
+    'From peak':{what:'Now ÷ Peak − 1.',means:'How far below its 52-week high the stock is. Lots bought near the high are underwater by about this much.',use:'Gauging how much capital could be stuck.'},
+    'Price difference vs 100-day moving average':{what:'Latest close ÷ the average of the last 100 closes − 1.',means:'Positive = above its medium-term trend; negative = below.',use:'Medium-term trend context.'},
+    'Price difference vs 200-day moving average':{what:'Latest close ÷ the average of the last 200 closes − 1.',means:'Positive = above its long-term trend; negative = below.',use:'Long-term trend context.'},
+    '4-mo return':{what:'Latest close ÷ the close 84 sessions earlier − 1 (about four months).',means:'Recent momentum, up or down.',use:'Momentum context.'},
+    'Price range':{what:'The lowest and highest prices over the continuous 52-week run (4 am–8 pm), and how far apart they are (high ÷ low − 1).',
+      means:'How wide the year was: the span a ladder had to cover.',use:'Wide ranges tie up more capital when the price falls.'},
+    'Capital now':{what:'From '+CONT+': the cost of the lots still unsold at the end.',means:'Capital still tied up after a year of trading the stock at $1 per level.',use:'Sizing the cash it would lock up: multiply by your $ per level.'},
+    'Open P&L':{what:'The market value of those unsold lots minus their cost, in $ and %.',means:'Paper gain or loss, not counted in any return column.',use:'The other half of the result beside Realized $.'},
+    'Realized $':{what:'Profit from all completed cycles in the continuous run, at $1 per level.',means:'Money banked by selling lots at their profit taker.',use:'Realized $ plus Open P&L is the overall result.'},
+    'On capital now':{what:'Realized $ ÷ Capital now.',means:'The year’s banked profit compared with the capital still stuck. Over 100% means the profit is larger than the stuck capital.',use:'Judging whether profit has outrun the capital left tied up.'},
+    'On avg capital':{what:'Realized $ ÷ the average capital tied up over the continuous run.',means:'A year’s return on the capital typically in use.',use:'The long-run counterpart of the weekly return.'},
+    'Analyst rating (#)':{what:'The Yahoo Finance analyst consensus as captured by the app, with the number of ratings in brackets. Funds show “fund”; n/a = no rating.',
+      means:'Analysts’ overall view of the stock.',use:'Sentiment context.'},
+    'Avg target':{what:'The average 12-month analyst price target (Yahoo Finance, as captured by the app).',use:'Compare with Now.'},
+    'Upside':{what:'Avg target ÷ latest close − 1.',means:'How far analysts expect the price to move.',use:'Sentiment context.'},
+    'TipRanks (#)':{what:'The TipRanks 3-month analyst consensus from the app’s TipRanks cache, with the number of ratings in brackets.',means:'A second analyst view.',use:'Cross-checking the Yahoo rating.'},
+    'TipRanks target':{what:'The TipRanks average analyst price target.',use:'Cross-checking the Yahoo target.'}
+  };
+  var EXP_LIST_P=[
+    [/ best profit taker$/,{what:'The profit taker, from 0.1% to 2%, that gave the stock the highest return after fees over '+perShort+'. Ties go to the smaller one.',
+      means:'Known only afterwards: what would have worked best, not a forecast.',use:'Seeing which profit takers suit each stock.'}],
+    [/ return at best \(cycles\)$/,{what:'The return at that best profit taker: profit from completed cycles ÷ average capital tied up over '+perShort+' (before fees).',
+      means:'An upper bound for '+perShort+'.',use:'Compare with the 0.5% return to see what the profit-taker choice was worth.'}],
+    [/ return at 0\.5% \(cycles\) \(rank\)$/,{what:'The return at the base 0.5% profit taker over '+perFull+'. It needs at least $0.50 tied up. In brackets: its rank within this list.',
+      means:'A like-for-like comparison: every stock on the same settings.',use:'Ranking stocks fairly against each other.'}],
+    [/ profit at 0\.5%$/,{what:'Dollars of profit from completed cycles over '+perShort+' at the 0.5% profit taker and $1 per level.',use:'Multiply by your $ per level.'}],
+    [/ capital at 0\.5%$/,{what:'The average capital tied up in lots over '+perShort+' (time-weighted) at $1 per level.',means:'The bottom half of the return.',use:'Sizing the cash a stock needs: multiply by your $ per level.'}],
+    [/ cycles at 0\.5%$/,{what:'How many completed buy-then-sell cycles the stock made over '+perShort+'.',means:'Activity: more cycles, more small profits.',use:'Telling an active name from a quiet one.'}],
+    [/(day|period|week)'s range$/,{what:'(Highest − lowest) ÷ lowest price over '+perShort+', overnight included.',means:'How far the price travelled from bottom to top.',use:'Movement context for the return.'}],
+    [/ true range$/,{what:'Like the range, but measured against the 8 pm close before '+perShort+', so an opening gap counts: (max(high, that close) − min(low, that close)) ÷ that close.',
+      means:'The full move, including gaps.',use:'Movement context; gaps can jump past levels.'}]
+  ];
+  var explainCol=function(h,isSummary){
+    var ex=(isSummary?EXP_SUM:EXP_LIST)[h]; if(ex)return ex;
+    var P=isSummary?EXP_SUM_P:EXP_LIST_P;
+    for(var k=0;k<P.length;k++){ if(P[k][0].test(h))return P[k][1]; }
+    return null; };
+  // the list-table headers of this report: every list's headers (with the regime columns), in order of first appearance
+  var listHdrs=[];
+  if(parsed){ LIST_ORDER.forEach(function(k){ var t=withReg(parsed.lists[k]); if(!t)return;
+    t.hdr.forEach(function(h,ix){ if(listHdrs.indexOf(h)>=0)return; var prev=ix>0?listHdrs.indexOf(t.hdr[ix-1]):-1;
+      if(prev>=0)listHdrs.splice(prev+1,0,h); else listHdrs.push(h); }); }); }
+  var explainBlock=function(title,hdrs,isSummary){
+    return <div style={{marginTop:10}}>
+      <div style={{color:C.gold,fontSize:10,fontWeight:700,marginBottom:4}}>{title}</div>
+      {hdrs.map(function(h){ var ex=explainCol(h,isSummary);
+        return <div key={h} data-explained={ex?'1':'0'} style={{padding:'6px 0',borderBottom:'1px solid '+C.border+'44'}}>
+          <div style={{color:C.txtBright,fontWeight:700,fontSize:9.5,marginBottom:2}}>{h}</div>
+          {!ex&&<div style={{color:C.warn}}>No explanation yet for this column.</div>}
+          {ex&&ex.what&&<div><span style={{color:C.accent,fontWeight:700}}>What it is: </span>{ex.what}</div>}
+          {ex&&ex.means&&<div><span style={{color:C.accent,fontWeight:700}}>What it means: </span>{ex.means}</div>}
+          {ex&&ex.use&&<div><span style={{color:C.accent,fontWeight:700}}>Useful for: </span>{ex.use}</div>}
+        </div>; })}
+    </div>; };
+
   return <div style={{padding:'0 14px 30px'}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
       <button onClick={p.onBack} style={{background:'transparent',border:'1px solid '+C.border,
@@ -13963,6 +14093,22 @@ function CyclesReturnsListPage(p){
       {rep&&<div style={{color:C.txtDim,fontSize:8.5,fontFamily:F,marginTop:7,lineHeight:1.6}}>
         {'Published '+fmtGen(rep.generated_at)+' · lists snapshot '+(rep.snap||'n/a')+' · look-back '+(rep.look_start||'')+' to '+(rep.look_end||'')+
           ' · price check at the '+(rep.price_date||'')+' close. Dollar figures are per $1 per level: multiply by your $ per level; returns stay the same.'}</div>}
+      <div data-testid="explain-box" style={{marginTop:14,padding:'9px 11px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8,
+        fontFamily:F,fontSize:9.5,color:C.txt,lineHeight:1.6,maxWidth:1100}}>
+        <div onClick={function(){setShowExplain(!showExplain);}} style={{cursor:'pointer',color:C.accent,fontWeight:700,fontSize:10.5}}>
+          {(showExplain?'▾':'▸')+' Content and data explained'}</div>
+        {showExplain&&<div>
+          <div style={{marginTop:8,color:C.txtDim}}>
+            <div>{'Every figure comes from the cycles bot simulator run on real 1-minute prices, overnight included. A ladder of levels 0.1% apart (whole cents) buys $1 of stock at each level as the price falls, and sells each lot at its profit taker (0.5% unless a column says otherwise). Lots are never sold at a loss.'}</div>
+            <div style={{marginTop:4}}>{'Return (cycles) = profit from completed cycles ÷ the average capital tied up in lots. Paper losses on unsold lots are not in it; they show in Open P&L.'}</div>
+            <div style={{marginTop:4}}>{'There are three kinds of figures. '+(kind==='w52'?'':'Period columns (with a date at the front): '+perFull+'. ')+
+              'Weekly columns: each of the last 52 weeks run separately from a fresh start. Capital columns (Capital now to On avg capital): '+CONT+'.'}</div>
+            <div style={{marginTop:4}}>{'Dollar figures are per $1 per level: multiply by your $ per level; returns stay the same. The Notes link near the top has the report’s own method notes.'}</div>
+          </div>
+          {parsed.summary&&explainBlock('Summary table (one row per list)',parsed.summary.hdr,true)}
+          {listHdrs.length>0&&explainBlock('List tables (one row per stock)',listHdrs,false)}
+        </div>}
+      </div>
     </div>}
   </div>;
 }

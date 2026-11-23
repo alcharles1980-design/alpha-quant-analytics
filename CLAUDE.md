@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v703 · Nov 22 2026
+**Status at last update:** v704 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1347,7 +1347,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v703** (Nov 22 2026): Stocks By Cycles Returns % List shows **each stock's volatility regime** from the
+**Current: v704** (Nov 23 2026): Stocks By Cycles Returns % List gets a **"Content and data explained"** box at the bottom
+of the page: every column of the view on screen, with what it is, what it means and what it is useful for. **v703** (Nov 22 2026): Stocks By Cycles Returns % List shows **each stock's volatility regime** from the
 user's quant research lab (new table `cached_regime_labels`, written each weeknight by the lab), and the **Saturday list
 rebuild works again** (it had failed on 14 and 21 Nov, so the lists were stuck at 6 Nov). See the v703 entry.
 **v702** (Nov 1 2026): Stocks By Cycles Returns % List gains a **Last 22 sessions** view (about 4
@@ -1380,6 +1381,37 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v704 — Cycles Returns list: "Content and data explained" box (Nov 23 2026)
+
+**User request:** "an expandable box below the tables at the bottom of the page that explains every column's header and the
+information and what it is useful for. Call it content and data explained; once opened it lists each column's header and an
+explanation of what the data is and what it means."
+
+**Change, page only** (`CyclesReturnsListPage`). A collapsible box under the footer, **closed by default**. Opened, it shows four
+short paragraphs of key ideas (the simulator's rules, what "Return (cycles)" counts and leaves out, the three kinds of figures:
+period / weekly fresh-start / continuous capital run, and the $-per-level scaling), then one entry per column, in the page's
+order, under **Summary table (one row per list)** and **List tables (one row per stock)**. Each entry is the header text as
+the page prints it, then **What it is / What it means / Useful for**. Stacked, not a table, so it fits a phone.
+
+- **Generated from the headers on screen**, not a fixed list: the summary table's headers plus the union of all four lists'
+  headers (with the regime columns), so the 52-week view shows its 41 entries and the day / 5 / 22-session views their 54.
+  Period columns carry a date prefix ("Fri 20 Nov", "5 sessions 16-20 Nov", "22 sessions 22 Oct-20 Nov"), so they are matched
+  on the text after it and their wording follows the view ("the day", "the 22 sessions").
+- **Definitions come from the kit** (`cycles/docs/05`, `06`, `07`, `consist_report.write_outputs`), checked against the code
+  where it mattered (the "return at best" column is profit ÷ capital before fees; the best profit taker is chosen after fees).
+  The regime entries use the lab's own notes from `cached_regime_meta` (legend, shift, odds, age), so they change when the lab
+  changes them. The Shift entry drops the note's first sentence, which repeats the definition.
+- A header with no definition renders **"No explanation yet for this column."** with `data-explained="0"`, so a column the kit
+  adds later shows up as a visible gap rather than silently missing.
+
+**Verified.** New build served at the live origin, real data, writes blocked, 390 px wide: for all four views, the entries equal
+exactly the headers the page draws (summary table + every list, read by clicking each list): **54 / 54 / 54 / 41, none missing,
+none extra, none unexplained**, summary order identical, every entry at least two lines. Box closed on load (0 entries), opens on
+tap; page width stays 390 px (no sideways scroll); 0 page errors, 0 writes. **Positive control:** the same build with the `Now`
+definition renamed made the check report `unexplained Now` in every view.
+
+FULL SWEEP: app_v703 → app_v704, banner v704, package.json 7.0.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### OPS FIX — chop screener retention moved into pg_cron; 49 MB reclaimed (Nov 22 2026, late)
 
