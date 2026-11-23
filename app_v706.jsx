@@ -14114,7 +14114,7 @@ function CyclesReturnsListPage(p){
 }
 
 // ============================================================================================
-// Chart Export (v705, Nov 23 2026). Albert's "special chart" (the lab's tools/levels_chart.py,
+// Chart Export (v705, Nov 23 2026; candle size and look-back v706). Albert's "special chart" (the lab's tools/levels_chart.py,
 // saved version v1 = quant-research-lab commit 2c7414ab) drawn inside the app. Every formula is
 // a port of that file; the readings and panel titles are built with Python's formatting rules so
 // they read character for character like the lab chart (checked against the lab's own output).
@@ -14190,10 +14190,26 @@ function cxPctl(sorted,q){var n=sorted.length;if(!n)return NaN;var ps=(n-1)*q,lo
 function cxArgmax(a){var bi=-1;for(var i=0;i<a.length;i++)if(a[i]===a[i]&&(bi<0||a[i]>a[bi]))bi=i;return bi;}
 function cxArgmin(a){var bi=-1;for(var i=0;i<a.length;i++)if(a[i]===a[i]&&(bi<0||a[i]<a[bi]))bi=i;return bi;}
 
-// The chart's numbers. daily: Alpaca 1Day bars already cut to sessions before END; mins: Alpaca 1Min bars (all hours).
-function cxCompute(daily,mins,reg,nReq,sym){
-  var H=daily.map(function(b){return {d:cxEt(Date.parse(b.t)).date,o:+b.o,h:+b.h,l:+b.l,c:+b.c,v:+b.v,vw:(b.vw==null?NaN:+b.vw),n:(b.n==null?NaN:+b.n)};});
-  var nH=H.length; if(nH<2)throw new Error('Not enough daily bars for '+sym);
+// Candles from Alpaca daily bars already cut to sessions before END (v706). unit 'D' = one per session, exactly the lab's
+// daily bars; 'W' / 'M' = calendar weeks (Monday-Friday) / months: open of the first session, high and low of all, close of
+// the last, shares, trades and dollars summed (dollars per session = shares x that session's average price, as the lab).
+function cxWeekKey(ds){var dw=new Date(Date.UTC(+ds.slice(0,4),+ds.slice(5,7)-1,+ds.slice(8,10))).getUTCDay();return cxAddDays(ds,-((dw+6)%7));}
+function cxCandles(daily,unit){var out=[],cur=null;
+  daily.forEach(function(b){var dd=cxEt(Date.parse(b.t)).date,o=+b.o,hh=+b.h,ll=+b.l,cc=+b.c,vv=+b.v,vw=(b.vw==null?NaN:+b.vw),nn=(b.n==null?NaN:+b.n);
+    var dv=vv*(vw===vw?vw:(hh+ll+cc)/3),key=unit==='D'?dd:(unit==='W'?cxWeekKey(dd):dd.slice(0,7));
+    if(!cur||cur.key!==key){cur={key:key,d:dd,dEnd:dd,o:o,h:hh,l:ll,c:cc,v:vv,n:nn,dv:dv,hiDay:dd,loDay:dd,days:[dd]};out.push(cur);}
+    else{cur.dEnd=dd;if(hh>cur.h){cur.h=hh;cur.hiDay=dd;}if(ll<cur.l){cur.l=ll;cur.loDay=dd;}cur.c=cc;cur.v+=vv;cur.n+=nn;cur.dv+=dv;cur.days.push(dd);}});
+  return out;}
+// A week or month is still in progress if any weekday of it is on or after END (the first date not yet finished).
+function cxPartial(cd,unit,END){if(unit==='D')return false;
+  var pe=unit==='W'?cxAddDays(cd.key,4):cxAddDays(cxAddDays(cd.key.slice(0,7)+'-01',32).slice(0,7)+'-01',-1);
+  for(var x=END;x<=pe;x=cxAddDays(x,1)){var dw=new Date(Date.UTC(+x.slice(0,4),+x.slice(5,7)-1,+x.slice(8,10))).getUTCDay();if(dw>=1&&dw<=5)return true;}
+  return false;}
+// The chart's numbers. H: candles from cxCandles; mins: Alpaca minute bars (all hours); opt: {unit, partial, barMin}.
+function cxCompute(H,mins,reg,nReq,sym,opt){
+  opt=opt||{};var unit=opt.unit||'D',PART=!!opt.partial;
+  var un={D:'day',W:'week',M:'month'}[unit],ab={D:'d',W:'w',M:'m'}[unit],sesP={D:'sessions',W:'weeks',M:'months'}[unit],unP={D:'days',W:'weeks',M:'months'}[unit];
+  var nH=H.length; if(nH<2)throw new Error('Not enough bars for '+sym);
   var CL=H.map(function(b){return b.c;}),HI=H.map(function(b){return b.h;}),LO=H.map(function(b){return b.l;}),OP=H.map(function(b){return b.o;});
   var e12=cxEwm(CL,2/13),e26=cxEwm(CL,2/27),MACD=CL.map(function(_,i){return e12[i]-e26[i];}),SIG=cxEwm(MACD,2/10),MH=MACD.map(function(v,i){return v-SIG[i];});
   var DL=CL.map(function(v,i){return i?v-CL[i-1]:NaN;});
@@ -14207,10 +14223,13 @@ function cxCompute(daily,mins,reg,nReq,sym){
   var SRC=CL.map(function(v,i){return v-((HH[i]+LL[i])/2+SMA20[i])/2;});
   var SQM=cxRoll(SRC,20,20,cxLrEnd),SQR=SQM.map(function(v,i){return i>0&&v>SQM[i-1];});
   var MA20=SMA20,MA50=cxRoll(CL,50,50,cxMean);
-  var DV=H.map(function(b){var px=b.vw===b.vw?b.vw:(b.h+b.l+b.c)/3;return b.v*px;}),NT=H.map(function(b){return b.n;}),ATS=DV.map(function(v,i){return v/NT[i];});
-  var AVG={};[['dv',DV],['nt',NT],['ats',ATS]].forEach(function(z){[[3,3],[5,5],[20,5]].forEach(function(km){AVG[z[0]+km[0]]=cxRoll(z[1],km[0],km[1],cxMean);});});
+  var DV=H.map(function(b){return b.dv;}),NT=H.map(function(b){return b.n;}),ATS=DV.map(function(v,i){return v/NT[i];});
+  // 3/5/20 averages: finished candles only; a week or month in progress is left out, as the lab leaves out today's session so far
+  var AVG={};[['dv',DV],['nt',NT],['ats',ATS]].forEach(function(z){var src=z[1].slice();if(PART)src[nH-1]=NaN;
+    [[3,3],[5,5],[20,5]].forEach(function(km){var r2=cxRoll(src,km[0],km[1],cxMean);if(PART)r2[nH-1]=NaN;AVG[z[0]+km[0]]=r2;});});
   var off=Math.max(0,nH-nReq),N=nH-off,ix=function(j){return off+j;};
-  var DD=H.slice(off).map(function(b){return b.d;}),d0=DD[0],d1=DD[N-1];
+  var DD=H.slice(off).map(function(b){return b.d;}),DE=H.slice(off).map(function(b){return b.dEnd;}),HDAY=H.slice(off).map(function(b){return b.hiDay;}),LDAY=H.slice(off).map(function(b){return b.loDay;});
+  var d0=DD[0],d1=DE[N-1],dayIdx={};H.slice(off).forEach(function(b,j){b.days.forEach(function(dd){dayIdx[dd]=j;});});
   var Dh=HI.slice(off),Dl=LO.slice(off),Dc=CL.slice(off),Do=OP.slice(off);
   var last=CL[nH-1],hi_=Math.max.apply(null,Dh),lo_=Math.min.apply(null,Dl),RNG=hi_-lo_;
   // minute bars: regular hours incl. the 16:00 closing auction, sessions d0..d1
@@ -14233,28 +14252,30 @@ function cxCompute(daily,mins,reg,nReq,sym){
   var ih=cxArgmax(Dh),il=cxArgmin(Dl),fall=ih<il,FF=[0,0.236,0.382,0.5,0.618,0.786,1.0],FIB={};
   FF.forEach(function(f){FIB[f]=fall?lo_+f*RNG:hi_-f*RNG;});
   // anchored VWAPs: window start, the window's high and low (from their minute); the low becomes the largest gap when it is within the last 3 sessions
-  var minuteOf=function(day,col){var bi=-1;for(var q=0;q<M.length;q++){var m=M[q];if(m.d!==day)continue;if(bi<0||(col==='h'?m.h>M[bi].h:m.l<M[bi].l))bi=q;}return M[bi].ms;};
-  var ANCH=[{label:cxDm(d0,N>120)+' start',t0:M[0].ms,col:'#6250d6',dash:null},
-            {label:cxDm(DD[ih])+' high',t0:minuteOf(DD[ih],'h'),col:'#008300',dash:'7 2 1.5 2'},
-            {label:cxDm(DD[il])+' low',t0:minuteOf(DD[il],'l'),col:'#d55181',dash:'3 1.5'}];
+  // the minute of a candle's high / low (for a daily candle: that day, as the lab; a week or month: all its sessions)
+  var minuteOf=function(ci,col){var bi=-1;for(var q=0;q<M.length;q++){var m=M[q];if(m.d<DD[ci]||m.d>DE[ci])continue;if(bi<0||(col==='h'?m.h>M[bi].h:m.l<M[bi].l))bi=q;}return M[bi].ms;};
+  var mHi=minuteOf(ih,'h'),mLo=minuteOf(il,'l');
+  var ANCH=[{label:cxDm(d0,unit==='D'?N>120:d0.slice(0,4)!==d1.slice(0,4))+' start',t0:M[0].ms,col:'#6250d6',dash:null},
+            {label:cxDm(cxEt(mHi).date)+' high',t0:mHi,col:'#008300',dash:'7 2 1.5 2'},
+            {label:cxDm(cxEt(mLo).date)+' low',t0:mLo,col:'#d55181',dash:'3 1.5'}];
   var ig=null;
   if(il>=N-3){var gb=-1,gv=-1;for(var j=1;j<N;j++){var gp=Math.abs(Do[j]/Dc[j-1]-1);if(gp>gv){gv=gp;gb=j;}}ig=gb;
-    var g0=null;for(var q=0;q<M.length;q++)if(M[q].d===DD[ig]){g0=M[q].ms;break;}
+    var g0=null;for(var q=0;q<M.length;q++)if(M[q].d>=DD[ig]&&M[q].d<=DE[ig]){g0=M[q].ms;break;}
     ANCH[2]={label:cxDm(DD[ig])+' gap '+cxNum(100*(Do[ig]/Dc[ig-1]-1),0,true)+'%',t0:g0,col:'#d55181',dash:'3 1.5'};}
   ANCH.sort(function(a,b){return a.t0-b.t0;});
-  var posOf={};DD.forEach(function(dd,j){posOf[dd]=j;});
+  var posOf=dayIdx;
   var AV={},AVO=[];
   ANCH.forEach(function(an){var cnv=0,cv=0,curve=[],cur=null,dn=0,dv=0;
     for(var q=0;q<M.length;q++){var m=M[q];if(m.ms<an.t0)continue;
       if(m.d!==cur){if(cur!==null){cnv+=dn;cv+=dv;curve.push({x:posOf[cur],y:cnv/cv});}cur=m.d;dn=0;dv=0;}dn+=m.nv;dv+=m.v;}
     if(cur!==null){cnv+=dn;cv+=dv;curve.push({x:posOf[cur],y:cnv/cv});}
+    var cv2=[];curve.forEach(function(q){if(cv2.length&&cv2[cv2.length-1].x===q.x)cv2[cv2.length-1]=q;else cv2.push(q);});curve=cv2;   // one point per candle: its last session
     an.curve=curve;AV[an.label]=curve[curve.length-1].y;AVO.push(an.label);});
   var MA={};[[20,MA20],[50,MA50]].forEach(function(z){var tail=z[1].slice(off);if(tail.some(function(v){return v===v;}))MA[z[0]]=tail[N-1];});
-  // averages (finished sessions only; no session in progress here)
-  var at=function(key){return AVG[key][nH-1];};
+  var at=function(key){return AVG[key][PART?nH-2:nH-1];};
   var DV3=at('dv3'),DV5=at('dv5'),DV20=at('dv20'),NT3=at('nt3'),NT5=at('nt5'),NT20=at('nt20'),AT3=at('ats3'),AT5=at('ats5'),AT20=at('ats20');
   var chg=function(a,b){return b?100*(a/b-1):NaN;},DVCH=chg(DV5,DV20),NTCH=chg(NT5,NT20),ATCH=chg(AT5,AT20);
-  var UPV=0,DNV=0;for(var j2=Math.max(0,nH-10);j2<nH;j2++){if(CL[j2]>=OP[j2])UPV+=DV[j2];else DNV+=DV[j2];}
+  var UPV=0,DNV=0,e10=PART?nH-1:nH;for(var j2=Math.max(0,e10-10);j2<e10;j2++){if(CL[j2]>=OP[j2])UPV+=DV[j2];else DNV+=DV[j2];}
   // on-balance volume in $
   var OBVH=[],acc=0;for(var i2=0;i2<nH;i2++){acc+=(i2?Math.sign(CL[i2]-CL[i2-1]):0)*DV[i2];OBVH.push(acc);}
   var base_=OBVH[off],OBVSH=cxRoll(OBVH,20,5,cxMean);
@@ -14267,7 +14288,7 @@ function cxCompute(daily,mins,reg,nReq,sym){
   var OABOVE=OK[N-1]?DIF[N-1]>0:null,OSINCE='';
   if(OABOVE!==null){var chs=[];for(var j3=1;j3<N;j3++)if(OK[j3]&&OK[j3-1]&&Math.sign(DIF[j3])!==Math.sign(DIF[j3-1]))chs.push(j3);
     OSINCE=chs.length?cxDm(DD[chs[chs.length-1]]):'the window start';}
-  var OSIG=OABOVE!==null?((OABOVE?'above':'below')+' its 20-day average since '+OSINCE):'signal line n/a';
+  var OSIG=OABOVE!==null?((OABOVE?'above':'below')+' its 20-'+un+' average since '+OSINCE):'signal line n/a';
   // Chaikin money flow on $
   var MFV=H.map(function(b,i){var rg=b.h-b.l;return (rg?((b.c-b.l)-(b.h-b.c))/rg:0)*DV[i];});
   var s20=cxRoll(MFV,20,10,cxSum),d20=cxRoll(DV,20,10,cxSum),s5=cxRoll(MFV,5,5,cxSum),d5=cxRoll(DV,5,5,cxSum);
@@ -14285,7 +14306,7 @@ function cxCompute(daily,mins,reg,nReq,sym){
   var FIRE=[];for(var j5=1;j5<N;j5++)if(Dsqv[j5]&&Dsqv[j5-1]&&Dsqz[j5-1]&&!Dsqz[j5])FIRE.push(j5);
   var SQ_ON=!!Dsqz[N-1],SQ_K=0;if(SQ_ON)while(SQ_K<N&&Dsqz[N-1-SQ_K])SQ_K++;
   var SQ_DIR=Dsqr[N-1]?'rising':'falling',LF=FIRE.length?FIRE[FIRE.length-1]:null;
-  var SQ_STATE=SQ_ON?('squeeze on, '+SQ_K+' session'+(SQ_K!==1?'s':'')):(LF!==null?('fired '+cxDm(DD[LF])+' '+(Dsqm[LF]>=0?'up':'down')):'none in the window');
+  var SQ_STATE=SQ_ON?('squeeze on, '+SQ_K+' '+(unit==='D'?'session':un)+(SQ_K!==1?'s':'')):(LF!==null?('fired '+cxDm(DD[LF])+' '+(Dsqm[LF]>=0?'up':'down')):'none in the window');
   var SQ1=Dsqm[N-1];
   // trades per day over the last 20 sessions (regular hours): the lab's busy-name switch to the tick rule
   var byDay={},dayOrder=[];M.forEach(function(m){if(!(m.d in byDay)){byDay[m.d]=0;dayOrder.push(m.d);}byDay[m.d]+=m.n;});
@@ -14316,35 +14337,35 @@ function cxCompute(daily,mins,reg,nReq,sym){
   var READ=[['RSI (14)',cxFix(Drsi[N-1],0)+'; window low '+cxFix(Drsi[rlo],0)+' on '+fmtD(DD[rlo])+', high '+cxFix(Drsi[rhi],0)+' on '+fmtD(DD[rhi])],
     ['MACD',macdTxt],
     ['Anchored VWAP ('+AVO.join(' · ')+')',AVO.map(function(k2){return '$'+f2(AV[k2]);}).join(' · ')],
-    ['Next session range','±1 ATR $'+f2(last-ATR)+'-'+f2(last+ATR)+' · implied move n/a'],
+    ['Next '+(unit==='D'?'session':un)+' range','±1 ATR $'+f2(last-ATR)+'-'+f2(last+ATR)+' · implied move n/a'],
     ['Fibonacci retracement (23.6 · 38.2 · 50 · 61.8 · 78.6%)',[0.236,0.382,0.5,0.618,0.786].map(function(f){return '$'+f2(FIB[f]);}).join(' · ')],
     ['Value area VAL-VAH and POC, by $ traded · by trades','$'+f2(nv_.val)+'-'+f2(nv_.vah)+', POC $'+f2(nv_.poc+W/2)+' · $'+f2(tv_.val)+'-'+f2(tv_.vah)+', POC $'+f2(tv_.poc+W/2)]];
-  READ.splice(2,0,['Dollar volume, average 3-day · 5-day · 20-day (up / down-day $, 10 sessions)','$'+cxPf(DV3)+' · $'+cxPf(DV5)+' · $'+cxPf(DV20)+' ('+cxFix(DNV?UPV/DNV:Infinity,1)+'x)']);
-  READ.splice(3,0,['Trades per day, average 3-day · 5-day · 20-day',cxPf(NT3)+' · '+cxPf(NT5)+' · '+cxPf(NT20)]);
-  READ.splice(4,0,['Average trade size, average 3-day · 5-day · 20-day','$'+cxNum(AT3,0,false,true)+' · $'+cxNum(AT5,0,false,true)+' · $'+cxNum(AT20,0,false,true)]);
-  READ.splice(5,0,['On-balance volume in $, last 10 sessions (net, in normal days of $ volume)',cxNum(OBVREL,1,true)+'x, '+ONOTE+'; price '+cxNum(100*PX10,0,true)+'%; '+OSIG]);
-  READ.splice(6,0,['Money flow in $ (Chaikin, 20 days; beyond ±0.1 = strong)',cxNum(CMF,2,true)+', '+cdir+'; 5d '+cxNum(CM5,2,true)+'; 20d 5 sessions ago '+cxNum(CMFAGO,2,true)+' ('+(CMF>CMFAGO+0.02?'improving':(CMF<CMFAGO-0.02?'weakening':'unchanged'))+')']);
+  READ.splice(2,0,['Dollar volume, average 3-'+un+' · 5-'+un+' · 20-'+un+' (up / down-'+un+' $, 10 '+sesP+')','$'+cxPf(DV3)+' · $'+cxPf(DV5)+' · $'+cxPf(DV20)+' ('+cxFix(DNV?UPV/DNV:Infinity,1)+'x)']);
+  READ.splice(3,0,['Trades per '+un+', average 3-'+un+' · 5-'+un+' · 20-'+un,cxPf(NT3)+' · '+cxPf(NT5)+' · '+cxPf(NT20)]);
+  READ.splice(4,0,['Average trade size, average 3-'+un+' · 5-'+un+' · 20-'+un,'$'+cxNum(AT3,0,false,true)+' · $'+cxNum(AT5,0,false,true)+' · $'+cxNum(AT20,0,false,true)]);
+  READ.splice(5,0,['On-balance volume in $, last 10 '+sesP+' (net, in normal '+unP+' of $ volume)',cxNum(OBVREL,1,true)+'x, '+ONOTE+'; price '+cxNum(100*PX10,0,true)+'%; '+OSIG]);
+  READ.splice(6,0,['Money flow in $ (Chaikin, 20 '+unP+'; beyond ±0.1 = strong)',cxNum(CMF,2,true)+', '+cdir+'; 5'+ab+' '+cxNum(CM5,2,true)+'; 20'+ab+' 5 '+sesP+' ago '+cxNum(CMFAGO,2,true)+' ('+(CMF>CMFAGO+0.02?'improving':(CMF<CMFAGO-0.02?'weakening':'unchanged'))+')']);
   READ.splice(7,0,['Net buying inside the day, $ a day (% of $ traded): last · 3d · 5d · 20d'+(HEAVY?' (tick rule)':''),'not available']);
   READ.splice(8,0,['Options: put / call volume · 25-delta skew (last, 20-day average)','not available']);
   READ.splice(8,0,["Net buying by trade size, % of each size's $ (5d · 20d): big $100k+ · small under $10k",'not available']);
   READ.splice(8,0,['Buy vs sell trades, number (buys minus sells, % of trades): last · 3d · 5d · 20d','not available']);
   READ.splice(2,0,['TTM squeeze (Bollinger 20, 2 inside Keltner 20, 1.5)',(SQ_STATE==='none in the window'?'no squeeze in the window':SQ_STATE)+(SQ_ON?' (since '+cxDm(DD[N-SQ_K])+')':'')+'; momentum '+cxNum(SQ1,2,true)+', '+SQ_DIR+', '+(SQ1>=0?'above':'below')+' zero']);
   var maKeys=Object.keys(MA);
-  READ.splice(0,0,['Momentum scorecard: state (7) · turn (5)'+(maKeys.length?' · close vs '+maKeys.map(function(k3){return k3+'-day';}).join(' / ')+' avg':''),
+  READ.splice(0,0,['Momentum scorecard: state (7) · turn (5)'+(maKeys.length?' · close vs '+maKeys.map(function(k3){return k3+'-'+un;}).join(' / ')+' avg':''),
     su+' up, '+sd+' down · '+tu+' up, '+td+' down'+(maKeys.length?' · '+maKeys.map(function(k3){return cxNum(100*(last/MA[k3]-1),1,true)+'%';}).join(' / '):'')+': '+MREAD]);
-  READ.splice(1,0,['Regime: trend (20- / 50-day averages) · volatility label (daily model)',REGIME]);
+  READ.splice(1,0,['Regime: trend (20- / 50-'+un+' averages) · volatility label (daily model)',REGIME]);
   var TITLES={
-    av:'last $'+cxPf(DV[nH-1])+' · 3d vs 5d '+cxNum(chg(DV3,DV5),0,true)+'% · 5d vs 20d '+cxNum(DVCH,0,true)+'%',
-    an:'last '+cxPf(NT[nH-1])+' · 3d vs 5d '+cxNum(chg(NT3,NT5),0,true)+'% · 5d vs 20d '+cxNum(NTCH,0,true)+'%',
-    az:'last $'+cxNum(ATS[nH-1],0,false,true)+' · 3d vs 5d '+cxNum(chg(AT3,AT5),0,true)+'% · 5d vs 20d '+cxNum(ATCH,0,true)+'%',
-    ao:OSIG.replace('its 20-day average','20d avg')+' · 10d '+odir,
-    ac:'20d '+cxNum(CMF,2,true)+' ('+cdir+') · a week ago '+cxNum(CMFAGO,2,true),
+    av:(PART?un+' so far':'last')+' $'+cxPf(DV[nH-1])+' · 3'+ab+' vs 5'+ab+' '+cxNum(chg(DV3,DV5),0,true)+'% · 5'+ab+' vs 20'+ab+' '+cxNum(DVCH,0,true)+'%',
+    an:(PART?un+' so far':'last')+' '+cxPf(NT[nH-1])+' · 3'+ab+' vs 5'+ab+' '+cxNum(chg(NT3,NT5),0,true)+'% · 5'+ab+' vs 20'+ab+' '+cxNum(NTCH,0,true)+'%',
+    az:'last $'+cxNum(ATS[nH-1],0,false,true)+' · 3'+ab+' vs 5'+ab+' '+cxNum(chg(AT3,AT5),0,true)+'% · 5'+ab+' vs 20'+ab+' '+cxNum(ATCH,0,true)+'%',
+    ao:OSIG.replace('its 20-'+un+' average','20'+ab+' avg')+' · 10'+ab+' '+odir,
+    ac:'20'+ab+' '+cxNum(CMF,2,true)+' ('+cdir+') · '+(unit==='D'?'a week ago':'5 '+sesP+' ago')+' '+cxNum(CMFAGO,2,true),
     am:'MACD '+cxNum(Dmacd[N-1],2,true)+' · signal '+cxNum(Dsig[N-1],2,true)+' · hist '+cxNum(Dmh[N-1],2,true),
     aq:SQ_STATE+' · momentum '+cxNum(SQ1,2,true)+', '+SQ_DIR,
     ar:'RSI '+cxFix(Drsi[N-1],0)};
-  var SUP=sym+': '+(N===nReq?'last '+N+' sessions':'all '+N+' sessions since listing')+' ('+cxDm(d0,d0.slice(0,4)!==d1.slice(0,4))+' - '+cxDm(d1,true)+'): levels, volume and flows, options, MACD, TTM squeeze, RSI';
+  var SUP=sym+': '+(N===nReq?'last '+N+' '+sesP:'all '+N+' '+sesP+' since listing')+' ('+cxDm(d0,d0.slice(0,4)!==d1.slice(0,4))+' - '+cxDm(d1,true)+'): levels, volume and flows, options, MACD, TTM squeeze, RSI';
   var sl=function(a){return a.slice(off);};
-  return {sym:sym,N:N,NREQ:nReq,d0:d0,d1:d1,DD:DD,o:Do,h:Dh,l:Dl,c:Dc,ma20:sl(MA20),ma50:sl(MA50),macd:Dmacd,sig:Dsig,mh:Dmh,rsi:Drsi,
+  return {sym:sym,unit:unit,un:un,ab:ab,sesP:sesP,partial:PART,barMin:opt.barMin||1,N:N,NREQ:nReq,d0:d0,d1:d1,DD:DD,DE:DE,HDAY:HDAY,LDAY:LDAY,o:Do,h:Dh,l:Dl,c:Dc,ma20:sl(MA20),ma50:sl(MA50),macd:Dmacd,sig:Dsig,mh:Dmh,rsi:Drsi,
     sqm:Dsqm,sqz:Dsqz,sqv:Dsqv,sqr:Dsqr,dv:sl(DV),nt:sl(NT),ats:sl(ATS),dv3:sl(AVG.dv3),dv5:sl(AVG.dv5),dv20:sl(AVG.dv20),nt3:sl(AVG.nt3),nt5:sl(AVG.nt5),nt20:sl(AVG.nt20),
     ats3:sl(AVG.ats3),ats5:sl(AVG.ats5),ats20:sl(AVG.ats20),obv:OBV,obvs:OBVS,cmf:CMFd,cmf5:CMF5d,
     DV3:DV3,DV5:DV5,DV20:DV20,NT3:NT3,NT5:NT5,NT20:NT20,AT3:AT3,AT5:AT5,AT20:AT20,CMF:CMF,CM5:CM5,
@@ -14373,7 +14394,8 @@ function CxPanel(pp){
   if(cfg.band)el.push(<rect key="band" x={L} y={ys(cfg.band[1])} width={PW} height={ys(cfg.band[0])-ys(cfg.band[1])} fill={CXP.grid} opacity={0.5}/>);
   (cfg.hlines||[]).forEach(function(hl){var yy=ys(hl.y);el.push(<line key={'h'+(k++)} x1={L} x2={L+PW} y1={yy} y2={yy} stroke={hl.color||CXP.txt2} strokeWidth={hl.w||0.8} strokeDasharray={hl.dash||null}/>);});
   if(cfg.bars){var bz=ys(Math.max(y0,0));cfg.bars.vals.forEach(function(v,i){if(!(v===v)||v==null)return;var yv=ys(v),top=Math.min(yv,bz),hh=Math.max(0.5,Math.abs(bz-yv));
-    el.push(<rect key={'b'+i} x={xs(i)-bw/2} y={top} width={bw} height={hh} fill={cfg.bars.colors?cfg.bars.colors[i]:cfg.bars.color} opacity={cfg.bars.op||1}/>);});}
+    var bc=cfg.bars.colors?cfg.bars.colors[i]:cfg.bars.color,hl=cfg.bars.hatchLast&&i===cfg.bars.vals.length-1;   // a week / month in progress: outlined, dashed
+    el.push(<rect key={'b'+i} x={xs(i)-bw/2} y={top} width={bw} height={hh} fill={hl?'none':bc} stroke={hl?bc:'none'} strokeWidth={hl?1:0} strokeDasharray={hl?'2 1.5':null} opacity={hl?1:(cfg.bars.op||1)}/>);});}
   (cfg.lines||[]).forEach(function(ln,li){var pts=[],segs=[];ln.vals.forEach(function(v,i){if(v===v&&v!=null)pts.push(xs(i).toFixed(1)+','+ys(v).toFixed(1));else if(pts.length){segs.push(pts);pts=[];}});if(pts.length)segs.push(pts);
     segs.forEach(function(sg,si){if(sg.length>1)el.push(<polyline key={'l'+li+'_'+si} points={sg.join(' ')} fill="none" stroke={ln.color} strokeWidth={ln.w||1.4} strokeDasharray={ln.dash||null} opacity={ln.op||1}/>);});
     if(ln.marks)ln.vals.forEach(function(v,i){if(v===v&&v!=null)el.push(<circle key={'m'+li+'_'+i} cx={xs(i)} cy={ys(v)} r={1.6} fill={ln.color} opacity={0.5}/>);});});
@@ -14398,6 +14420,9 @@ function cxCut(vals,zero,fmt,DD){var v=vals.filter(function(x){return x===x&&x!=
     return {lo:lo,top:top,idx:idx,note:'▲ above '+fmt(top)+' cut off (max '+fmt(vals[mi])+', '+cxDm(DD[mi])+')'};}
   return zero?null:{lo:lo,top:v[v.length-1]*1.08,idx:[],note:''};}
 function cxXticks(cx){var N=cx.N,DD=cx.DD,out=[];
+  if(cx.unit&&cx.unit!=='D'){for(var i0=0;i0<N;i0++){var mo=DD[i0].slice(5,7);if(i0===0||mo!==DD[i0-1].slice(5,7)){var jan=mo==='01';
+      if(cx.unit==='W'&&N>60&&!jan&&['04','07','10'].indexOf(mo)<0)continue;if(cx.unit==='M'&&N>24&&!jan&&mo!=='07')continue;
+      out.push({i:i0,label:CX_MON[+mo-1]+(jan||i0===0?' '+DD[i0].slice(0,4):'')});}}return out;}
   if(N>120){for(var i=1;i<N;i++)if(DD[i].slice(5,7)!==DD[i-1].slice(5,7))out.push({i:i,label:CX_MON[+DD[i].slice(5,7)-1]+(DD[i].slice(5,7)==='01'?' '+DD[i].slice(0,4):'')});}
   else{var kk=N<=40?5:(N<=70?10:15);for(var i2=0;i2<N;i2+=kk)out.push({i:i2,label:cxDm(DD[i2])});if(N-1-out[out.length-1].i>=kk/2)out.push({i:N-1,label:cxDm(DD[N-1])});}
   return out;}
@@ -14458,10 +14483,16 @@ function CxPrice(pp){
 }
 var CX_GUIDE=[["THE PRICE CHART", "Daily candles", "One candle a day. The body runs from the open to the close: hollow green = closed above the open, filled red = closed below it. The thin wick shows the day's high and low. The dotted grey line is the last close (or the price now, during a session).", "Read the trend and the size of the daily swings. Long wicks mark prices that were tried and rejected in the day."], [null, "Volume profiles (the two side panels; blue and orange lines)", "How many dollars (blue) and how many trades (orange) changed hands at each price over the whole window. POC is the busiest price band. VAH and VAL fence in the middle 70% of the activity, the value area; the darker bars sit inside it.", "While price stays inside the value area it tends to drift back to the POC, and VAH and VAL often act as resistance and support. A close outside the value area that holds means a new price is being accepted. Where blue and orange differ, big tickets and the crowd of small trades are busiest at different prices."], [null, "Fibonacci retracement (brown dashed lines, gold band)", "The window's main swing, from its high to its low (or low to high), cut at 23.6, 38.2, 50, 61.8 and 78.6%. The gold band is 50 to 61.8%.", "Levels where a bounce or a pullback often pauses or turns. Places to watch, not tested signals."], [null, "Anchored VWAPs (three coloured lines, dot = latest)", "The average price paid by everyone who bought since a chosen point: the start of the window, its high and its low (or its biggest opening gap when the low is very recent).", "Price above a line: the average buyer since that point is in profit, which tends to give support. Below it: they are at a loss, and selling at break-even can cap rallies. Taking back the line anchored at the high says the fall has been absorbed."], [null, "Moving averages (grey = 20-day, black = 50-day)", "The average close of the last 20 and the last 50 sessions, with their latest values in the legend.", "Price above a rising 20-day average = a short-term uptrend; below a falling one = a downtrend. The 50-day is the slower trend. A close back above the 20-day is the first trend-level sign that a turn is real. On the four lists the averages, their order and their crosses did not forecast direction (EXP-0167), but below the 50-day daily ranges ran 8-15% larger."], [null, "Next-session boxes (right edge of the price chart)", "After the close: grey = \u00b11 ATR, the average daily range over 14 days; gold = the move the options market is pricing for the next session. During a session they show the lab's 9 am fan and its latest update instead: the 80% range for today's close.", "A realistic range to plan around. The lab's fans are tested forecasts, scored every day; ATR is a rule of thumb."], ["VOLUME AND PARTICIPATION", "Averages on these panels and on net buying", "Gold = 3-day, violet = 5-day, black = 20-day, each labelled at the right with its latest value. They use finished sessions only. The right-hand title gives the gaps: 3-day vs 5-day and 5-day vs 20-day.", "3-day above 5-day above 20-day = building. The reverse = fading. The 3-day line turns first."], [null, "Dollar volume", "The money traded each day: shares x the day's average price. Green bar = up day, red = down day; hatched = today so far.", "Shows whether interest is growing. Dollars, not shares: when the price falls, the share count rises even if no more money is moving. A healthy rise has more dollars on up days than on down days (the ratio is in the readings)."], [null, "Trades per day", "The number of separate trades each day.", "More trades = more people taking part. Trades rising while the average size falls = small traders piling in."], [null, "Average trade size", "Dollar volume divided by the number of trades. The orange line is each day.", "A rising size suggests bigger players (funds) are more active; a falling size points to small traders. Note which way the price moves when the size jumps."], ["FLOWS", "On-balance volume in $ (violet; dashed = 20-day average)", "A running total: add the day's dollar volume when it closes above the previous close, subtract it when it closes below. It starts at 0 at the left edge.", "The slope shows whether money comes in on up days or down days. Crossing above the dashed line = buying pressure building; below it = fading. On-balance volume rising while the price falls (or the reverse) is a divergence that often comes before a turn."], [null, "Money flow in $ (Chaikin; bars 20-day, violet line 5-day)", "Each day scores from +1 (closed at its high) to -1 (closed at its low), weighted by its dollar volume, then averaged over 20 days (bars) and 5 days (line). The dotted lines at \u00b10.1 mark strong readings.", "Positive = closes near the highs on heavy money (buyers in control); negative = closes near the lows. The 5-day line turns first: crossing up through the bars is an early sign of buyers returning."], [null, "Net buying inside the day ($ a day and % of $ traded)", "Each trade is matched to the bid and ask at that moment: above the middle = a buyer paying up (a buy), below = a seller hitting the bid (a sell). Net buying = buys minus sells in dollars; the % divides by all dollars traded. Very busy names use the simpler tick rule instead (a trade above the previous trade = a buy).", "Shows who was pushing during the day. Steady negatives = sellers in charge. The 3-day line rising above the 5-day and 20-day = selling easing or buying taking over; the readings box gives the gaps in points. It describes what happened, not what comes next."], [null, "Buy vs sell trades (number; bars = each day, lines = 3-, 5- and 20-day)", "The same classified trades as net buying, counted instead of weighed: buy trades minus sell trades, as a % of all of them. Every trade counts once, whatever its size.", "Compare with net buying: many buy trades but net selling in $ = many small buyers against fewer, larger sellers (and the reverse). It counts trades, not people: one big order is often sliced into many prints."], [null, "Net buying by trade size (blue = trades of $100k+, orange = under $10k)", "Net buying worked out separately for big prints ($100,000 or more each) and small ones (under $10,000), each as a % of the dollars traded in that size. Dots = each day, bold = 5-day, dashed = 20-day; the title gives the big prints' share of all dollars traded.", "Big and small pulling the same way = broad pressure; big buying while small sells (or the reverse) = larger players taking the other side of the crowd. Big orders are often split into small prints, so blue shows only the part of institutional flow that trades in one piece. Description, not tested as a forecast."], ["OPTIONS", "Put / call volume (orange; black line = 10-day average)", "Put contracts traded divided by call contracts traded, expiries up to 60 days out.", "Above 1 = more puts (hedging or bets on a fall); below about 0.7 = calls dominate (bets on a rise). Extremes often come near turning points, so read the bar against the 10-day line, not alone."], [null, "Options skew (violet dots; bold line = 5-day)", "The implied volatility of a 25-delta put minus that of a 25-delta call, on the first expiry at least 7 days out, in volatility points.", "Positive = traders pay extra for protection against a fall. Rising skew = fear building; falling skew = calm returning or upside being chased."], ["MOMENTUM", "MACD (12, 26, 9)", "The 12-day average price minus the 26-day average (both exponential), in violet. The dashed signal line is its 9-day average; the bars are the gap between the two.", "Crossing above the signal = momentum turning up; below = turning down. Above zero = the short-term trend is up. Shrinking bars = momentum fading before a cross."], [null, "TTM squeeze (dots on the zero line; bars = momentum)", "Shows when the price is coiling. The squeeze is on (black dots) when the Bollinger bands (20-day average \u00b1 2 standard deviations) sit inside the Keltner channel (20-day average \u00b1 1.5 average daily ranges): the swings have gone unusually quiet. Hollow dots = off. A large green or red dot marks the day it fired: the first day off after a squeeze, coloured by the momentum. The bars are momentum: where the close sits against the middle of its 20-day range, smoothed with a 20-day straight-line fit. Strong green = above zero and rising; light green = above zero but falling; strong red = below zero and falling; light red = below zero but rising (the same four states as the cyan, blue, red and yellow bars on Thinkorswim).", "Quiet spells tend to end in a bigger move. When the squeeze fires, the bars hint at the direction: above zero and rising = up, below zero and falling = down. Light bars warn the push is fading. Many traders wait for the fire rather than guess during the squeeze. The lab has not tested it."], [null, "RSI (14, Wilder)", "The balance of up moves and down moves over 14 days, on a 0-100 scale.", "Above 70 = stretched up (overbought), below 30 = stretched down (oversold), 50 = the midline. A higher RSI low while the price makes a lower low is a positive divergence."], ["READINGS", "Readings box (right of the panels)", "The latest value of every panel in words and numbers, with the 3-, 5- and 20-day comparisons.", "The quick read on a phone: start here, then check the panel behind any line that stands out."], [null, "Regime line (second line of the readings)", "Two parts. The trend state, from the 20- and 50-day averages: uptrend = price above a rising 20-day and the 20-day above the 50-day; pullback = price below the 20-day while the 20-day is above the 50-day; recovery = price above the 20-day while the 20-day is below the 50-day; downtrend = price below a falling 20-day and the 20-day below the 50-day; sideways = anything else. Then the lab's volatility label (compression, normal, elevated or extreme) and its days in that label, with the exit-rule label when it differs. SNXX shows Sandisk's label, as it is 2x Sandisk; names without a validated model, such as recent listings, show none.", "The volatility label is tested: it ranks the next day's volatility correctly and its shift warnings flag most changes about 3 sessions early, so it tells you how big moves are likely to be. The trend state only describes: direction did not carry over from one period to the next (D-048)."], [null, "Momentum scorecard (first line of the readings)", "12 checks, each up or down. State (7): close vs the 20-day average, that average's slope over 5 sessions, MACD vs zero, RSI vs 50, the TTM bars above or below zero, 20-day money flow (beyond \u00b10.05) and 20-day net buying. Turn (5): MACD vs its signal, the TTM bars rising or falling, 5-day vs 20-day money flow, on-balance volume vs its 20-day average, and 5-day vs 20-day net buying.", "State says where momentum is; Turn says which way it is changing. State mostly down with Turn mostly up = a turn is starting (confirmed when the State checks follow); both up = positive and strengthening; State up with Turn down = starting to fade. It describes; the lab's momentum and ranking rules did not forecast (EXP-0191, EXP-0192)."], ["PUTTING IT TOGETHER", "When momentum is building", "The momentum scorecard counts these for you. Buying is building when several agree: price above a rising 20-day average; net buying 3-day above 5-day above 20-day; the 5-day money flow line above its bars and rising through 0; on-balance volume above its dashed line; dollar volume higher on up days; MACD above its signal; a TTM squeeze firing with momentum above zero and rising; RSI rising through 50; price above the anchored VWAPs. The mirror image says selling is building. One reading on its own is weak.", "The lab's fans and touch odds are tested forecasts, scored every day. The other panels describe what has happened; the lab has not tested them as forecasts."]];
 
+// Look-back choices: candles per look-back for each candle size. Monthly candles need a year or more (null = not offered).
+var CX_LOOKS={'3m':{label:'3 months',D:63,W:13,M:null},'6m':{label:'6 months',D:126,W:26,M:null},'1y':{label:'1 year',D:252,W:52,M:12},
+  '2y':{label:'2 years',D:504,W:104,M:24},'3y':{label:'3 years',D:756,W:156,M:36},'5y':{label:'5 years',D:1260,W:260,M:60}};
+var CX_LOOK_ORDER=['3m','6m','1y','2y','3y','5y'];
+
 function ChartExportPage(p){
   var PROXY='https://alpaca-proxy.alcharles1980.workers.dev';
   var s1=useState((p.initialTicker||'').toUpperCase()),tk=s1[0],setTk=s1[1];
-  var s2=useState(252),nSes=s2[0],setNSes=s2[1];
+  var s2=useState('D'),cand=s2[0],setCand=s2[1];                // candle size
+  var s2b=useState('1y'),look=s2b[0],setLook=s2b[1];            // look-back
   var s3=useState(null),cx=s3[0],setCx=s3[1];
   var s4=useState(''),status=s4[0],setStatus=s4[1];
   var s5=useState(null),err=s5[0],setErr=s5[1];
@@ -14480,24 +14511,31 @@ function ChartExportPage(p){
       out=out.concat(jj.bars||[]);tok=jj.next_page_token||null;guard++;if(onPage)onPage(out.length);
       if(tok&&guard>=200)throw new Error('Pagination guard hit: the bars would be truncated');}while(tok);
     return out;};
-  var load=async function(symIn,nIn){
+  var load=async function(symIn,candIn,lookIn){
     var sym=(symIn||'').trim().toUpperCase();if(!sym)return;
+    var LK=CX_LOOKS[lookIn],nIn=LK[candIn];if(!nIn){setErr('Monthly candles need a look-back of 1 year or more');return;}
     if(!p.alpKey||!p.alpSecret){setErr('Alpaca keys not loaded yet');return;}
     var myReq=++reqRef.current;setBusy(true);setErr(null);setCx(null);
     try{
       // sessions through the last finished one: a session is finished at 8 pm ET
       var nowEt=cxEt(Date.now()),END=nowEt.min>=1200?cxAddDays(nowEt.date,1):nowEt.date;
-      var start=cxAddDays(END,-(Math.floor(nIn*1.5)+260)),endIso=new Date(Date.parse(etIso(END,0,0,0))-60000).toISOString();
+      // history before the window so the averages and EWMs are warmed up: the lab's rule for daily; 130 weeks before a weekly window
+      // (a 26-week EWM keeps 0.005% of its start); 10 years before a monthly one (5 years left ~1% in a 26-month EWM; Alpaca starts in 2016)
+      var start=cxAddDays(END,-(candIn==='D'?Math.floor(nIn*1.5)+260:(candIn==='W'?nIn*7+910:nIn*31+3720))),endIso=new Date(Date.parse(etIso(END,0,0,0))-60000).toISOString();
       setStatus('Daily bars…');
       var daily=await allBars(sym,'timeframe=1Day&start='+start+'&end='+encodeURIComponent(endIso)+'&adjustment=all&feed=sip&limit=10000',myReq);
       daily=daily.filter(function(b){return cxEt(Date.parse(b.t)).date<END;});
-      if(daily.length<2)throw new Error('No daily bars for '+sym);
-      var dsel=daily.slice(Math.max(0,daily.length-nIn)),d0=cxEt(Date.parse(dsel[0].t)).date,d1=cxEt(Date.parse(dsel[dsel.length-1].t)).date;
+      if(daily.length<2)throw new Error('No daily bars for '+sym+' (check the ticker)');
+      var cands=cxCandles(daily,candIn),part=cxPartial(cands[cands.length-1],candIn,END);
+      var csel=cands.slice(Math.max(0,cands.length-nIn)),d0=csel[0].d,d1=csel[csel.length-1].dEnd;
+      // minute-bar size for the profiles and anchored VWAPs, from the sessions actually in the window: 1-minute (the lab's) up to
+      // 260 sessions, 5-minute up to 800, 15-minute beyond, so a phone never pulls a million bars (a young listing keeps 1-minute)
+      var nSess=cxSum(csel.map(function(cd){return cd.days.length;})),barMin=nSess<=260?1:(nSess<=800?5:15);
       // minute bars d0 00:00 ET to d1 21:00 ET, in 40-day chunks fetched 4 at a time
       var chunks=[],cs=d0;while(cs<=d1){var ce=cxAddDays(cs,40);chunks.push([etIso(cs,0,0,0),ce>d1?etIso(d1,21,0,0):new Date(Date.parse(etIso(ce,0,0,0))-1000).toISOString()]);cs=ce;}
       var got=chunks.map(function(){return 0;}),parts=new Array(chunks.length),next=0;
       var worker=async function(){while(next<chunks.length){var ci=next++;
-        parts[ci]=await allBars(sym,'timeframe=1Min&start='+encodeURIComponent(chunks[ci][0])+'&end='+encodeURIComponent(chunks[ci][1])+'&adjustment=all&feed=sip&limit=10000',myReq,
+        parts[ci]=await allBars(sym,'timeframe='+barMin+'Min&start='+encodeURIComponent(chunks[ci][0])+'&end='+encodeURIComponent(chunks[ci][1])+'&adjustment=all&feed=sip&limit=10000',myReq,
           function(nn){got[ci]=nn;setStatus('Minute bars… '+cxSum(got).toLocaleString()+' so far');});}};
       await Promise.all([worker(),worker(),worker(),worker()]);
       var seen={},mins=[];parts.forEach(function(pa){pa.forEach(function(b){if(!seen[b.t]){seen[b.t]=1;mins.push(b);}});});
@@ -14506,14 +14544,14 @@ function ChartExportPage(p){
       var reg=null;try{var rr=await fetch(SB_URL+'/rest/v1/cached_regime_labels?ticker=eq.'+encodeURIComponent(sym)+'&select=ticker,asof,label,days_in_label,label_exit,source',{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
         if(rr.ok){var ra=await rr.json();reg=ra[0]||null;}}catch(e2){reg=null;}
       if(myReq!==reqRef.current)return;
-      var out=cxCompute(daily,mins,reg,nIn,sym);out.minuteBars=mins.length;out.dailyBars=daily.length;out.regAsof=reg?reg.asof:null;
+      var out=cxCompute(cands,mins,reg,nIn,sym,{unit:candIn,partial:part,barMin:barMin});out.look=lookIn;out.minuteBars=mins.length;out.dailyBars=daily.length;out.regAsof=reg?reg.asof:null;
       try{window.__chartExport=out;}catch(e3){}
       setCx(out);setStatus('');
     }catch(ex){if(ex.message!=='cancelled'&&myReq===reqRef.current){setErr(ex.message);setStatus('');}}
     finally{if(myReq===reqRef.current)setBusy(false);}
   };
-  useEffect(function(){if(p.initialTicker&&p.alpKey&&p.alpSecret&&!cx&&!busy)load(p.initialTicker,nSes);},[p.initialTicker,p.alpKey,p.alpSecret]);
-  var go=function(){var sym=tk.trim().toUpperCase();try{history.replaceState(null,'','#chartexport:'+sym);}catch(e4){}load(sym,nSes);};   // replaceState: no hashchange, so the deep-link loader does not fire a second load
+  useEffect(function(){if(p.initialTicker&&p.alpKey&&p.alpSecret&&!cx&&!busy)load(p.initialTicker,cand,look);},[p.initialTicker,p.alpKey,p.alpSecret]);
+  var go=function(){var sym=tk.trim().toUpperCase();try{history.replaceState(null,'','#chartexport:'+sym);}catch(e4){}load(sym,cand,look);};   // replaceState: no hashchange, so the deep-link loader does not fire a second load
   var card={background:C.bgCard,border:'1px solid '+C.border,borderRadius:10,padding:phone?10:14,marginBottom:12};
   var paper={background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.grid,borderRadius:8,padding:phone?'6px 4px':'10px 10px',marginBottom:10};
   var ttl=function(left,right,key){return <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',gap:'2px 12px',padding:'2px 4px 0',fontSize:phone?11:12.5}}>
@@ -14529,16 +14567,16 @@ function ChartExportPage(p){
     for(var i=0;i<N;i++){if(!cx.sqv[i])continue;var fired=cx.FIRE.indexOf(i)>=0;
       sqDots.push(fired?{i:i,y:0,r:msz*1.35,fill:(cx.sqm[i]>=0?CXP.up:CXP.dn),stroke:CXP.txt,sw:0.6}:(cx.sqz[i]?{i:i,y:0,r:msz,fill:CXP.txt}:{i:i,y:0,r:msz*0.85,fill:CXP.surf,stroke:CXP.txt2,sw:0.6}));}
     panels=[
-      <div key="dv" style={paper}>{ttl('Dollar volume',cx.TITLES.av,'av')}{PP({N:N,h:150,zero:true,cut:dvCut,bars:{vals:cx.dv,colors:vcol,op:0.5},lines:av3('dv'),yfmt:function(v){return v?cxMoney(v):'0';},
-        ladder:[{v:cx.DV3,txt:'3d $'+cxPf(cx.DV3),color:col3},{v:cx.DV5,txt:'5d $'+cxPf(cx.DV5),color:col5},{v:cx.DV20,txt:'20d $'+cxPf(cx.DV20),color:CXP.txt}]})}</div>,
-      <div key="nt" style={paper}>{ttl('Trades per day',cx.TITLES.an,'an')}{PP({N:N,h:140,zero:true,cut:ntCut,bars:{vals:cx.nt,color:CXP.c1,op:0.4},lines:av3('nt'),yfmt:function(v){return v?cxVf(v):'0';},
-        ladder:[{v:cx.NT3,txt:'3d '+cxPf(cx.NT3),color:col3},{v:cx.NT5,txt:'5d '+cxPf(cx.NT5),color:col5},{v:cx.NT20,txt:'20d '+cxPf(cx.NT20),color:CXP.txt}]})}</div>,
-      <div key="at" style={paper}>{ttl('Average trade size ($; orange = each day)',cx.TITLES.az,'az')}{PP({N:N,h:140,cut:atCut,lines:[{vals:cx.ats,color:CXP.c2,w:1.2,op:0.55}].concat(av3('ats')),yfmt:function(v){return '$'+cxNum(v,0,false,true);},
-        ladder:[{v:cx.AT3,txt:'3d $'+cxNum(cx.AT3,0,false,true),color:col3},{v:cx.AT5,txt:'5d $'+cxNum(cx.AT5,0,false,true),color:col5},{v:cx.AT20,txt:'20d $'+cxNum(cx.AT20,0,false,true),color:CXP.txt}]})}</div>,
-      <div key="ob" style={paper}>{ttl('On-balance volume in $ (dashed = 20d avg)',cx.TITLES.ao,'ao')}{PP({N:N,h:140,lines:[{vals:cx.obv,color:CXP.vio,w:1.8},{vals:cx.obvs,color:CXP.txt,w:1.2,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return v?cxMoney(v):'0';}})}</div>,
-      <div key="mf" style={paper}>{ttl('Money flow in $ (bars 20-day, line 5-day)',cx.TITLES.ac,'ac')}{PP({N:N,h:140,bars:{vals:cx.cmf,colors:cx.cmf.map(function(v){return (v===v?v:0)>=0?CXP.up:CXP.dn;}),op:0.6},
+      <div key="dv" style={paper}>{ttl('Dollar volume'+(cx.partial?' ('+cx.un+' so far outlined)':''),cx.TITLES.av,'av')}{PP({N:N,h:150,zero:true,cut:dvCut,bars:{vals:cx.dv,colors:vcol,op:0.5,hatchLast:cx.partial},lines:av3('dv'),yfmt:function(v){return v?cxMoney(v):'0';},
+        ladder:[{v:cx.DV3,txt:'3'+cx.ab+' $'+cxPf(cx.DV3),color:col3},{v:cx.DV5,txt:'5'+cx.ab+' $'+cxPf(cx.DV5),color:col5},{v:cx.DV20,txt:'20'+cx.ab+' $'+cxPf(cx.DV20),color:CXP.txt}]})}</div>,
+      <div key="nt" style={paper}>{ttl('Trades per '+cx.un,cx.TITLES.an,'an')}{PP({N:N,h:140,zero:true,cut:ntCut,bars:{vals:cx.nt,color:CXP.c1,op:0.4},lines:av3('nt'),yfmt:function(v){return v?cxVf(v):'0';},
+        ladder:[{v:cx.NT3,txt:'3'+cx.ab+' '+cxPf(cx.NT3),color:col3},{v:cx.NT5,txt:'5'+cx.ab+' '+cxPf(cx.NT5),color:col5},{v:cx.NT20,txt:'20'+cx.ab+' '+cxPf(cx.NT20),color:CXP.txt}]})}</div>,
+      <div key="at" style={paper}>{ttl('Average trade size ($; orange = each '+cx.un+')',cx.TITLES.az,'az')}{PP({N:N,h:140,cut:atCut,lines:[{vals:cx.ats,color:CXP.c2,w:1.2,op:0.55}].concat(av3('ats')),yfmt:function(v){return '$'+cxNum(v,0,false,true);},
+        ladder:[{v:cx.AT3,txt:'3'+cx.ab+' $'+cxNum(cx.AT3,0,false,true),color:col3},{v:cx.AT5,txt:'5'+cx.ab+' $'+cxNum(cx.AT5,0,false,true),color:col5},{v:cx.AT20,txt:'20'+cx.ab+' $'+cxNum(cx.AT20,0,false,true),color:CXP.txt}]})}</div>,
+      <div key="ob" style={paper}>{ttl('On-balance volume in $ (dashed = 20'+cx.ab+' avg)',cx.TITLES.ao,'ao')}{PP({N:N,h:140,lines:[{vals:cx.obv,color:CXP.vio,w:1.8},{vals:cx.obvs,color:CXP.txt,w:1.2,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return v?cxMoney(v):'0';}})}</div>,
+      <div key="mf" style={paper}>{ttl('Money flow in $ (bars 20-'+cx.un+', line 5-'+cx.un+')',cx.TITLES.ac,'ac')}{PP({N:N,h:140,bars:{vals:cx.cmf,colors:cx.cmf.map(function(v){return (v===v?v:0)>=0?CXP.up:CXP.dn;}),op:0.6},
         lines:[{vals:cx.cmf5,color:col5,w:1.6}],hlines:[{y:0},{y:0.1,dash:'3 3',w:0.6},{y:-0.1,dash:'3 3',w:0.6}],yfmt:function(v){return cxFix(v,1);},
-        ladder:[{v:cx.CM5,txt:'5d '+cxNum(cx.CM5,2,true),color:col5},{v:cx.CMF,txt:'20d '+cxNum(cx.CMF,2,true),color:CXP.txt}]})}</div>,
+        ladder:[{v:cx.CM5,txt:'5'+cx.ab+' '+cxNum(cx.CM5,2,true),color:col5},{v:cx.CMF,txt:'20'+cx.ab+' '+cxNum(cx.CMF,2,true),color:CXP.txt}]})}</div>,
       <div key="srv" style={Object.assign({},paper,{fontSize:12,color:CXP.txt2,padding:'10px 12px'})} data-testid="cx-server-panels">
         <b style={{color:CXP.txt}}>Not available yet:</b> net buying inside the day, buy vs sell trades, net buying by trade size, options put / call volume and skew, and the options-implied move.
         They need every trade, quote and option bar for 20-60 sessions, which a browser cannot pull; they arrive with the server job (phase 2).</div>,
@@ -14548,12 +14586,12 @@ function ChartExportPage(p){
       <div key="rs" style={paper}>{ttl('RSI (14, Wilder): above 70 overbought, below 30 oversold',cx.TITLES.ar,'ar')}{PP({N:N,h:150,ymin:10,ymax:90,ticks:[30,50,70],band:[30,70],lines:[{vals:cx.rsi,color:CXP.vio,w:1.8}],
         hlines:[{y:30,dash:'4 3'},{y:70,dash:'4 3'}]},true)}</div>];
   }
-  var legend=cx?[['Fib '+(cx.fall?cxDm(cx.DD[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)+' to '+cxDm(cx.DD[cx.il])+' $'+cxFix(cx.l[cx.il],2):cxDm(cx.DD[cx.il])+' $'+cxFix(cx.l[cx.il],2)+' to '+cxDm(cx.DD[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)),CXP.fibc,'8 2 1.5 2']]
+  var legend=cx?[['Fib '+(cx.fall?cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)+' to '+cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2):cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2)+' to '+cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)),CXP.fibc,'8 2 1.5 2']]
     .concat(cx.ANCH.map(function(an){return ['AVWAP '+an.label+' $'+cxFix(cx.AV[an.label],2),an.col,an.dash];}))
-    .concat(Object.keys(cx.MA).map(function(k2){return [k2+'-day average $'+cxFix(cx.MA[k2],2),k2==='20'?CXP.txt2:CXP.txt,null];}))
-    .concat([['Next day ±1 ATR $'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2),CXP.txt2,'box']]):[];
+    .concat(Object.keys(cx.MA).map(function(k2){return [k2+'-'+cx.un+' average $'+cxFix(cx.MA[k2],2),k2==='20'?CXP.txt2:CXP.txt,null];}))
+    .concat([['Next '+cx.un+' \u00B11 ATR $'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2),CXP.txt2,'box']]):[];
   var readings=cx?<div style={Object.assign({},paper,{padding:'10px 12px'})} data-testid="cx-readings">
-    <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+')'}</div>
+    <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+(cx.partial?', '+cx.un+' to date':'')+')'}</div>
     {cx.READ.map(function(rw,ri){return <div key={ri} data-cx-read={ri} style={{marginBottom:7}}>
       <div data-cx-k style={{fontSize:11,color:CXP.txt2}}>{rw[0]}</div><div data-cx-v style={{fontSize:12.5,color:rw[1]==='not available'?CXP.txt2:CXP.txt}}>{rw[1]}</div></div>;})}
   </div>:null;
@@ -14562,14 +14600,22 @@ function ChartExportPage(p){
       <button onClick={p.onBack} style={{background:'none',border:'1px solid '+C.border,color:C.txtDim,borderRadius:6,padding:'4px 10px',cursor:'pointer'}}>{'←'}</button>
       <h2 style={{margin:0,fontSize:phone?18:22,color:C.txtBright}}>Chart Export</h2></div>
     <div style={card}>
-      <div style={{fontSize:12.5,color:C.txtDim,marginBottom:8,lineHeight:1.45}}>The lab's special chart (saved version v1), drawn here from Alpaca SIP bars: price with volume profiles, Fibonacci,
+      <div style={{fontSize:12.5,color:C.txtDim,marginBottom:8,lineHeight:1.45}}>The lab's special chart (saved version v2), drawn here from Alpaca SIP bars, on daily, weekly or monthly candles: price with volume profiles, Fibonacci,
         anchored VWAPs and moving averages, dollar volume, trades and trade size, on-balance volume, money flow, MACD, TTM squeeze, RSI, the readings and the guide. Sessions run to the last finished one (8 pm ET).</div>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
         <input value={tk} onChange={function(ev){setTk(ev.target.value.toUpperCase());}} onKeyDown={function(ev){if(ev.key==='Enter')go();}} placeholder="Ticker"
           style={{width:110,background:C.bgInput,color:C.txt,border:'1px solid '+C.border,borderRadius:6,padding:'7px 9px',fontSize:15,textTransform:'uppercase'}}/>
-        {[60,120,252,504].map(function(nn){return <button key={nn} onClick={function(){setNSes(nn);if(cx)load(cx.sym,nn);}}
-          style={{background:nSes===nn?C.accentDim:'none',color:nSes===nn?C.accent:C.txtDim,border:'1px solid '+(nSes===nn?C.accent:C.border),borderRadius:14,padding:'4px 11px',fontSize:12.5,cursor:'pointer'}}>{nn+' sessions'}</button>;})}
-        <button onClick={go} disabled={busy||!tk.trim()} style={{background:C.accent,color:C.bg,border:'none',borderRadius:6,padding:'7px 16px',fontWeight:700,cursor:busy?'wait':'pointer',opacity:busy||!tk.trim()?0.6:1}}>{busy?'Loading…':'Draw chart'}</button>
+        <button onClick={go} disabled={busy||!tk.trim()} style={{background:C.accent,color:C.bg,border:'none',borderRadius:6,padding:'7px 16px',fontWeight:700,cursor:busy?'wait':'pointer',opacity:busy||!tk.trim()?0.6:1}}>{busy?'Loading\u2026':'Draw chart'}</button>
+      </div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:6,alignItems:'center',marginTop:8}}>
+        <span style={{fontSize:12,color:C.txtDim,width:phone?'100%':76}}>Candles</span>
+        {[['D','Daily'],['W','Weekly'],['M','Monthly']].map(function(cz){var on=cand===cz[0];return <button key={cz[0]} data-cx-cand={cz[0]} onClick={function(){var lk=(cz[0]==='M'&&!CX_LOOKS[look].M)?'1y':look;setCand(cz[0]);setLook(lk);if(cx||tk.trim())load(cx?cx.sym:tk,cz[0],lk);}}
+          style={{background:on?C.accentDim:'none',color:on?C.accent:C.txtDim,border:'1px solid '+(on?C.accent:C.border),borderRadius:14,padding:'4px 11px',fontSize:12.5,cursor:'pointer'}}>{cz[1]}</button>;})}
+      </div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:6,alignItems:'center',marginTop:6}}>
+        <span style={{fontSize:12,color:C.txtDim,width:phone?'100%':76}}>Look-back</span>
+        {CX_LOOK_ORDER.map(function(lk){var on=look===lk,dis=!CX_LOOKS[lk][cand];return <button key={lk} data-cx-look={lk} disabled={dis} title={dis?'Monthly candles need a look-back of 1 year or more':''} onClick={function(){setLook(lk);if(cx||tk.trim())load(cx?cx.sym:tk,cand,lk);}}
+          style={{background:on?C.accentDim:'none',color:dis?C.border:(on?C.accent:C.txtDim),border:'1px solid '+(on?C.accent:C.border),borderRadius:14,padding:'4px 11px',fontSize:12.5,cursor:dis?'not-allowed':'pointer'}}>{CX_LOOKS[lk].label}</button>;})}
       </div>
       {status&&<div data-testid="cx-status" style={{marginTop:8,fontSize:12.5,color:C.gold}}>{status}</div>}
       {err&&<div data-testid="cx-error" style={{marginTop:8,fontSize:12.5,color:C.warn}}>{err}</div>}
@@ -14577,8 +14623,8 @@ function ChartExportPage(p){
     {cx&&<div data-testid="cx-chart">
       <div style={paper}>
         <div data-testid="cx-suptitle" style={{fontWeight:700,fontSize:phone?13:15,padding:'2px 4px'}}>{cx.SUP}</div>
-        <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, 1-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL); POC = most-traded $'+cxG(cx.W)+' band. Alpaca SIP, split/dividend adjusted.'}</div>
-        <div style={{fontSize:phone?11:12.5,fontWeight:600,padding:'0 4px'}}>Daily candles (hollow = up day); blue lines = $ traded profile, orange = trade count</div>
+        <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, '+cx.barMin+'-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL); POC = most-traded $'+cxG(cx.W)+' band. Alpaca SIP, split/dividend adjusted.'}</div>
+        <div style={{fontSize:phone?11:12.5,fontWeight:600,padding:'0 4px'}}>{({D:'Daily',W:'Weekly',M:'Monthly'})[cx.unit]+' candles (hollow = up '+cx.un+'); blue lines = $ traded profile, orange = trade count'+(cx.partial?'; the last candle is the '+cx.un+' so far':'')}</div>
         <CxPrice cx={cx} vw={VW} fs={FS} phone={phone}/>
         <div style={{display:'flex',flexWrap:'wrap',gap:'4px 14px',padding:'6px 4px 2px',fontSize:phone?10.5:11.5}}>
           {legend.map(function(lg,li){return <span key={li} style={{display:'inline-flex',alignItems:'center',gap:5}}>
@@ -14589,6 +14635,7 @@ function ChartExportPage(p){
       <div style={paper}>
         <div onClick={function(){setShowGuide(!showGuide);}} data-testid="cx-guide-toggle" style={{cursor:'pointer',fontWeight:700,fontSize:14,padding:'4px 4px'}}>{(showGuide?'▾ ':'▸ ')+'How to read this chart'}</div>
         {showGuide&&<div data-testid="cx-guide" style={{padding:'4px 6px',columnWidth:phone?'auto':300,columnGap:24}}>
+          {cx.unit!=='D'&&<div style={{fontSize:12,color:CXP.txt,fontStyle:'italic',marginBottom:10,breakInside:'avoid'}}>{'This guide is written for daily candles. On '+({W:'weekly',M:'monthly'})[cx.unit]+' candles read "day" and "session" as one '+cx.un+' (the 20-day average is the 20-'+cx.un+' average, and so on).'}</div>}
           {CX_GUIDE.map(function(ge,gi){return <div key={gi} style={{breakInside:'avoid',marginBottom:10}}>
             {ge[0]&&<div style={{fontWeight:800,fontSize:12,letterSpacing:0.3,color:CXP.txt,margin:'8px 0 4px'}}>{ge[0]}</div>}
             <div style={{fontWeight:700,fontSize:12.5}}>{ge[1]}</div>
@@ -14596,7 +14643,7 @@ function ChartExportPage(p){
             <div style={{fontSize:12,color:CXP.txt2,lineHeight:1.4}}><i>How to use it:</i> {ge[3]}</div></div>;})}
         </div>}
       </div>
-      <div style={{fontSize:11,color:C.txtDim,padding:'2px 4px 12px'}}>{cx.dailyBars+' daily bars · '+cx.minuteBars.toLocaleString()+' minute bars ('+cx.minuteRows.toLocaleString()+' in regular hours) · regime label '+(cx.regAsof?'as of '+cx.regAsof:'none for this ticker')+' · research and description only'}</div>
+      <div style={{fontSize:11,color:C.txtDim,padding:'2px 4px 12px'}}>{cx.dailyBars+' daily bars \u00B7 '+cx.N+' '+cx.sesP+' shown \u00B7 '+cx.minuteBars.toLocaleString()+' '+cx.barMin+'-minute bars ('+cx.minuteRows.toLocaleString()+' in regular hours) \u00B7 regime label '+(cx.regAsof?'as of '+cx.regAsof:'none for this ticker')+' · research and description only'}</div>
     </div>}
   </div>;
 }
