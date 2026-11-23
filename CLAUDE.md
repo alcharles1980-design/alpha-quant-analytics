@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v708 · Nov 23 2026
+**Status at last update:** v709 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -943,7 +943,13 @@ live app and inspect it:
   **Measure text in the font the SVG really uses:** this app's body is Times New Roman while everything inside sets
   `F` (JetBrains Mono), so `measureText` with the body font read "POC $246-248" as 58.8 px against a real 68.4 and every tag
   overflowed its box. Set the font on the SVG explicitly and measure with that one. Check label overlap from bounding boxes
-  at several widths, and give the check a positive control (move one tag onto another).
+  at several widths, and give the check a positive control (move one tag onto another). **Better still (v709): measure with
+  an off-screen SVG `<text>` (`getComputedTextLength`)**, the same engine and fonts that draw the chart on the user's device,
+  re-measure when a web font loads, and give boxed text `textLength` so it cannot outgrow its box on a device you cannot test.
+- **A probe that reads the DOM the moment a data object appears races the render** (v709). Chart Export sets
+  `window.__chartExport` just before `setCx`, and each `CxFit` chart measures its width before drawing, so a harness reading an
+  SVG straight after the data arrived threw intermittently (`null.querySelectorAll`) and passed on re-run. Wait for the drawn
+  element itself (`every [data-cx-fit] has its svg`), never for a proxy of it.
 - **Chart-order gotcha:** don't assume MV-Charts SVG order maps to timeframes — read each chart's
   timeframe label from the DOM before interpreting its caption (a v615 near-miss came from
   mis-mapping chart index → timeframe).
@@ -1369,7 +1375,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v708** (Nov 23 2026): Chart Export gains **ATR % and ATR $ boxes** (14 / 5 / 3 / previous day) under the chart.
+**Current: v709** (Nov 23 2026): Chart Export's price chart **starts 44 px from a phone's edge instead of 76** (left gutter
+sized by the tick labels only), and labels are measured by the same SVG engine that draws them. See the v709 entry. **v708** (Nov 23 2026): Chart Export gains **ATR % and ATR $ boxes** (14 / 5 / 3 / previous day) under the chart.
 See the v708 entry. **v707** (Nov 23 2026): Chart Export is **legible on every device**: charts drawn at their real width with px
 fonts, value-area labels on tags that never overlap, and both profiles' POC / amount at POC / VAH / VAL in the legend. See
 the v707 entry. **v706** (Nov 23 2026): Chart Export gains **candle size (daily / weekly / monthly) and look-back (3 months to
@@ -1409,6 +1416,40 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v709 — Chart Export: the wasted left margin removed; labels measured by the drawing engine (Nov 23 2026)
+
+**User report** (phone screenshot, AMZN daily 1y, left strip circled): "all the space on the left hand side margin that's
+being wasted as blank space where the chart could be expanded and moved to the left". The same screenshot shows the close
+tag clipped (`▯6.82`).
+
+**Measured at 390 px:** the price plot started at **76 px**: 14 app padding + 6 page padding + 1 border + 4 card padding, then
+a 51 px gutter of which the tick labels used 17. The gutter was sized for the close tag ("246.82", 42 px).
+
+**Changes.**
+- Gutter `L` = widest tick label + 9 (27 px here). The close tag sits against the axis when it fits, otherwise from the left
+  edge into the chart; a VA tag level with it starts right of it (`cRight`).
+- Phone: page side padding 6 → 0, chart card padding 4 → 2.
+- **Text measurement:** `cxTW` now measures with an off-screen SVG `<text>` in the charts' font (`getComputedTextLength`),
+  i.e. the same engine and fonts that draw the chart on that device, cached; the cache is dropped and every chart redrawn
+  when a web font finishes loading (`cxFontWatch`, `document.fonts` `loadingdone`). Boxed label text carries
+  `textLength` + `lengthAdjust="spacingAndGlyphs"` so it cannot outgrow its box on any device. The clipped close tag was
+  not reproduced here (headless Chromium renders "246.82" at 34.2 px, exactly as measured), so this is a safeguard, not
+  a proven fix; lesson in §5.7a.
+- `CxFit` measures in a layout effect first, so a chart never paints an empty frame.
+
+**Result:** plot from **76 → 44 px** at 390 px, plot area 340 → 356 px wide (svg).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0): overlap check on AMZN, F, BIL,
+SNXX daily 1y, NVDA W 3y, SPY M 5y, TSLA D 5y at 375 / 390 / 768 / 1280: **28 of 28 clean** (0 overlaps incl. tags vs the
+close tag, 0 outside, no sideways scroll); positive control still fires. Oracle compare unchanged (F's regime line, explained
+in v707); legend and tag text 0 mismatches (6 oracles); ATR boxes unchanged (TSLA 3m's $1.4e-7 Wilder-start difference,
+v708). **UI harness:** the intermittent exception (first v708 run, again here) was the probe: test 3 read the dollar-volume
+SVG as soon as `__chartExport` appeared, which the page sets just before React draws, and since v707 each chart measures
+before drawing. `cx_ui.js` / `cx_verify.js` now wait until every `[data-cx-fit]` holds its SVG: **3 runs, 11 of 11 each**.
+
+FULL SWEEP: app_v708 → app_v709, banner v709, package.json 7.0.9 + lock (both copies), build clean, preflight 0 failures
+0 warnings.
 
 ### v708 — Chart Export: ATR % and ATR $ boxes, 14 / 5 / 3 / previous day (Nov 23 2026)
 
