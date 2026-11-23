@@ -493,31 +493,12 @@ async function runChopScreener(deps) {
   await flushDebug(true);
   console.log('Chop sweep done: kept=' + keptTotal + ' no-data=' + dropNoData + ' fetch-fail=' + dropFetch);
 
-  // ---- Cleanup: keep only the latest 2 scan_dates ---------------------------
-  // Find DISTINCT scan_dates. A plain select is capped at 1000 rows by PostgREST,
-  // and with thousands of rows sharing one date that window can be entirely the
-  // newest date — hiding older dates and silently skipping cleanup. Page through
-  // ordered-ascending and collect distinct dates until we've seen them all.
-  try {
-    var seenDates = [];
-    var coff = 0;
-    while (true) {
-      var ch = sbHeaders(); ch['Range'] = coff + '-' + (coff + 999);
-      var cr = await fetch(SB_URL + '/rest/v1/cached_chop_screener?select=scan_date&order=scan_date.asc', { headers: ch });
-      if (!cr.ok) break;
-      var cbatch = await cr.json();
-      if (!Array.isArray(cbatch) || cbatch.length === 0) break;
-      for (var z = 0; z < cbatch.length; z++) { if (seenDates.indexOf(cbatch[z].scan_date) < 0) seenDates.push(cbatch[z].scan_date); }
-      if (cbatch.length < 1000) break;
-      coff += 1000;
-    }
-    seenDates.sort(); // ascending; oldest first
-    if (seenDates.length > 2) {
-      // delete everything older than the 2nd-newest date
-      var cutoff = seenDates[seenDates.length - 2];
-      await fetch(SB_URL + '/rest/v1/cached_chop_screener?scan_date=lt.' + cutoff, { method: 'DELETE', headers: Object.assign({}, sbHeaders(), { Prefer: 'return=minimal' }) });
-    }
-  } catch (e) { /* best-effort */ }
+  // ---- Retention: NOT done here any more (22 Nov 2026) ------------------------
+  // Keeping the 2 newest scans is pg_cron job 91 `cleanup_chop_screener` (03:43 UTC daily), which runs as
+  // the job owner and raises if more than 2 scans remain. This block used to DELETE older scans over REST,
+  // ignoring the response inside a bare catch. Through this key's 3 s statement timeout one scan took
+  // 1.3-2.5 s and 2 scans did not fit, so from ~11 Nov every delete timed out (57014, seen live on 22 Nov)
+  // and 9 scans (62 MB) piled up unnoticed. Do not move retention back here without checking the response.
 
   await reportProgress({ mode: 'chop-screener', ticker: 'ALL', status: 'complete', progress_pct: 100, message: 'Chop scan complete: ' + scanDate + '. Stored chop profiles.' });
   console.log('Chop screener complete: ' + scanDate);

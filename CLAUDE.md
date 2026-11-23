@@ -554,6 +554,13 @@ feature dropped entirely.
   500 (statement timeout) on the Saturday runs of 14 and 21 Nov, which stopped the weekly list rebuild for two weeks while
   the nightly reports kept publishing on stale lists. Batch small, and split a batch that gets a 5xx instead of failing
   the run; let only a single-row failure stop it.
+- **The same limit kills deletes, and a "best-effort" cleanup that ignores the reply fails for good** (Nov 22 2026).
+  `chop_pipeline.js` kept the 2 newest chop scans with one REST `DELETE ... scan_date=lt.<cutoff>` inside a bare `catch`,
+  never reading the status. One scan takes 1.3–2.5 s on this key; from ~11 Nov one delete ran past 3 s, and every failure
+  left more to delete next time, so it never succeeded again: 9 scans, 62 MB, DB at 85% of the quota before anyone looked.
+  Seen live on 22 Nov: a one-scan delete returned `57014 canceling statement due to statement timeout`. **Retention belongs
+  in a pg_cron job** (runs as the owner, no 3 s limit, a failure shows in `cron.job_run_details` and in `system-check`),
+  and it should **raise if the table still holds more than it should** afterwards. Job 91 `cleanup_chop_screener` does both.
 - **A throttle on one code path is not a throttle** (v699, Oct 30 2026). Stocks at a Glance had a
   careful 2.5 s sequential TipRanks batch, used when a list opened, while **bulk add** called the
   fetcher once per pasted ticker with no gap. A 146-ticker paste sent ~60 requests in 20 s, TipRanks
@@ -1373,6 +1380,37 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### OPS FIX — chop screener retention moved into pg_cron; 49 MB reclaimed (Nov 22 2026, late)
+
+*No app version. DB plus `chop_pipeline.js`.* Found on a "refresh" pass after v703: the DB had grown from 396 to 424.8 MB in
+five days (85% of the 500 MB quota, ~7 MB a weeknight), and `cached_chop_screener` held **9 scans (10–20 Nov, 62.4 MB)**
+against a rule of 2. No alarm had fired: the storage WARN sits at 430 MB.
+
+**Cause, proven live.** The pipeline's cleanup was one REST `DELETE scan_date=lt.<cutoff>` in a bare `catch`, response never
+read. Re-running it the same way with the app's key: one scan deleted in **2.27 s**, five more in 1.34–2.53 s, and the sixth
+(18 Nov, 2,406 rows) returned **500 `57014` statement timeout after 4.05 s** and rolled back. With the 3 s limit one scan
+barely fits and two never do, so once one night failed, every later night failed. `pg_stat_user_tables` agrees: 51,469
+deletes since the Oct 29 restart, none after ~11 Nov. (Whether the workflow's `SUPABASE_KEY` is that same key was not read;
+the timeout pattern fits it.)
+
+**Changes.**
+- Deleted the 7 old scans by date over REST (18 Nov in two ticker halves), then `VACUUM (FULL, ANALYZE)`: table
+  **62.4 → 13.4 MB**, DB **424.8 → 375.8 MB** (75%). 2 scans, 4,816 rows, no invalid indexes. Nothing reads older scans: the
+  app picks the latest completed scan, and `chop_scan_health` compares with the previous one.
+- **pg_cron job 91 `cleanup_chop_screener`**, `43 3 * * *` (minute 43 shares nothing with any other job): a DO block deletes
+  everything older than the 2nd-newest scan date and **raises if more than 2 dates remain**. Runs as `postgres`, so no 3 s
+  limit, and a failure shows in `cron.job_run_details` and `system-check`. Controls: the cut-off evaluates to 19 Nov (0 rows
+  to delete now, 2,408 older than the newest), and the same block with a limit of 1 raised as it should and changed nothing.
+- `chop_pipeline.js`: its delete block removed and replaced with a comment pointing at job 91, so nothing silently half-owns
+  retention.
+- `chop_screener_light` for 20 Nov still returns all 2,408 rows (3 pages), so the Holy Grail page is unaffected.
+
+**Also in this pass:** the Saturday `full` cycles run was dispatched by hand (`ops.dispatch_workflow`, 204) so the lists and
+the 52-week report move off 6 Nov without waiting for Sat 28 Nov. Lesson promoted to §5.2.
+
+**To check:** Tue 24 Nov after 03:43 UTC, job 91 succeeded and `cached_chop_screener` holds exactly 2 scan dates (20 and
+23 Nov).
 
 ### v703 — Cycles Returns list: regime columns from the research lab; the Saturday list rebuild fixed (Nov 22 2026)
 
@@ -3875,7 +3913,9 @@ check the code, not the market.
 >     roughly 6 MB of the 15.7 MB stored. `cached_oscillation_screener.cycle_density` is written by the
 >     pipeline and read nowhere (app, SQL), 0.9 MB per scan.
 >   - *Load-bearing, not a lever:* `cached_chop_screener` keeps 2 scans (22 MB) because `chop_scan_health`
->     takes its row-count baseline from the previous scan.
+>     takes its row-count baseline from the previous scan. **Since 22 Nov 2026 the 2-scan rule is pg_cron job 91**
+>     (`cleanup_chop_screener`, 03:43 UTC), not the pipeline: the pipeline's delete had failed silently from ~11 Nov and
+>     let 9 scans (62 MB) pile up. After the purge and `VACUUM FULL` the table is 13.4 MB.
 > - **`save_glance_polygon` has three overloads** (7, 11 and 15 arguments). The app and the sync always
 >   pass all 15, so it resolves today, but a caller passing a subset can get `PGRST203` (§11e).
 > - ~~**`pipeline_status` shows every nightly ONON run as `running`, 0%.**~~ **REMOVED Oct 29 22:30 ET**
@@ -4161,7 +4201,8 @@ xargs -0` worked.)*
 Everything running without anyone present. **Re-verify with `./scripts/prod-check.sh` plus the cron
 query below; do not trust this list on its own.**
 
-**63 pg_cron jobs active (Nov 1 2026: `cycles-nightly` and `cycles-weekly` added for v700; 61 after
+**64 pg_cron jobs active (Nov 22 2026: job 91 `cleanup_chop_screener` added; 63 on Nov 1, when `cycles-nightly`
+and `cycles-weekly` were added for v700; 61 after
 job 88 `purge_hidden_levels` on Oct 31; 60 after removing `pipeline-nightly-onon` on Oct 29; 44 on
 Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in §8y. The ones most often relevant:
 
