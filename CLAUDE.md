@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v704 · Nov 23 2026
+**Status at last update:** v706 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -978,6 +978,10 @@ live app and inspect it:
 - **Docs that assert facts go stale.** This file's predecessor sat at v261 while the
   app hit v554. Docs must teach verification (§1), and §9/§10 must be updated as
   part of the change, never afterwards.
+- **An EWM remembers where it started, and on long candles that memory is long** (v706). A 26-period EWM keeps
+  `(25/27)^k` of its starting point after k candles: ~1e-6 after the lab's ~180 daily warm-up sessions, but ~1% after 60
+  monthly candles, so monthly MACD/RSI depended on how much history was fetched. Size the warm-up in candles, not days
+  (the page uses 10 years before a monthly window), and when comparing two implementations give both the same start.
 - **Rate limits:** 200ms between Polygon fetch windows, 500ms between days.
 - **Log progress on long operations** so "still loading" is distinguishable from
   "stuck".
@@ -990,6 +994,10 @@ live app and inspect it:
   Options `/v1beta1/options/trades` requires `start=`, no `end=`, no `feed=`.
   Exchange codes are letters. IEX ≈ 2.5% of volume, stops printing when its book is
   quiet (observed ~4h stale), and can return `ap:0`.
+- **Alpaca's 1Week / 1Month bars carry a `vw` that is not the true VWAP of their sessions** (measured Nov 23 2026,
+  v706). Shares and trade counts equal the daily sums exactly, but `v * vw` is off by 0.1-1.7% (NVDA Aug -0.11%, SNXX Oct
+  +0.36%); the sum of every 1-minute bar's dollars agrees with the sum of daily `v * vw` to 0.02-0.04%. **For dollar volume
+  over a week or month, sum the daily bars' `v * vw`**; take OHLC and `n` from either.
 - **SEC EDGAR** 429s aggressively → use the `edgar-proxy` Worker; User-Agent must be
   `Company email` format.
 - **TipRanks (via `tipranks-proxy`)** answers **404 for symbols it does not cover**: ETFs and funds
@@ -1354,9 +1362,10 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v705** (Nov 23 2026): new page **Chart Export**, the lab's special chart drawn in the app from Alpaca bars
-(phase 1: everything a browser can compute; order flow and options need a server job; PDF export next). See the v705
-entry. **v704** (Nov 23 2026): Stocks By Cycles Returns % List gets a **"Content and data explained"** box at the bottom
+**Current: v706** (Nov 23 2026): Chart Export gains **candle size (daily / weekly / monthly) and look-back (3 months to
+5 years)**, and matches the lab's fixed special chart v2. See the v706 entry. **v705** (Nov 23 2026): new page **Chart
+Export**, the lab's special chart drawn in the app from Alpaca bars (phase 1: everything a browser can compute; order flow
+and options need a server job; PDF export next). **v704** (Nov 23 2026): Stocks By Cycles Returns % List gets a **"Content and data explained"** box at the bottom
 of the page: every column of the view on screen, with what it is, what it means and what it is useful for. **v703** (Nov 22 2026): Stocks By Cycles Returns % List shows **each stock's volatility regime** from the
 user's quant research lab (new table `cached_regime_labels`, written each weeknight by the lab), and the **Saturday list
 rebuild works again** (it had failed on 14 and 21 Nov, so the lists were stuck at 6 Nov). See the v703 entry.
@@ -1390,6 +1399,49 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v706 — Chart Export: candle size and look-back; the lab chart's profile fixed (Nov 23 2026)
+
+**User request:** "add different look back period options: Daily, Weekly, Monthly, and also 1 year, 3 years, 5 years", then
+"let me pick look back period and candle size"; "make sure it all works ... check for other bugs, test yourself"; and "yes
+fix it" for the lab chart's profile bins.
+
+**The lab fix** (quant-research-lab, not this repo): special chart **v2 = commit `2e50a76`**, D-253. Profile bins keyed by
+integer bin number, plus a guard that raises if the profile total differs from the minute bars'. v1 vs v2 with order flow
+off in both: PNG byte-identical for SNXX, TSLA, SOFI ($0.25 bins), NVDA; F and BIL (63.0% kept in v1) now 100%. Recorded in
+the lab's `docs/SPECIAL_CHART.md` version table and CLAUDE.md; merged to its main.
+
+**The page.** Two pill rows: **Candles** Daily / Weekly / Monthly and **Look-back** 3 months, 6 months, 1 year, 2 years,
+3 years, 5 years (`CX_LOOKS`: 63..1260 sessions, 13..260 weeks, 12..60 months; monthly is disabled under a year, and
+choosing Monthly on 3/6 months moves to 1 year).
+- `cxCandles` builds every candle from the daily bars: daily = one per session, exactly as before; weekly = Mon-Fri
+  calendar weeks; monthly = calendar months. Dollars are summed per session (shares x that session's VWAP).
+- `cxPartial`: a week or month still in progress is outlined on dollar volume ("month so far") and left out of the 3/5/20
+  averages, the way the lab treats today's session so far (its `ASOF` branch).
+- Every label follows the unit (20-week average, Next week range, 3w vs 5w, last 10 weeks); daily text is the lab's.
+- Warm-up before the window: the lab's rule for daily; 130 weeks for weekly; **10 years for monthly** (lesson in §5.8).
+- Minute bars for profiles and AVWAPs are sized from the sessions in the window: 1-minute up to 260, 5-minute to 800,
+  15-minute beyond. A young listing keeps the lab's 1-minute bars on any look-back. 5 years loads in ~7 s.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Daily vs the lab's own chart (v2):** SNXX, F, BIL, SOFI, NVDA, SNDK, SPY 6m, TSLA 3m. **0 mismatches** on the title,
+  all 18 readings, 8 panel titles, profiles, value areas, Fibonacci, AVWAP curves, scorecard and regime; every series within
+  2e-12.
+- **Weekly/monthly vs an independent recompute:** Alpaca's own 1Week/1Month bars through the lab's pandas formulas, for
+  NVDA W 3y, TSLA W 1y, SNXX W 1y/5y, F M 1y, SPY M 5y, NVDA M 5y. Every candle's OHLC and trade count identical; MACD,
+  RSI, TTM, averages, OBV, money flow and the in-progress handling identical. Two flags on the first pass, both explained
+  before being accepted: dollars differed 0.1-1.7% (Alpaca's aggregated VWAP is not the true one, §5.9) and monthly
+  MACD/RSI ~1% (short warm-up, fixed by the 10-year rule).
+- **Profiles on 1/5/15-minute bars** (TSLA D 5y, NVDA W 3y and D 2y, SPY M 5y, TSLA W 1y, SNXX W 5y) vs a Python recompute
+  from the same bars: rows, dollar totals, value areas and all three AVWAPs identical.
+- **UI, 11 of 11:** deep link draws by itself; the monthly lock; the month in progress outlined (control: a finished week
+  is not); 5 years then 3 months clicked fast ends on 3 months; an unknown ticker shows a message and no chart; 390 px
+  with no sideways scroll on weekly and monthly 5 years.
+- **Live**, deployed v706 (50 s after the push, commit `0d8cbab`): the same daily, weekly/monthly, profile and UI checks,
+  0 mismatches, 0 problems, 11/11.
+
+FULL SWEEP: app_v705 → app_v706, banner v706, package.json 7.0.6 + lock (both copies), build clean, preflight 0 failures
+0 warnings, 94 nav items.
 
 ### v705 — Chart Export: the lab's special chart in the app, phase 1 (Nov 23 2026)
 
@@ -3895,11 +3947,12 @@ check the code, not the market.
 
 ## 10. Known open items
 
-> **NEW (Nov 23 2026) — Chart Export (v705) is phase 1 of 3.** Still to build: (1b) Export PDF of the page as drawn
-> (vector, in the browser); (2) a server job that runs the lab's `engine/flow.py` per ticker and stores the daily
-> order-flow and options numbers (a few KB per stock) for the page to draw; (3, optional) today mode with the lab's
-> 9 am fans and touch odds, and a "Lab PDF" button returning the lab's own matplotlib file. Also open: the lab's profile
-> bins under $0.25 drop data (§5.1); its chart is unchanged until Albert decides.
+> **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706) is phase 1 of 3.** Still to build: (1b) Export PDF
+> of the page as drawn (vector, in the browser); (2) a server job that runs the lab's `engine/flow.py` per ticker and stores
+> the daily order-flow and options numbers (a few KB per stock) for the page to draw; (3, optional) today mode with the
+> lab's 9 am fans and touch odds, and a "Lab PDF" button returning the lab's own matplotlib file. The lab's profile-bin
+> bug is fixed (special chart v2, `2e50a76`, D-253); lab charts drawn before 23 Nov for names with a window range under
+> ~$13.33 have wrong value areas.
 >
 > **NEW (Nov 22 2026) — nothing alarms when the Saturday `full` cycles run fails.** It failed on 14 and 21 Nov (TipRanks read
 > timeout, fixed in v703) and the only trace was a `pipeline_status` error row: the nightly runs kept succeeding on the 6 Nov
