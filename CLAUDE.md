@@ -362,6 +362,13 @@ exception, correct-looking UI, wrong data underneath. Assume silence is the dang
   requested per night (`boats/_requested.json`) and pulls every (night, name) pair not on it.
   **And never cache an empty answer:** Polygon refuses a day's grouped bars before its "end of day",
   and `build_lists.grouped()` used to save that empty reply as the day's data for good. It now raises.
+- **Never key a bucket by a float price** (Nov 23 2026, found porting the special chart, v705). The lab's
+  `levels_chart.py` bins its volume profile by `floor(vw/W)*W` and then reindexes on `round(arange(...), 6)`. For
+  `W` = $0.01-0.20 most products (`0.1*3 = 0.30000000000000004`) are not the rounded key, so `reindex` silently drops
+  them: F (252 sessions, $0.10 bins) kept **60.6%** of the dollars and drew its value area at $12.50-17.40 instead of
+  $11.90-14.20. Bins of $0.25 and up are exact in binary, which is why every chart checked before looked right.
+  **Key buckets by the integer bin number and convert to a price only for display**, and check that the bucket total
+  equals the input total (the same `delivered == expected` rule as §5.1b).
 
 ### 5.1a Structural checks do not catch behavioural bugs
 
@@ -1347,7 +1354,9 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v704** (Nov 23 2026): Stocks By Cycles Returns % List gets a **"Content and data explained"** box at the bottom
+**Current: v705** (Nov 23 2026): new page **Chart Export**, the lab's special chart drawn in the app from Alpaca bars
+(phase 1: everything a browser can compute; order flow and options need a server job; PDF export next). See the v705
+entry. **v704** (Nov 23 2026): Stocks By Cycles Returns % List gets a **"Content and data explained"** box at the bottom
 of the page: every column of the view on screen, with what it is, what it means and what it is useful for. **v703** (Nov 22 2026): Stocks By Cycles Returns % List shows **each stock's volatility regime** from the
 user's quant research lab (new table `cached_regime_labels`, written each weeknight by the lab), and the **Saturday list
 rebuild works again** (it had failed on 14 and 21 Nov, so the lists were stuck at 6 Nov). See the v703 entry.
@@ -1381,6 +1390,55 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v705 — Chart Export: the lab's special chart in the app, phase 1 (Nov 23 2026)
+
+**User request:** "make a new page where we display this data first, call it Chart Export", with PDF export after.
+The "special chart" is the lab's `tools/levels_chart.py` (quant-research-lab, saved version v1 = commit `2c7414ab`;
+reference page `docs/SPECIAL_CHART.md` there). Options weighed first: running the lab code in a GitHub job (exact
+picture, ~1 min, 8.4 min for a new name's order flow), redrawing in the app, Pyodide, an always-on server. Albert chose
+an in-app page.
+
+**What it is.** `ChartExportPage` (route `chartexport`, menu after Multi View Charts, deep link `#chartexport:TICKER`,
+60 / 120 / 252 / 504 sessions). All numbers come from `cxCompute()`, a line-by-line port of `levels_chart.py`: daily
+SIP bars (`adjustment=all`, start = END minus `floor(N*1.5)+260` days, so the EWMs start where the lab's do) and
+1-minute SIP bars d0 00:00 ET to d1 21:00 ET (40-day chunks, 4 at a time, every `next_page_token` followed, guard 200
+pages). Panels: price with candles, 20/50-day averages, three anchored VWAPs, Fibonacci, the ±1 ATR box, volume
+profiles by $ and trade count with VAH/VAL/POC; dollar volume, trades per day, average trade size (3/5/20-day ladders,
+the lab's outlier cut); OBV in $; Chaikin money flow; MACD; TTM squeeze; RSI; the readings (scorecard, regime line
+from `cached_regime_labels`, every lab reading in the lab's order) and the guide (the lab's `chart_guide.entries`
+text, embedded as `CX_GUIDE`). Drawn as SVG on the chart's own light paper colours in both app themes, so the PDF
+will match the screen. `window.__chartExport` holds the computed object (used by the verification).
+**Sessions run to the last finished one**: the current ET date until 8 pm ET, then the next. The lab without `today`
+always stops before the current date, so after 8 pm the page includes a session the lab's default run leaves out.
+
+**Not in phase 1** (shown as "not available", exactly as the lab chart does without those inputs): net buying, buy vs
+sell trades, net buying by trade size, options put/call and skew, the implied move. With net buying missing, its two
+scorecard checks count as level, as in the lab.
+
+**Formatting matches Python.** `cxFix` rounds ties to even on the exact binary value (JS `toFixed` sends exact ties
+away from zero), `cxNum` adds the sign and thousands separators, `cxPf` / `cxVf` are `pfmt` / `vfmt`.
+
+**One deliberate difference: profile bins** are keyed by integer bin number. The lab's float keys drop bins under
+$0.25 (lesson in §5.1; F: 60.6% of the dollars kept, value area $12.50-17.40 vs $11.90-14.20). Not fixed in the lab:
+its format changes only when Albert asks.
+
+**Verified against the lab itself.** Oracle = `levels_chart.py` run unchanged through `runpy` (order flow, options and
+the implied move switched off to match phase 1, the Alpaca key read from the environment), dumping READ, panel titles,
+profiles, anchors and every series. New build served at the live origin (real Alpaca and Supabase reads, writes
+blocked: 0). SNXX 252 (208 since listing, $1 bins), F 252 ($0.10 bins), TSLA 60: **0 mismatches** on the title line,
+all 18 readings word for word, the 8 panel titles, N, W, ATR, both profiles and value areas (F against the corrected
+profile), Fibonacci, AVWAP curves, averages, squeeze on/off/fired days, MACD crosses, scorecard and regime line; every
+day of every series within 3e-13. **Positive control:** against the lab's unfixed profile the same check flags F's
+value-area reading and all six VAH/VAL/POC values. 2-5 s per chart; 0 page errors; 390 px: no sideways scroll,
+0 mismatches. Two layout fixes came from reading the 390 px screenshot (month labels ran together, the two profile
+titles overlapped). **Live**, deployed v705 (live 40 s after the push, commit `6a6a1e7`): the same three charts, 0
+mismatches, 0 page errors, 0 writes.
+
+**Next:** PDF export (phase 1b), then the server job for the order-flow and options panels (phase 2); §10.
+
+FULL SWEEP: app_v704 → app_v705, banner v705, package.json 7.0.5 + lock (both copies), build clean, preflight 0 failures
+0 warnings, 94 nav items.
 
 ### v704 — Cycles Returns list: "Content and data explained" box (Nov 23 2026)
 
@@ -3837,6 +3895,12 @@ check the code, not the market.
 
 ## 10. Known open items
 
+> **NEW (Nov 23 2026) — Chart Export (v705) is phase 1 of 3.** Still to build: (1b) Export PDF of the page as drawn
+> (vector, in the browser); (2) a server job that runs the lab's `engine/flow.py` per ticker and stores the daily
+> order-flow and options numbers (a few KB per stock) for the page to draw; (3, optional) today mode with the lab's
+> 9 am fans and touch odds, and a "Lab PDF" button returning the lab's own matplotlib file. Also open: the lab's profile
+> bins under $0.25 drop data (§5.1); its chart is unchanged until Albert decides.
+>
 > **NEW (Nov 22 2026) — nothing alarms when the Saturday `full` cycles run fails.** It failed on 14 and 21 Nov (TipRanks read
 > timeout, fixed in v703) and the only trace was a `pipeline_status` error row: the nightly runs kept succeeding on the 6 Nov
 > lists, and the reports say "lists snapshot 2026-11-06" in small print. A check that the newest `w52` report is at most 8
