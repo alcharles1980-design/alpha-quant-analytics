@@ -1494,6 +1494,8 @@ export also loads ~1.8 MB of tools and fonts, cached afterwards). The same deskt
   frozen, AMZN, SPY monthly, TSLA previous day at 390 and 1280 and NVDA weekly with the guide open: identical apart from the button and a
   new `data-cx-foot` attribute (which is the comparison's positive control). Full screen zoom and the guide toggle still work.
 - Two probe failures were the probe: a word count (line breaks split "20-day") and a run whose harness kept the export copy mounted.
+- **Live**, deployed v716 (commit `a019003`): SPCX daily 1y exported on a phone-sized screen and NVDA weekly 3y on a laptop: every
+  character and all 110 page values in the PDF, all glyphs in the fonts, 0 page errors, 0 writes, ~1 s each.
 
 FULL SWEEP: app_v715 → app_v716, banner v716, package.json 7.1.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
