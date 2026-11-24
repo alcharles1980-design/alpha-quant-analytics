@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v711 · Nov 23 2026
+**Status at last update:** v712 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -957,6 +957,13 @@ live app and inspect it:
   `window.__chartExport` just before `setCx`, and each `CxFit` chart measures its width before drawing, so a harness reading an
   SVG straight after the data arrived threw intermittently (`null.querySelectorAll`) and passed on re-run. Wait for the drawn
   element itself (`every [data-cx-fit] has its svg`), never for a proxy of it.
+- **An oracle fixed to one session stops matching when the next session finishes** (v712). Chart Export runs to the last finished
+  session (8 pm ET), so after 8 pm every saved lab oracle disagrees with the page (close tag 11.65 vs 11.17 on F). To prove a change
+  left the numbers alone, compare the new build with **the deployed previous version on the same data in the same hour**, field by
+  field, with a positive control; rerun the lab oracles only when both end on the same session.
+- **Gesture probes:** keep every synthetic finger on the screen (a 240 px pinch on a 390 px portrait screen sent one off it and the
+  zoom-out silently did nothing), and never append a `//` comment to a one-line statement with `sed`: it comments out the rest of the
+  line (v712 lost four pinch-outs that way and reported a defect that did not exist).
 - **Chart-order gotcha:** don't assume MV-Charts SVG order maps to timeframes — read each chart's
   timeframe label from the DOM before interpreting its caption (a v615 near-miss came from
   mis-mapping chart index → timeframe).
@@ -1391,7 +1398,9 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v711** (Nov 23 2026): Chart Export gains look-backs of **the previous day, 3, 5 and 10 days and 1 month**, all on daily
+**Current: v712** (Nov 23 2026): Chart Export's price chart gives the **volume profiles 1.5x the room** (no wasted headroom, no tags
+on the bars) and **opens full screen with pinch and drag zoom**, re-binning the profiles at finer bands as you zoom in on price. See the
+v712 entry. **v711** (Nov 23 2026): Chart Export gains look-backs of **the previous day, 3, 5 and 10 days and 1 month**, all on daily
 candles (the user's choice: finer candles would skew the bigger picture). See the v711 entry. **v710** (Nov 23 2026): Chart Export shows the **previous close and the price now** (the last trade, refreshed every 30 s)
 on the price chart and in a line above it, and the ATR boxes sit above the value-area boxes. See the v710 entry. **v709** (Nov 23 2026): Chart Export's price chart **starts 44 px from a phone's edge instead of 76** (left gutter
 sized by the tick labels only), and labels are measured by the same SVG engine that draws them. See the v709 entry. **v708** (Nov 23 2026): Chart Export gains **ATR % and ATR $ boxes** (14 / 5 / 3 / previous day) under the chart.
@@ -1434,6 +1443,58 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v712 — Chart Export: wider volume profiles; the price chart full screen with zoom and finer bands (Nov 23 2026)
+
+**User request** (23 Nov, 22:29 ET): "not too happy with the current graph at the top with the volume profile on the right ... the
+volume profile on scale is not very reasonable to distinguish high volume nodes". Measured first (AMZN 1y, live v711): on a 390 px
+phone each profile panel was ~45 px wide, the longest bar 35 px and the five busiest $2 bands 35 / 34 / 32 / 32 / 30 px; the
+VAH / POC / VAL tags sat on top of exactly those bars; the top 25% of the price range was empty (the lab's room for its legend).
+Options were discussed; the user chose **1 (rebalance) and 5 (full screen with zoom)**.
+
+**1. Rebalance (page chart, all devices).** `cxPriceGeom` (new, shared with the zoom view): price panel share 0.64 / 0.66 -> 0.54 /
+0.56, headroom 6% / 25% -> 4% / 5%, bars to 94% of the panel (was 82%), **no tags in the profile panels** (the levels stay named by
+the price-chart tags at the same height, the dashed VAH / VAL lines run through the panels, the POC bar is outlined at 1.2 px).
+Longest bar 35 -> **52 px** on a phone, 82 -> 122 on a tablet, 128 -> 190 on a laptop; band height 6.4 -> 7.7 / 7.2 -> 8.7 / 8 -> 9.7 px.
+
+**5. Full screen with zoom (`CxZoom`).** "Full screen · zoom" button above the chart, or tap the chart. A fixed overlay rendered into
+`<body>` (portal); on a touch device it also asks for browser full screen and, if the phone is upright, landscape (Android Chrome
+grants both on a tap; elsewhere the overlay still fills the window). Drag moves; pinch side to side zooms time, up and down zooms
+price; over the profiles a gesture acts on price only; mouse wheel zooms both (Shift = price, Alt = time); double-tap / double-click
+or Reset returns to the whole window; −/+ buttons. The view stays inside the window, at least 6 candles and 1/80 of the price range.
+Closing: ✕, Esc, leaving browser full screen (Android back), or the browser's Back (a history entry is pushed on open and dropped on
+close). **Finer bands:** zoomed in on price, the profiles are re-binned (`cxRebin`) from the same minute bars as the page's profile
+(`cx.MB`, kept by `cxCompute`) at the finest band that divides the page band exactly and is still at least 5 px tall, so every fine
+band nests inside a page band and the window's VA / POC edges stay on band edges; bars rescale to the visible maximum, the window's
+VA shading and POC outline are kept, and the header names the band ("Profile bands $0.50 (finer while zoomed; page $2)").
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Numbers unchanged:** v712 against the deployed v711 on the same data and evening, 9 charts (AMZN, SNXX, F, BIL, SOFI, NVDA,
+  SNDK daily 1y, SPY 6m, TSLA 3m): all 89 computed fields, readings, titles, legend and ATR boxes and price tags identical; the only
+  differences are the new `MB` field and the 6 profile tags per chart, gone by design. Positive control: a 1e-12 change in one RSI
+  value and one tag letter were both reported. (The lab oracles could not be used: after 8 pm ET the page includes Monday's session
+  and the oracles end on Friday, §5.7a.)
+- **Zoom view, 9 charts / devices, 248 of 248 checks:** AMZN 1y phone landscape and portrait (touch) and laptop (mouse), F 1y, BIL 1y,
+  SNXX 5 days, NVDA weekly 3y (tablet), SPY monthly 5y (laptop), TSLA previous day. Opens on the page's exact profile; vertical pinch =
+  price only, horizontal = time only, drags in the right directions, profile area = price only, clamps, zoom-out back to the whole
+  window, double-tap, buttons, wheel, Shift / Alt wheel, all three close paths with the same chart object afterwards, labels inside the
+  plot with none overlapping, the band equal to the rule recomputed by the harness, POC outline = the fine bands inside the POC band.
+- **Fine bands recomputed independently in Python** from the page's minute bars: 1,246 drawn bars on the 9 charts, **0 mismatches**; the drawn set
+  equals every non-empty band in view; fine bands add up to the page's $ and trade totals (to 2e-16) and nest inside the page's bands
+  (0 of 511 page bands differ). Positive control: one nudged bar and one missing bar were both reported.
+- Layout: 9 charts (incl. previous day, 5 days, weekly, monthly) at 375 / 390 / 768 / 1280: 0 overlaps, bars inside their panels,
+  no sideways scroll; positive control (a tag moved onto another, a bar 400 px past its panel) reported both. UI tests 15 of 15 and
+  10 of 11: the one failure ("finished week has no outlined bar") also fails on live v711 now, because Monday's session finished at
+  8 pm and this week is in progress, so the control's assumption no longer holds; not a defect.
+- Not tested: a real phone (headless Chrome refuses the orientation lock; the overlay works without it).
+
+**Probe failures, all explained (§4a rule 3):** a `sed` that appended a `//` comment to a one-line loop commented out the vertical
+pinch-outs that followed it on the same line (4 false "zoom-out" failures); a 240 px pinch on a 390 px portrait screen put a finger
+off the screen; the band expectation "always finer" was wrong for windows whose page band has no divisor that fits (BIL $0.05, SNXX
+$0.02 at a 4x zoom) and the time-zoom expectation was wrong for windows of fewer than 6 candles. The harness now recomputes the band
+from the rule and allows for the 6-candle floor.
+
+FULL SWEEP: app_v711 → app_v712, banner v712, package.json 7.1.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### OPS — db-watchdog Worker: automatic restart of a frozen database, and the evidence for the next freeze (Nov 24 2026)
 
@@ -4194,7 +4255,7 @@ check the code, not the market.
 
 ## 10. Known open items
 
-> **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706) is phase 1 of 3.** Still to build: (1b) Export PDF
+> **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706, full-screen zoom v712) is phase 1 of 3.** Still to build: (1b) Export PDF
 > of the page as drawn (vector, in the browser); (2) a server job that runs the lab's `engine/flow.py` per ticker and stores
 > the daily order-flow and options numbers (a few KB per stock) for the page to draw; (3, optional) today mode with the
 > lab's 9 am fans and touch odds, and a "Lab PDF" button returning the lab's own matplotlib file. The lab's profile-bin

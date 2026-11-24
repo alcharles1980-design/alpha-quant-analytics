@@ -14378,7 +14378,9 @@ function cxCompute(H,mins,reg,nReq,sym,opt){
     DV3:DV3,DV5:DV5,DV20:DV20,NT3:NT3,NT5:NT5,NT20:NT20,AT3:AT3,AT5:AT5,AT20:AT20,CMF:CMF,CM5:CM5,
     last:last,hi:hi_,lo:lo_,RNG:RNG,W:W,ATR:ATR,ATRL:ATRL,ATRLd:H[nC-1].dEnd,BINS:BINS,PN:PNa,PT:PTa,LV:LV,FIB:FIB,fall:fall,ih:ih,il:il,ANCH:ANCH,AV:AV,MA:MA,
     FIRE:FIRE,cross:cross,HEAVY:HEAVY,READ:READ,TITLES:TITLES,SUP:SUP,REGIME:REGIME,MOM:{state:STATE,turn:TURN,reading:MREAD},
-    minuteRows:M.length,minuteNv:cxSum(M.map(function(m){return m.nv;}))};
+    minuteRows:M.length,minuteNv:cxSum(M.map(function(m){return m.nv;})),
+    // v712: the profile's own minute bars (price, $, trades), kept so the zoom view can re-bin them at finer bands
+    MB:{vw:Float64Array.from(M,function(m){return m.vw;}),nv:Float64Array.from(M,function(m){return m.nv;}),n:Float64Array.from(M,function(m){return m.n;})}};
 }
 
 // --------------------------- drawing (SVG, on the chart's own light paper) ---------------------------
@@ -14476,82 +14478,122 @@ function CxFit(pp){var ref=useRef(null),s=useState(0),w=s[0],setW=s[1],sf=useSta
     f();var ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(f):null;if(ro)ro.observe(el);else window.addEventListener('resize',f);
     return function(){cancelAnimationFrame(raf);if(ro)ro.disconnect();else window.removeEventListener('resize',f);};},[]);
   return <div ref={ref} data-cx-fit="1" style={{width:'100%',minWidth:0}}>{w>0?pp.render(w):<div style={{height:pp.h||150}}/>}</div>;}
-function CxPrice(pp){
-  var cx=pp.cx,VW=pp.vw,fs=pp.fs,N=cx.N,W=cx.W,nar=VW<480;
-  var HT=nar?500:(VW<820?560:620),T=10,B=fs+12,PH=HT-T-B,ft=fs-1,ff=fs-2,fp=fs-2,ftg=fs-1;
-  var lvP=pp.live&&isFinite(pp.live.p)?pp.live.p:null;   // v710: the last trade, drawn beside the previous close
-  // v711: the range also takes in the ±1 ATR box, which a short window's own range can be smaller than (unchanged when it fits)
+// v712: the price chart's geometry, shared by the page chart and the full-screen zoom view (which also needs it to turn finger
+// movements into time and price). view = {x0,x1,y0,y1} in candle slots and $; null = the whole window. Wz = the profile band:
+// the page's W, or, when the view is zoomed in on price, the finest band that divides W exactly and is still at least 5 px tall
+// (so every finer band sits inside one of the page's bands, and the value area and POC boundaries stay on band edges).
+var CX_STEPS=[0.01,0.02,0.05,0.1,0.2,0.25,0.5,1,2,2.5,5,10,20,25,50];
+function cxPriceGeom(cx,VW,HT,fs,lvP,view){
+  var nar=VW<480,N=cx.N,T=10,B=fs+12,PH=HT-T-B,ft=fs-1,ff=fs-2;
+  // the range also takes in the ±1 ATR box (v711) and the last trade (v710)
   var yl=Math.min(cx.lo,cx.last-cx.ATR,lvP!=null?lvP:cx.lo),yh=Math.max(cx.hi,cx.last+cx.ATR,lvP!=null?lvP:cx.hi),yr=yh-yl||cx.RNG||1;
-  var ymin=yl-0.06*yr,ymax=yh+0.25*yr,ys=function(v){return T+(ymax-v)/(ymax-ymin)*PH;};
-  var tks=cxNice(ymin,ymax,Math.max(5,Math.min(14,Math.round(PH/(fs*3.4))))),tkf=function(tv){return String(+tv.toPrecision(12));};
+  // v712: 4% below and 5% above (was 6% / 25%: the lab's room for its legend inside the axes; ours sits outside the chart)
+  var Y0=yl-0.04*yr,Y1=yh+0.05*yr,X0=-0.8,X1=N+0.9+3.6*N/30,xe=N+0.55*Math.max(1,N/30);
+  var v=view||{x0:X0,x1:X1,y0:Y0,y1:Y1};
+  var tks=cxNice(v.y0,v.y1,Math.max(5,Math.min(14,Math.round(PH/(fs*3.4))))),tkf=function(tv){return String(+tv.toPrecision(12));};
   var L=Math.ceil(Math.max.apply(null,tks.map(function(tv){return cxTW(tkf(tv),ft);}))+9);   // v709: sized by the tick labels only
   var FF=[0,0.236,0.382,0.5,0.618,0.786,1.0],fibTxt=function(f){return cxG((100*f).toFixed(1))+'%'+(nar?' ':'  ')+'$'+cxFix(cx.FIB[f],2);};
-  var xmin=-0.8,xmax=N+0.9+3.6*N/30,xe=N+0.55*Math.max(1,N/30),sh=nar?0.64:0.66,rIn=(xmax-xe)/(xmax-xmin)*sh;
+  var sh=nar?0.54:0.56,rIn=(X1-xe)/(X1-X0)*sh;   // v712: the price panel's share of the width (was 0.64 / 0.66); the two profiles get the rest
   var fibW=Math.max.apply(null,FF.map(function(f){return cxTW(fibTxt(f),ff);}));
   var LG=Math.max(10,(fibW+9-rIn*(VW-L))/(1-rIn)),GAP=6;   // the Fib labels start inside the panel's right margin and run into this gutter
-  var PRW=(VW-L-LG)*sh,PFW=(VW-L-LG-PRW-2*GAP)/2,X1=L+PRW,xs=function(i){return L+(i-xmin)/(xmax-xmin)*PRW;};
-  var el=[],top=[],k=0,bw=Math.min(fs*2.4,(N<=40?0.64:(N<=120?0.7:0.75))*PRW/(xmax-xmin)),lw=N<=40?1.1:(N<=120?0.8:0.55),ycl=ys(cx.last),th=ft+6;
+  var PRW=(VW-L-LG)*sh,PFW=(VW-L-LG-PRW-2*GAP)/2,XR=L+PRW,fibX=L+(xe-X0)/(X1-X0)*PRW+3;
+  var zy=!!view&&(v.y1-v.y0)<0.98*(Y1-Y0),Wz=cx.W;
+  if(zy)for(var i=CX_STEPS.length-1;i>=0;i--){var st=CX_STEPS[i],q=cx.W/st;if(st>cx.W||Math.abs(q-Math.round(q))>1e-9)continue;if((v.y1-v.y0)/st<=PH/5)Wz=st;else break;}
+  return {nar:nar,T:T,PH:PH,L:L,LG:LG,GAP:GAP,PRW:PRW,PFW:PFW,XR:XR,fibX:fibX,FF:FF,fibTxt:fibTxt,tks:tks,tkf:tkf,X0:X0,X1:X1,Y0:Y0,Y1:Y1,xe:xe,v:v,zoomed:!!view,Wz:Wz};}
+// v712: the profile re-binned at band Wz from the same minute bars as the page's profile (cx.MB), keyed by integer bin number
+// (lesson in CLAUDE.md 5.1), cached per band on the cx object
+function cxRebin(cx,Wz){var c=cx._rb||(cx._rb={});if(c[Wz])return c[Wz];
+  var mb=cx.MB,n=mb.vw.length,kmin=Infinity,kmax=-Infinity,i,k;
+  for(i=0;i<n;i++){k=Math.floor(mb.vw[i]/Wz);if(k<kmin)kmin=k;if(k>kmax)kmax=k;}
+  var nb=kmax-kmin+1,PN=new Float64Array(nb),PT=new Float64Array(nb),BINS=new Array(nb);
+  for(i=0;i<n;i++){k=Math.floor(mb.vw[i]/Wz)-kmin;PN[k]+=mb.nv[i];PT[k]+=mb.n[i];}
+  for(k=0;k<nb;k++)BINS[k]=Math.round((kmin+k)*Wz*1e6)/1e6;
+  return (c[Wz]={W:Wz,BINS:BINS,PN:PN,PT:PT});}
+// v712: date labels for a zoomed time range (the whole-window labels when the range is still long)
+function cxXticksZ(cx,a,b,PRW,ft){var i0=Math.max(0,Math.ceil(a)),i1=Math.min(cx.N-1,Math.floor(b));if(i1<i0)return [];
+  var span=i1-i0+1,maxL=Math.max(2,Math.floor(PRW/(cxTW('28 Sep',ft)+14)));
+  if(span>120||(cx.unit&&cx.unit!=='D'&&span>maxL))return cxXticks(cx).filter(function(t){return t.i>=i0&&t.i<=i1;});
+  var kk=[1,2,5,10,15,21,42,63].filter(function(s2){return span/s2<=maxL;})[0]||63,out=[];
+  for(var i=i0;i<=i1;i++)if((i-i0)%kk===0)out.push({i:i,label:cxDm(cx.DD[i])});return out;}
+function CxPrice(pp){
+  var cx=pp.cx,VW=pp.vw,fs=pp.fs,N=cx.N,W=cx.W,nar=VW<480,cid=pp.cid||'p';
+  var HT=pp.ht||(nar?500:(VW<820?560:620)),ft=fs-1,ff=fs-2,fp=fs-2,ftg=fs-1;
+  var lvP=pp.live&&isFinite(pp.live.p)?pp.live.p:null;   // v710: the last trade, drawn beside the previous close
+  var G=cxPriceGeom(cx,VW,HT,fs,lvP,pp.view),T=G.T,PH=G.PH,L=G.L,LG=G.LG,GAP=G.GAP,PRW=G.PRW,PFW=G.PFW,X1=G.XR,zm=G.zoomed;
+  var xmin=G.v.x0,xmax=G.v.x1,ymin=G.v.y0,ymax=G.v.y1,xe=G.xe,tks=G.tks,tkf=G.tkf,FF=G.FF,fibTxt=G.fibTxt;
+  var ys=function(v){return T+(ymax-v)/(ymax-ymin)*PH;},xs=function(i){return L+(i-xmin)/(xmax-xmin)*PRW;},inY=function(yy){return yy>=T-0.5&&yy<=T+PH+0.5;};
+  // seq: everything in drawing order, each item tagged with the area it is clipped to when zoomed ('pp' price panel, 'pr' all plot rows)
+  var seq=[],top=[],k=0,E=function(e){seq.push([null,e]);},P=function(e){seq.push(['pp',e]);},R=function(e){seq.push(['pr',e]);};
+  var ne=zm?(xmax-xmin)*N/(G.X1-G.X0):N;   // candles in view (N when not zoomed, so the widths below are the same as before)
+  var bw=Math.min(fs*2.4,(ne<=40?0.64:(ne<=120?0.7:0.75))*PRW/(xmax-xmin)),lw=ne<=40?1.1:(ne<=120?0.8:0.55),ycl=ys(cx.last),th=ft+6;
   // axis tags (v710): the previous close (dark) and the last trade (green up / red down against that close), against the axis if they fit,
-  // else from the left edge into the chart; pushed apart when the two prices sit close, each joined to its line
-  var nowCol=lvP==null?null:cxNowCol(lvP,cx.last),ax=[{k:'close',y:ycl,txt:(nar?'Prev ':'Prev close ')+cxFix(cx.last,2),fill:CXP.txt,fg:CXP.surf}];
-  if(lvP!=null)ax.push({k:'now',y:ys(lvP),txt:'Now '+cxFix(lvP,lvP<1?4:2),fill:nowCol,fg:'#ffffff'});
+  // else from the left edge into the chart; pushed apart when the two prices sit close, each joined to its line. Zoomed: only those in view.
+  var nowCol=lvP==null?null:cxNowCol(lvP,cx.last),ax=[];
+  if(inY(ycl))ax.push({k:'close',y:ycl,txt:(nar?'Prev ':'Prev close ')+cxFix(cx.last,2),fill:CXP.txt,fg:CXP.surf});
+  if(lvP!=null&&inY(ys(lvP)))ax.push({k:'now',y:ys(lvP),txt:'Now '+cxFix(lvP,lvP<1?4:2),fill:nowCol,fg:'#ffffff'});
   ax.forEach(function(a){a.tw=cxTW(a.txt,ft,700);a.cw=a.tw+8;a.x0=Math.max(1,L-3-a.cw);a.R=a.x0+a.cw+5;a.h=th;});
   cxStack(ax,1,T,T+PH);
-  tks.forEach(function(tv){var yy=ys(tv);el.push(<line key={'g'+(k++)} x1={L} x2={VW} y1={yy} y2={yy} stroke={CXP.grid} strokeWidth={0.7}/>);
-    if(ax.every(function(a){return Math.abs(yy-a.py)>th*0.95;}))el.push(<text key={'t'+(k++)} x={L-5} y={yy+ft*0.36} textAnchor="end" fontSize={ft} fill={CXP.txt2}>{tkf(tv)}</text>);});
-  // Fibonacci band and lines; labels pushed apart if two levels sit close
+  tks.forEach(function(tv){var yy=ys(tv);E(<line key={'g'+(k++)} x1={L} x2={VW} y1={yy} y2={yy} stroke={CXP.grid} strokeWidth={0.7}/>);
+    if(ax.every(function(a){return Math.abs(yy-a.py)>th*0.95;}))E(<text key={'t'+(k++)} x={L-5} y={yy+ft*0.36} textAnchor="end" fontSize={ft} fill={CXP.txt2}>{tkf(tv)}</text>);});
+  // Fibonacci band and lines; labels pushed apart if two levels sit close (zoomed: on paper, only the levels in view)
   var fst=Math.min(cx.ih,cx.il),F5=cx.FIB[0.5],F6=cx.FIB[0.618];
-  el.push(<rect key="fz" x={xs(fst)} y={ys(Math.max(F5,F6))} width={xs(xe)-xs(fst)} height={Math.abs(ys(F5)-ys(F6))} fill={CXP.goldz} opacity={0.13}/>);
-  var fl=FF.map(function(f){var y=cx.FIB[f],x0=cx.fall?(f===0?cx.il:cx.ih):(f===0?cx.ih:cx.il);
-    el.push(<line key={'f'+f} x1={xs(x0)} x2={xs(xe)} y1={ys(y)} y2={ys(y)} stroke={CXP.fibc} strokeWidth={1} strokeDasharray={(f===0||f===1)?null:'8 2 1.5 2'} opacity={0.9}/>);
-    return {y:ys(y),h:ff+3,f:f};});   // v711: +3, the text box is taller than the font (packed labels touched in a 1-day window)
-  cxStack(fl,0,T,T+PH).forEach(function(it){el.push(<text key={'fl'+it.f} data-cx-lbl="fib" x={xs(xe)+3} y={it.py+ff*0.36} fontSize={ff} fill={CXP.txt}>{fibTxt(it.f)}</text>);});
+  P(<rect key="fz" x={xs(fst)} y={ys(Math.max(F5,F6))} width={xs(xe)-xs(fst)} height={Math.abs(ys(F5)-ys(F6))} fill={CXP.goldz} opacity={0.13}/>);
+  var fl=[];FF.forEach(function(f){var y=cx.FIB[f],x0=cx.fall?(f===0?cx.il:cx.ih):(f===0?cx.ih:cx.il);
+    P(<line key={'f'+f} x1={xs(x0)} x2={xs(xe)} y1={ys(y)} y2={ys(y)} stroke={CXP.fibc} strokeWidth={1} strokeDasharray={(f===0||f===1)?null:'8 2 1.5 2'} opacity={0.9}/>);
+    if(inY(ys(y)))fl.push({y:ys(y),h:ff+3,f:f});});   // v711: +3, the text box is taller than the font
+  cxStack(fl,0,T,T+PH).forEach(function(it){var tx=fibTxt(it.f),te=<text key={'fl'+it.f} data-cx-lbl="fib" x={G.fibX} y={it.py+ff*0.36} fontSize={ff} fill={CXP.txt}>{tx}</text>;
+    if(zm){top.push(<rect key={'flb'+it.f} x={G.fibX-2} y={it.py-ff/2-1.5} width={cxTW(tx,ff)+4} height={ff+3} fill={CXP.surf} fillOpacity={0.85}/>);top.push(te);}   // zoomed: over the candles, on paper
+    else E(te);});
   // value areas and POCs ($ traded blue, trade count orange): lines under the candles, tags on top
   [['notional',CXP.c1],['trades',CXP.c2]].forEach(function(z){var lv=cx.LV[z[0]];
-    el.push(<line key={'p'+z[0]} x1={L} x2={X1} y1={ys(lv.poc+W/2)} y2={ys(lv.poc+W/2)} stroke={z[1]} strokeWidth={1.8}/>);
-    ['vah','val'].forEach(function(kk){el.push(<line key={kk+z[0]} x1={L} x2={X1} y1={ys(lv[kk])} y2={ys(lv[kk])} stroke={z[1]} strokeWidth={1.1} strokeDasharray="6 3"/>);});});
-  // candles (hollow = up day)
-  for(var i=0;i<N;i++){var up=cx.c[i]>=cx.o[i],col=up?CXP.up:CXP.dn,a=Math.min(cx.o[i],cx.c[i]),b2=Math.max(cx.o[i],cx.c[i]);
-    el.push(<line key={'w'+i} x1={xs(i)} x2={xs(i)} y1={ys(cx.l[i])} y2={ys(cx.h[i])} stroke={col} strokeWidth={lw}/>);
-    el.push(<rect key={'k'+i} x={xs(i)-bw/2} y={ys(b2)} width={bw} height={Math.max(0.6,ys(a)-ys(b2))} fill={up?CXP.surf:col} stroke={col} strokeWidth={lw}/>);}
+    P(<line key={'p'+z[0]} x1={L} x2={X1} y1={ys(lv.poc+W/2)} y2={ys(lv.poc+W/2)} stroke={z[1]} strokeWidth={1.8}/>);
+    ['vah','val'].forEach(function(kk){P(<line key={kk+z[0]} x1={L} x2={X1} y1={ys(lv[kk])} y2={ys(lv[kk])} stroke={z[1]} strokeWidth={1.1} strokeDasharray="6 3"/>);});});
+  // candles (hollow = up day); zoomed: only those in view
+  var ia=zm?Math.max(0,Math.floor(xmin)-1):0,ib=zm?Math.min(N-1,Math.ceil(xmax)+1):N-1;
+  for(var i=ia;i<=ib;i++){var up=cx.c[i]>=cx.o[i],col=up?CXP.up:CXP.dn,a=Math.min(cx.o[i],cx.c[i]),b2=Math.max(cx.o[i],cx.c[i]);
+    P(<line key={'w'+i} x1={xs(i)} x2={xs(i)} y1={ys(cx.l[i])} y2={ys(cx.h[i])} stroke={col} strokeWidth={lw}/>);
+    P(<rect key={'k'+i} x={xs(i)-bw/2} y={ys(b2)} width={bw} height={Math.max(0.6,ys(a)-ys(b2))} fill={up?CXP.surf:col} stroke={col} strokeWidth={lw}/>);}
   // 20- and 50-day averages
   [['ma20',CXP.txt2,1.4],['ma50',CXP.txt,1.8]].forEach(function(z){var pts=[];cx[z[0]].forEach(function(v,i2){if(v===v)pts.push(xs(i2).toFixed(1)+','+ys(v).toFixed(1));});
-    if(pts.length>1)el.push(<polyline key={z[0]} points={pts.join(' ')} fill="none" stroke={z[1]} strokeWidth={z[2]} opacity={0.85}/>);
-    else if(pts.length===1){var p1=pts[0].split(',');el.push(<circle key={z[0]} cx={+p1[0]} cy={+p1[1]} r={2.6} fill={z[1]} opacity={0.85}/>);}});
+    if(pts.length>1)P(<polyline key={z[0]} points={pts.join(' ')} fill="none" stroke={z[1]} strokeWidth={z[2]} opacity={0.85}/>);
+    else if(pts.length===1){var p1=pts[0].split(',');P(<circle key={z[0]} cx={+p1[0]} cy={+p1[1]} r={2.6} fill={z[1]} opacity={0.85}/>);}});
   // anchored VWAPs
   cx.ANCH.forEach(function(an,ai){var pts=an.curve.map(function(q){return xs(q.x).toFixed(1)+','+ys(q.y).toFixed(1);});
-    if(pts.length>1)el.push(<polyline key={'av'+ai} points={pts.join(' ')} fill="none" stroke={an.col} strokeWidth={1.8} strokeDasharray={an.dash}/>);
-    var lp=an.curve[an.curve.length-1];el.push(<circle key={'avd'+ai} cx={xs(lp.x)} cy={ys(lp.y)} r={2.6} fill={an.col}/>);});
+    if(pts.length>1)P(<polyline key={'av'+ai} points={pts.join(' ')} fill="none" stroke={an.col} strokeWidth={1.8} strokeDasharray={an.dash}/>);
+    var lp=an.curve[an.curve.length-1];P(<circle key={'avd'+ai} cx={xs(lp.x)} cy={ys(lp.y)} r={2.6} fill={an.col}/>);});
   // last close (a tag on the price axis) and the next-session +/-1 ATR box
-  el.push(<line key="lc" x1={L} x2={VW} y1={ycl} y2={ycl} stroke={CXP.txt2} strokeWidth={0.8} strokeDasharray="1 2"/>);
-  var w=Math.max(1,N/30),abw=Math.min(xs(N+0.42*w)-xs(N),fs*1.6);el.push(<rect key="atr" x={xs(N)-abw} y={ys(cx.last+cx.ATR)} width={2*abw} height={ys(cx.last-cx.ATR)-ys(cx.last+cx.ATR)} fill={CXP.grid} stroke={CXP.txt2} strokeWidth={0.9} opacity={0.9}/>);
-  if(lvP!=null){var yn=ys(lvP);el.push(<line key="nowl" x1={L} x2={VW} y1={yn} y2={yn} stroke={nowCol} strokeWidth={1} strokeDasharray="5 3"/>);
-    el.push(<circle key="nowd" data-cx-nowdot="1" cx={xs(N)} cy={yn} r={3.4} fill={nowCol} stroke={CXP.surf} strokeWidth={1}/>);}   // where the price is now, in the next-session column beside the ATR box
-  var lastX=-1e9;cxXticks(cx).forEach(function(tk,ti){var xx=xs(tk.i),hw=cxTW(tk.label,ft)/2;if(xx-hw<lastX+6||xx-hw<L-4)return;lastX=xx+hw;   // drop a label that would run into the previous one
-    el.push(<text key={'x'+ti} x={xx} y={HT-6} textAnchor="middle" fontSize={ft} fill={CXP.txt2}>{tk.label}</text>);});
+  R(<line key="lc" x1={L} x2={VW} y1={ycl} y2={ycl} stroke={CXP.txt2} strokeWidth={0.8} strokeDasharray="1 2"/>);
+  var w=Math.max(1,N/30),abw=Math.min(xs(N+0.42*w)-xs(N),fs*1.6);P(<rect key="atr" x={xs(N)-abw} y={ys(cx.last+cx.ATR)} width={2*abw} height={ys(cx.last-cx.ATR)-ys(cx.last+cx.ATR)} fill={CXP.grid} stroke={CXP.txt2} strokeWidth={0.9} opacity={0.9}/>);
+  if(lvP!=null){var yn=ys(lvP);R(<line key="nowl" x1={L} x2={VW} y1={yn} y2={yn} stroke={nowCol} strokeWidth={1} strokeDasharray="5 3"/>);
+    P(<circle key="nowd" data-cx-nowdot="1" cx={xs(N)} cy={yn} r={3.4} fill={nowCol} stroke={CXP.surf} strokeWidth={1}/>);}   // where the price is now, in the next-session column beside the ATR box
+  var lastX=-1e9;(zm?cxXticksZ(cx,xmin,xmax,PRW,ft):cxXticks(cx)).forEach(function(tk,ti){var xx=xs(tk.i),hw=cxTW(tk.label,ft)/2;
+    if(zm&&(xx<L||xx>X1))return;if(xx-hw<lastX+6||xx-hw<L-4)return;lastX=xx+hw;   // drop a label that would run into the previous one
+    E(<text key={'x'+ti} x={xx} y={HT-6} textAnchor="middle" fontSize={ft} fill={CXP.txt2}>{tk.label}</text>);});
   var dW=cxDecW(W),sp=function(v){return '$'+cxFix(v,dW);},band=function(v){return sp(v)+'-'+cxFix(v+W,dW);};
   var drawTag=function(key,kind,xl,yc,wd,txt,cols,f,bold,stroke){var hh=f+5,tl=cxTW(txt,f,bold?700:600);
     top.push(<rect key={key+'r'} data-cx-lbl={kind} x={xl} y={yc-hh/2} width={wd} height={hh} rx={3} fill={CXP.surf} fillOpacity={0.93} stroke={stroke} strokeWidth={1}/>);
     cols.forEach(function(cc,ci){top.push(<rect key={key+'s'+ci} x={xl+4+ci*8} y={yc-3.5} width={6} height={7} rx={1} fill={cc}/>);});
     top.push(<text key={key+'t'} x={xl+5+cols.length*8+(cols.length?1:0)} y={yc+f*0.36} fontSize={f} fontWeight={bold?700:600} fill={CXP.txt} textLength={tl} lengthAdjust="spacingAndGlyphs">{txt}</text>);};
   var tagW=function(txt,ncol,f,bold){return cxTW(txt,f,bold?700:600)+10+ncol*8+(ncol?1:0);};
-  // profiles: dollars (blue) and trades (orange) by price, value area darker, POC outlined; VAH / POC / VAL tags at the right
-  [['PN',CXP.c1,'notional'],['PT',CXP.c2,'trades']].forEach(function(z,zi){var arr=cx[z[0]],mx=Math.max.apply(null,arr),x0=X1+LG+GAP+zi*(PFW+GAP),lv=cx.LV[z[2]];
-    el.push(<line key={'pax'+zi} x1={x0} x2={x0} y1={T} y2={T+PH} stroke={CXP.grid} strokeWidth={1}/>);
-    arr.forEach(function(v,bi){if(!v)return;var b0=cx.BINS[bi],inva=b0>=lv.val-1e-9&&b0<lv.vah-1e-9,poc=Math.abs(b0-lv.poc)<1e-9,y_t=ys(b0+W*0.91),hh=Math.max(0.6,ys(b0+0.09*W)-y_t);
-      el.push(<rect key={'pb'+zi+'_'+bi} x={x0} y={y_t} width={v/mx*PFW*0.82} height={hh} fill={z[1]} opacity={inva?1:0.33} stroke={poc?CXP.txt:'none'} strokeWidth={poc?0.8:0}/>);});
-    ['vah','val'].forEach(function(kk){el.push(<line key={'pv'+zi+kk} x1={x0} x2={x0+PFW} y1={ys(lv[kk])} y2={ys(lv[kk])} stroke={z[1]} strokeWidth={1.1} strokeDasharray="6 3"/>);});
-    var lab=[['VAH',lv.vah,sp(lv.vah)],['POC',lv.poc+W/2,band(lv.poc)],['VAL',lv.val,sp(lv.val)]].map(function(q){var full=q[0]+' '+q[2],bold=q[0]==='POC',
-      t=tagW(full,0,fp,bold)<=PFW-1?full:q[0];return {y:ys(q[1]),t:t,h:fp+5,w:tagW(t,0,fp,bold),k:q[0],b:bold};});
-    cxStack(lab,1,T,T+PH).forEach(function(lb){drawTag('pf'+zi+lb.k,'prof'+zi,x0+PFW-Math.min(lb.w,PFW),lb.py,Math.min(lb.w,PFW),lb.t,[],fp,lb.b,z[1]);});
+  // profiles: dollars (blue) and trades (orange) by price, value area darker, POC outlined. v712: bars to 94% of the panel and no tags on
+  // them (the levels are named by the tags on the price chart, level with the dashed lines). Zoomed in on price: re-binned at band Wz.
+  var PZ=G.Wz===W?{W:W,BINS:cx.BINS,PN:cx.PN,PT:cx.PT}:cxRebin(cx,G.Wz),Wz=PZ.W;
+  [['PN',CXP.c1,'notional'],['PT',CXP.c2,'trades']].forEach(function(z,zi){var arr=PZ[z[0]],x0=X1+LG+GAP+zi*(PFW+GAP),lv=cx.LV[z[2]],mx=0,vis=[],g=[];
+    for(var bi=0;bi<arr.length;bi++){var bb=PZ.BINS[bi];if(!arr[bi]||bb+Wz<=ymin+1e-9||bb>=ymax-1e-9)continue;vis.push(bi);if(arr[bi]>mx)mx=arr[bi];}
+    E(<line key={'pax'+zi} x1={x0} x2={x0} y1={T} y2={T+PH} stroke={CXP.grid} strokeWidth={1}/>);
+    vis.forEach(function(bi){var v=arr[bi],b0=PZ.BINS[bi],inva=b0>=lv.val-1e-9&&b0<lv.vah-1e-9,poc=b0>=lv.poc-1e-9&&b0<lv.poc+W-1e-9,y_t=ys(b0+Wz*0.91),hh=Math.max(0.6,ys(b0+0.09*Wz)-y_t);
+      g.push(<rect key={'pb'+zi+'_'+bi} data-cx-pb={b0} data-cx-pv={v} x={x0} y={y_t} width={v/mx*PFW*0.94} height={hh} fill={z[1]} opacity={inva?1:0.33} stroke={poc?CXP.txt:'none'} strokeWidth={poc?1.2:0}/>);});
+    ['vah','val'].forEach(function(kk){g.push(<line key={'pv'+zi+kk} x1={x0} x2={x0+PFW} y1={ys(lv[kk])} y2={ys(lv[kk])} stroke={z[1]} strokeWidth={1.1} strokeDasharray="6 3"/>);});
+    E(<g key={'pg'+zi} data-cx-prof={zi} clipPath={zm?'url(#'+cid+'-p'+zi+')':null}>{g}</g>);
     var tt=[zi?'Trade count by price':'Notional ($) by price',zi?'By trades':'By $ traded',zi?'Trades':'By $',zi?'#':'$'].filter(function(s2){return cxTW(s2,fp)<=PFW-2;})[0]||'';
-    el.push(<text key={'ph'+zi} x={x0+2} y={HT-6} fontSize={fp} fill={CXP.txt2}>{tt}</text>);});
-  // price panel tags: one per line, both colours when the two profiles agree, joined to their line if pushed off it
-  var nv=cx.LV.notional,tvv=cx.LV.trades,same=function(a,b){return Math.abs(a-b)<W/2;},tags=[];
-  [['VAH','vah'],['POC','poc'],['VAL','val']].forEach(function(z){var a=nv[z[1]],b=tvv[z[1]],P=z[0]==='POC';
-    var tx=function(v){return z[0]+' '+(P?band(v):sp(v));},yv=function(v){return ys(P?v+W/2:v);};
-    if(same(a,b))tags.push({y:yv(a),t:tx(a),cols:[CXP.c1,CXP.c2],k:'b'+z[0],b:P});
-    else{tags.push({y:yv(a),t:tx(a),cols:[CXP.c1],k:'n'+z[0],b:P});tags.push({y:yv(b),t:tx(b),cols:[CXP.c2],k:'t'+z[0],b:P});}});
+    E(<text key={'ph'+zi} x={x0+2} y={HT-6} fontSize={fp} fill={CXP.txt2}>{tt}</text>);});
+  // price panel tags: one per line, both colours when the two profiles agree, joined to their line if pushed off it (zoomed: only those in view)
+  var nv=cx.LV.notional,tvv=cx.LV.trades,same=function(a2,b3){return Math.abs(a2-b3)<W/2;},tags=[];
+  [['VAH','vah'],['POC','poc'],['VAL','val']].forEach(function(z){var a2=nv[z[1]],b3=tvv[z[1]],Pq=z[0]==='POC';
+    var tx=function(v){return z[0]+' '+(Pq?band(v):sp(v));},yv=function(v){return ys(Pq?v+W/2:v);};
+    if(same(a2,b3))tags.push({y:yv(a2),t:tx(a2),cols:[CXP.c1,CXP.c2],k:'b'+z[0],b:Pq});
+    else{tags.push({y:yv(a2),t:tx(a2),cols:[CXP.c1],k:'n'+z[0],b:Pq});tags.push({y:yv(b3),t:tx(b3),cols:[CXP.c2],k:'t'+z[0],b:Pq});}});
+  tags=tags.filter(function(tg){return inY(tg.y);});
   tags.forEach(function(tg){tg.h=ftg+5;tg.w=tagW(tg.t,tg.cols.length,ftg,tg.b);});
   var xl=L+12;cxStack(tags,2,T,T+PH).forEach(function(tg){var lc=tg.cols.length>1?CXP.txt2:tg.cols[0],
       x=ax.reduce(function(m,a){return Math.abs(tg.py-a.py)<(tg.h+th)/2+1?Math.max(m,a.R+(Math.abs(a.py-a.y)>0.5?9:4)):m;},xl);   // level with an axis tag: start right of it
@@ -14561,7 +14603,94 @@ function CxPrice(pp){
     top.push(<rect key={'axr'+a.k} data-cx-lbl={a.k} x={a.x0} y={a.py-th/2} width={a.cw} height={th} rx={2} fill={a.fill}/>);
     top.push(<path key={'axp'+a.k} d={'M'+(a.x0+a.cw)+' '+(a.py-th/2)+' L'+(a.x0+a.cw+5)+' '+a.py+' L'+(a.x0+a.cw)+' '+(a.py+th/2)+' Z'} fill={a.fill}/>);
     top.push(<text key={'axt'+a.k} x={a.x0+a.cw-4} y={a.py+ft*0.36} textAnchor="end" fontSize={ft} fontWeight={700} fill={a.fg} textLength={a.tw} lengthAdjust="spacingAndGlyphs">{a.txt}</text>);});
-  return <svg viewBox={'0 0 '+VW+' '+HT} width="100%" data-cx-price="1" style={{display:'block',fontFamily:F}}>{el}{top}</svg>;
+  // consecutive items with the same clip go into one group (no clip when not zoomed, so the page chart draws as before)
+  var grp=[],cur=null;seq.forEach(function(it){var c=zm?it[0]:null;if(!cur||cur.c!==c){cur={c:c,items:[]};grp.push(cur);}cur.items.push(it[1]);});
+  var defs=zm?<defs><clipPath id={cid+'-pp'}><rect x={L} y={T} width={PRW} height={PH}/></clipPath><clipPath id={cid+'-pr'}><rect x={0} y={T} width={VW} height={PH}/></clipPath>
+    {[0,1].map(function(zi){return <clipPath key={zi} id={cid+'-p'+zi}><rect x={X1+LG+GAP+zi*(PFW+GAP)} y={T} width={PFW} height={PH}/></clipPath>;})}</defs>:null;
+  return <svg viewBox={'0 0 '+VW+' '+HT} width="100%" data-cx-price="1" data-cx-band={Wz} style={{display:'block',fontFamily:F}}>{defs}
+    {grp.map(function(gg,gi){return <g key={'G'+gi} clipPath={gg.c?'url(#'+cid+'-'+gg.c+')':null}>{gg.items}</g>;})}{top}</svg>;
+}
+// v712: the price chart full screen, zoomable on time and on price. Touch: drag to move; pinch with the fingers side by side to
+// zoom time, one above the other to zoom price; double-tap to reset. Mouse: wheel zooms both (Shift = price only, Alt = time only),
+// drag moves, double-click resets. Over the profiles a gesture moves or zooms price only. Zoomed in on price, the profiles are
+// re-binned at finer bands (cxPriceGeom picks the band). Rendered into <body>, so no transformed ancestor can break position:fixed.
+function cxBand(w){return '$'+(w<1?cxFix(w,2):cxG(w));}
+function CxZoom(pp){
+  var cx=pp.cx,lvP=pp.live&&isFinite(pp.live.p)?pp.live.p:null;
+  var s1=useState({w:0,h:0}),size=s1[0],setSize=s1[1],s2=useState(null),view=s2[0],setView=s2[1];
+  var boxRef=useRef(null),geoRef=useRef(null),viewRef=useRef(null),ptr=useRef({}),gst=useRef(null),tap=useRef({t:0,x:0,y:0}),raf=useRef(0),pend=useRef(null),closeRef=useRef(pp.onClose);
+  viewRef.current=view;closeRef.current=pp.onClose;
+  var fs=size.w<480?10.5:(size.w<760?11:(size.w<1024?11.5:12.5));
+  var G=size.w>0&&size.h>0?cxPriceGeom(cx,size.w,size.h,fs,lvP,view):null;geoRef.current=G;
+  React.useLayoutEffect(function(){var el=boxRef.current;if(!el)return;
+    var f=function(){var w=el.clientWidth,h=el.clientHeight;setSize(function(o){return o.w===w&&o.h===h?o:{w:w,h:h};});};
+    f();var ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(f):null;if(ro)ro.observe(el);window.addEventListener('resize',f);window.addEventListener('orientationchange',f);
+    return function(){if(ro)ro.disconnect();window.removeEventListener('resize',f);window.removeEventListener('orientationchange',f);};},[]);
+  // page scroll off while open; Esc, leaving full screen (Android back) or the browser's back button close it
+  useEffect(function(){var ov=document.body.style.overflow;document.body.style.overflow='hidden';
+    var entered=!!document.fullscreenElement,onFs=function(){if(document.fullscreenElement)entered=true;else if(entered)closeRef.current();};
+    var onKey=function(e){if(e.key==='Escape')closeRef.current();},onPop=function(){closeRef.current(true);};
+    window.addEventListener('keydown',onKey);document.addEventListener('fullscreenchange',onFs);window.addEventListener('popstate',onPop);
+    return function(){document.body.style.overflow=ov;window.removeEventListener('keydown',onKey);document.removeEventListener('fullscreenchange',onFs);
+      window.removeEventListener('popstate',onPop);cancelAnimationFrame(raf.current);raf.current=0;};},[]);
+  // the view is kept inside the whole window, at least 6 candles and 1/80 of the price range; the whole window = null
+  var clampV=function(v){var g=geoRef.current;if(!g||!v)return null;var fx=g.X1-g.X0,fy=g.Y1-g.Y0;
+    var sx=Math.min(fx,Math.max(Math.min(fx,6),v.x1-v.x0)),sy=Math.min(fy,Math.max(Math.max(fy/80,0.04),v.y1-v.y0));
+    if(sx>=fx-1e-9&&sy>=fy-1e-9)return null;
+    var x0=Math.max(g.X0,Math.min(g.X1-sx,(v.x0+v.x1)/2-sx/2)),y0=Math.max(g.Y0,Math.min(g.Y1-sy,(v.y0+v.y1)/2-sy/2));
+    return {x0:x0,x1:x0+sx,y0:y0,y1:y0+sy};};
+  var cur=function(){var g=geoRef.current,v=raf.current?pend.current:viewRef.current;return v||(g?{x0:g.X0,x1:g.X1,y0:g.Y0,y1:g.Y1}:null);};
+  var setV=function(v){pend.current=clampV(v);if(!raf.current)raf.current=requestAnimationFrame(function(){raf.current=0;setView(pend.current);});};
+  var rel=function(e){var r=boxRef.current.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
+  var begin=function(){var pts={};Object.keys(ptr.current).forEach(function(id){pts[id]=ptr.current[id];});var g=gst.current||{};
+    gst.current={n:Object.keys(pts).length,pts:pts,view:cur(),geo:geoRef.current,moved:!!g.moved,t0:g.t0||Date.now(),p0:g.p0};};
+  var onDown=function(e){if(e.button>0)return;try{boxRef.current.setPointerCapture(e.pointerId);}catch(x){}
+    var p=rel(e);if(!Object.keys(ptr.current).length)gst.current={moved:false,t0:Date.now(),p0:p};ptr.current[e.pointerId]=p;begin();e.preventDefault();};
+  var onMove=function(e){if(!ptr.current[e.pointerId])return;ptr.current[e.pointerId]=rel(e);var g=gst.current;if(!g||!g.view||!g.geo)return;
+    var ids=Object.keys(g.pts),G0=g.geo,v=g.view,sx=v.x1-v.x0,sy=v.y1-v.y0;
+    if(g.n===1){var a0=g.pts[ids[0]],a=ptr.current[ids[0]];if(!a)return;var dx=a.x-a0.x,dy=a.y-a0.y;if(!g.moved&&Math.abs(dx)+Math.abs(dy)>6)g.moved=true;if(!g.moved)return;
+      var ox=a0.x>G0.XR?0:dx*sx/G0.PRW;setV({x0:v.x0-ox,x1:v.x1-ox,y0:v.y0+dy*sy/G0.PH,y1:v.y1+dy*sy/G0.PH});}
+    else if(g.n>=2){var A0=g.pts[ids[0]],B0=g.pts[ids[1]],A=ptr.current[ids[0]],B=ptr.current[ids[1]];if(!A||!B)return;g.moved=true;
+      var dx0=Math.abs(A0.x-B0.x),dy0=Math.abs(A0.y-B0.y),dx1=Math.abs(A.x-B.x),dy1=Math.abs(A.y-B.y);
+      var fx=dx0>40?dx1/dx0:1,fy=dy0>40?dy1/dy0:1;if(dx0<=40&&dy0<=40){var d0=Math.hypot(dx0,dy0);fx=fy=d0>0?Math.hypot(dx1,dy1)/d0:1;}
+      var m0={x:(A0.x+B0.x)/2,y:(A0.y+B0.y)/2},m1={x:(A.x+B.x)/2,y:(A.y+B.y)/2},onProf=m0.x>G0.XR;if(onProf)fx=1;
+      var sx1=sx/Math.max(0.05,fx),sy1=sy/Math.max(0.05,fy),x0n=onProf?v.x0:v.x0+(m0.x-G0.L)/G0.PRW*sx-(m1.x-G0.L)/G0.PRW*sx1;
+      var y1n=v.y1-(m0.y-G0.T)/G0.PH*sy+(m1.y-G0.T)/G0.PH*sy1;
+      setV({x0:x0n,x1:x0n+sx1,y0:y1n-sy1,y1:y1n});}};
+  var onUp=function(e){if(!ptr.current[e.pointerId])return;delete ptr.current[e.pointerId];var g=gst.current;
+    if(!Object.keys(ptr.current).length){
+      if(g&&!g.moved&&Date.now()-g.t0<300&&g.p0){var t=Date.now(),lt=tap.current;   // a tap; two within 350 ms = reset
+        if(t-lt.t<350&&Math.abs(g.p0.x-lt.x)<30&&Math.abs(g.p0.y-lt.y)<30){setV(null);tap.current={t:0,x:0,y:0};}else tap.current={t:t,x:g.p0.x,y:g.p0.y};}
+      gst.current=null;}
+    else begin();};
+  useEffect(function(){var el=boxRef.current;if(!el)return;
+    var onW=function(e){e.preventDefault();var g=geoRef.current,v=cur();if(!g||!v)return;var p=rel(e),sx=v.x1-v.x0,sy=v.y1-v.y0;
+      var f=Math.exp(-(e.deltaMode===1?e.deltaY*33:e.deltaY)*0.0015),onProf=p.x>g.XR,fx=(onProf||e.shiftKey)?1:f,fy=e.altKey?1:f,sx1=sx/fx,sy1=sy/fy;
+      var x0n=onProf?v.x0:v.x0+(p.x-g.L)/g.PRW*(sx-sx1),y1n=v.y1-(p.y-g.T)/g.PH*(sy-sy1);
+      setV({x0:x0n,x1:x0n+sx1,y0:y1n-sy1,y1:y1n});};
+    el.addEventListener('wheel',onW,{passive:false});return function(){el.removeEventListener('wheel',onW);};},[]);
+  var zoomBy=function(f){var v=cur();if(!v)return;var mx=(v.x0+v.x1)/2,my=(v.y0+v.y1)/2,sx=(v.x1-v.x0)/f,sy=(v.y1-v.y0)/f;setV({x0:mx-sx/2,x1:mx+sx/2,y0:my-sy/2,y1:my+sy/2});};
+  var Wz=G?G.Wz:cx.W;
+  useEffect(function(){try{window.__cxZoom={view:view,Wz:Wz,size:size,geo:G?{L:G.L,T:G.T,PH:G.PH,PRW:G.PRW,PFW:G.PFW,XR:G.XR,LG:G.LG,GAP:G.GAP,X0:G.X0,X1:G.X1,Y0:G.Y0,Y1:G.Y1,v:G.v}:null};}catch(e){}});
+  var touch=typeof window!=='undefined'&&(('ontouchstart' in window)||navigator.maxTouchPoints>0);
+  var hint=touch?(size.h>size.w?'Turn your phone sideways for a wider chart. ':'')+'Drag to move. Pinch side to side = time, up and down = price. Double-tap to reset.'
+    :'Scroll to zoom (Shift = price only, Alt = time only). Drag to move. Double-click to reset.';
+  var zb={minWidth:38,height:32,padding:'0 10px',background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.txt2,borderRadius:6,fontSize:15,fontWeight:700,cursor:'pointer',lineHeight:'30px'};
+  return ReactDOM.createPortal(<div data-testid="cx-zoom" style={{position:'fixed',left:0,top:0,right:0,bottom:0,zIndex:10000,background:CXP.surf,color:CXP.txt,display:'flex',flexDirection:'column',fontFamily:F}}>
+    <div style={{flex:'none',display:'flex',flexWrap:'wrap',alignItems:'center',gap:'3px 8px',padding:'4px 8px',borderBottom:'1px solid '+CXP.grid}}>
+      <button data-cx-zbtn="close" onClick={function(){closeRef.current();}} aria-label="Close" style={zb}>{'✕'}</button>
+      <b style={{fontSize:13}}>{cx.sym+' · '+pp.lookLabel}</b>
+      <span data-cx-zband style={{fontSize:11.5,color:Wz<cx.W?CXP.c1:CXP.txt2,fontWeight:Wz<cx.W?700:400}}>{'Profile bands '+cxBand(Wz)+(Wz<cx.W?' (finer while zoomed; page '+cxBand(cx.W)+')':'')}</span>
+      <span style={{flex:'1 1 0'}}/>
+      <button data-cx-zbtn="out" onClick={function(){zoomBy(1/1.6);}} aria-label="Zoom out" style={zb}>{'−'}</button>
+      <button data-cx-zbtn="in" onClick={function(){zoomBy(1.6);}} aria-label="Zoom in" style={zb}>{'+'}</button>
+      <button data-cx-zbtn="reset" onClick={function(){setV(null);}} style={Object.assign({},zb,{fontSize:12.5})}>Reset</button>
+      <div data-cx-zhint style={{flex:'1 1 100%',fontSize:10.5,color:CXP.txt2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{hint}</div>
+    </div>
+    <div ref={boxRef} data-testid="cx-zoom-box" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+      style={{flex:'1 1 auto',minHeight:0,position:'relative',overflow:'hidden',touchAction:'none',userSelect:'none',WebkitUserSelect:'none',cursor:'grab'}}>
+      {G&&<CxPrice cx={cx} vw={size.w} ht={size.h} fs={fs} live={pp.live} view={view} cid="z"/>}
+    </div></div>,document.body);
 }
 var CX_GUIDE=[["THE PRICE CHART", "Daily candles", "One candle a day. The body runs from the open to the close: hollow green = closed above the open, filled red = closed below it. The thin wick shows the day's high and low. The dotted grey line is the last close (or the price now, during a session).", "Read the trend and the size of the daily swings. Long wicks mark prices that were tried and rejected in the day."], [null, "Volume profiles (the two side panels; blue and orange lines)", "How many dollars (blue) and how many trades (orange) changed hands at each price over the whole window. POC is the busiest price band. VAH and VAL fence in the middle 70% of the activity, the value area; the darker bars sit inside it.", "While price stays inside the value area it tends to drift back to the POC, and VAH and VAL often act as resistance and support. A close outside the value area that holds means a new price is being accepted. Where blue and orange differ, big tickets and the crowd of small trades are busiest at different prices."], [null, "Fibonacci retracement (brown dashed lines, gold band)", "The window's main swing, from its high to its low (or low to high), cut at 23.6, 38.2, 50, 61.8 and 78.6%. The gold band is 50 to 61.8%.", "Levels where a bounce or a pullback often pauses or turns. Places to watch, not tested signals."], [null, "Anchored VWAPs (three coloured lines, dot = latest)", "The average price paid by everyone who bought since a chosen point: the start of the window, its high and its low (or its biggest opening gap when the low is very recent).", "Price above a line: the average buyer since that point is in profit, which tends to give support. Below it: they are at a loss, and selling at break-even can cap rallies. Taking back the line anchored at the high says the fall has been absorbed."], [null, "Moving averages (grey = 20-day, black = 50-day)", "The average close of the last 20 and the last 50 sessions, with their latest values in the legend.", "Price above a rising 20-day average = a short-term uptrend; below a falling one = a downtrend. The 50-day is the slower trend. A close back above the 20-day is the first trend-level sign that a turn is real. On the four lists the averages, their order and their crosses did not forecast direction (EXP-0167), but below the 50-day daily ranges ran 8-15% larger."], [null, "Next-session boxes (right edge of the price chart)", "After the close: grey = \u00b11 ATR, the average daily range over 14 days; gold = the move the options market is pricing for the next session. During a session they show the lab's 9 am fan and its latest update instead: the 80% range for today's close.", "A realistic range to plan around. The lab's fans are tested forecasts, scored every day; ATR is a rule of thumb."], ["VOLUME AND PARTICIPATION", "Averages on these panels and on net buying", "Gold = 3-day, violet = 5-day, black = 20-day, each labelled at the right with its latest value. They use finished sessions only. The right-hand title gives the gaps: 3-day vs 5-day and 5-day vs 20-day.", "3-day above 5-day above 20-day = building. The reverse = fading. The 3-day line turns first."], [null, "Dollar volume", "The money traded each day: shares x the day's average price. Green bar = up day, red = down day; hatched = today so far.", "Shows whether interest is growing. Dollars, not shares: when the price falls, the share count rises even if no more money is moving. A healthy rise has more dollars on up days than on down days (the ratio is in the readings)."], [null, "Trades per day", "The number of separate trades each day.", "More trades = more people taking part. Trades rising while the average size falls = small traders piling in."], [null, "Average trade size", "Dollar volume divided by the number of trades. The orange line is each day.", "A rising size suggests bigger players (funds) are more active; a falling size points to small traders. Note which way the price moves when the size jumps."], ["FLOWS", "On-balance volume in $ (violet; dashed = 20-day average)", "A running total: add the day's dollar volume when it closes above the previous close, subtract it when it closes below. It starts at 0 at the left edge.", "The slope shows whether money comes in on up days or down days. Crossing above the dashed line = buying pressure building; below it = fading. On-balance volume rising while the price falls (or the reverse) is a divergence that often comes before a turn."], [null, "Money flow in $ (Chaikin; bars 20-day, violet line 5-day)", "Each day scores from +1 (closed at its high) to -1 (closed at its low), weighted by its dollar volume, then averaged over 20 days (bars) and 5 days (line). The dotted lines at \u00b10.1 mark strong readings.", "Positive = closes near the highs on heavy money (buyers in control); negative = closes near the lows. The 5-day line turns first: crossing up through the bars is an early sign of buyers returning."], [null, "Net buying inside the day ($ a day and % of $ traded)", "Each trade is matched to the bid and ask at that moment: above the middle = a buyer paying up (a buy), below = a seller hitting the bid (a sell). Net buying = buys minus sells in dollars; the % divides by all dollars traded. Very busy names use the simpler tick rule instead (a trade above the previous trade = a buy).", "Shows who was pushing during the day. Steady negatives = sellers in charge. The 3-day line rising above the 5-day and 20-day = selling easing or buying taking over; the readings box gives the gaps in points. It describes what happened, not what comes next."], [null, "Buy vs sell trades (number; bars = each day, lines = 3-, 5- and 20-day)", "The same classified trades as net buying, counted instead of weighed: buy trades minus sell trades, as a % of all of them. Every trade counts once, whatever its size.", "Compare with net buying: many buy trades but net selling in $ = many small buyers against fewer, larger sellers (and the reverse). It counts trades, not people: one big order is often sliced into many prints."], [null, "Net buying by trade size (blue = trades of $100k+, orange = under $10k)", "Net buying worked out separately for big prints ($100,000 or more each) and small ones (under $10,000), each as a % of the dollars traded in that size. Dots = each day, bold = 5-day, dashed = 20-day; the title gives the big prints' share of all dollars traded.", "Big and small pulling the same way = broad pressure; big buying while small sells (or the reverse) = larger players taking the other side of the crowd. Big orders are often split into small prints, so blue shows only the part of institutional flow that trades in one piece. Description, not tested as a forecast."], ["OPTIONS", "Put / call volume (orange; black line = 10-day average)", "Put contracts traded divided by call contracts traded, expiries up to 60 days out.", "Above 1 = more puts (hedging or bets on a fall); below about 0.7 = calls dominate (bets on a rise). Extremes often come near turning points, so read the bar against the 10-day line, not alone."], [null, "Options skew (violet dots; bold line = 5-day)", "The implied volatility of a 25-delta put minus that of a 25-delta call, on the first expiry at least 7 days out, in volatility points.", "Positive = traders pay extra for protection against a fall. Rising skew = fear building; falling skew = calm returning or upside being chased."], ["MOMENTUM", "MACD (12, 26, 9)", "The 12-day average price minus the 26-day average (both exponential), in violet. The dashed signal line is its 9-day average; the bars are the gap between the two.", "Crossing above the signal = momentum turning up; below = turning down. Above zero = the short-term trend is up. Shrinking bars = momentum fading before a cross."], [null, "TTM squeeze (dots on the zero line; bars = momentum)", "Shows when the price is coiling. The squeeze is on (black dots) when the Bollinger bands (20-day average \u00b1 2 standard deviations) sit inside the Keltner channel (20-day average \u00b1 1.5 average daily ranges): the swings have gone unusually quiet. Hollow dots = off. A large green or red dot marks the day it fired: the first day off after a squeeze, coloured by the momentum. The bars are momentum: where the close sits against the middle of its 20-day range, smoothed with a 20-day straight-line fit. Strong green = above zero and rising; light green = above zero but falling; strong red = below zero and falling; light red = below zero but rising (the same four states as the cyan, blue, red and yellow bars on Thinkorswim).", "Quiet spells tend to end in a bigger move. When the squeeze fires, the bars hint at the direction: above zero and rising = up, below zero and falling = down. Light bars warn the push is fading. Many traders wait for the fire rather than guess during the squeeze. The lab has not tested it."], [null, "RSI (14, Wilder)", "The balance of up moves and down moves over 14 days, on a 0-100 scale.", "Above 70 = stretched up (overbought), below 30 = stretched down (oversold), 50 = the midline. A higher RSI low while the price makes a lower low is a positive divergence."], ["READINGS", "Readings box (right of the panels)", "The latest value of every panel in words and numbers, with the 3-, 5- and 20-day comparisons.", "The quick read on a phone: start here, then check the panel behind any line that stands out."], [null, "Regime line (second line of the readings)", "Two parts. The trend state, from the 20- and 50-day averages: uptrend = price above a rising 20-day and the 20-day above the 50-day; pullback = price below the 20-day while the 20-day is above the 50-day; recovery = price above the 20-day while the 20-day is below the 50-day; downtrend = price below a falling 20-day and the 20-day below the 50-day; sideways = anything else. Then the lab's volatility label (compression, normal, elevated or extreme) and its days in that label, with the exit-rule label when it differs. SNXX shows Sandisk's label, as it is 2x Sandisk; names without a validated model, such as recent listings, show none.", "The volatility label is tested: it ranks the next day's volatility correctly and its shift warnings flag most changes about 3 sessions early, so it tells you how big moves are likely to be. The trend state only describes: direction did not carry over from one period to the next (D-048)."], [null, "Momentum scorecard (first line of the readings)", "12 checks, each up or down. State (7): close vs the 20-day average, that average's slope over 5 sessions, MACD vs zero, RSI vs 50, the TTM bars above or below zero, 20-day money flow (beyond \u00b10.05) and 20-day net buying. Turn (5): MACD vs its signal, the TTM bars rising or falling, 5-day vs 20-day money flow, on-balance volume vs its 20-day average, and 5-day vs 20-day net buying.", "State says where momentum is; Turn says which way it is changing. State mostly down with Turn mostly up = a turn is starting (confirmed when the State checks follow); both up = positive and strengthening; State up with Turn down = starting to fade. It describes; the lab's momentum and ranking rules did not forecast (EXP-0191, EXP-0192)."], ["PUTTING IT TOGETHER", "When momentum is building", "The momentum scorecard counts these for you. Buying is building when several agree: price above a rising 20-day average; net buying 3-day above 5-day above 20-day; the 5-day money flow line above its bars and rising through 0; on-balance volume above its dashed line; dollar volume higher on up days; MACD above its signal; a TTM squeeze firing with momentum above zero and rising; RSI rising through 50; price above the anchored VWAPs. The mirror image says selling is building. One reading on its own is weak.", "The lab's fans and touch odds are tested forecasts, scored every day. The other panels describe what has happened; the lab has not tested them as forecasts."]];
 
@@ -14585,7 +14714,18 @@ function ChartExportPage(p){
   var s7=useState(false),showGuide=s7[0],setShowGuide=s7[1];
   var s8=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s8[0],setWinW=s8[1];
   var s9=useState(null),live=s9[0],setLive=s9[1];   // v710: the last trade {sym,p,t,feed} or {sym,none}
+  var s10=useState(false),zoomOpen=s10[0],setZoomOpen=s10[1];   // v712: the price chart full screen (CxZoom)
   var reqRef=useRef(0);
+  // v712: open full screen. On a touch device also ask for browser full screen and, if the phone is upright, landscape (Android
+  // Chrome grants both on a tap; elsewhere the overlay still covers the window). A history entry makes the back button close it.
+  var openZoom=function(){if(zoomOpen)return;setZoomOpen(true);try{history.pushState({cxz:1},'',location.href);}catch(e6){}
+    var touch=('ontouchstart' in window)||navigator.maxTouchPoints>0,de=document.documentElement;
+    if(touch&&de.requestFullscreen&&!document.fullscreenElement){try{var pr=de.requestFullscreen({navigationUI:'hide'});
+      if(pr&&pr.then)pr.then(function(){try{if(screen.orientation&&screen.orientation.lock&&/portrait/.test(screen.orientation.type))screen.orientation.lock('landscape').catch(function(){});}catch(e7){}}).catch(function(){});}catch(e8){}}};
+  var closeZoom=function(fromPop){setZoomOpen(false);
+    try{if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();}catch(e9){}
+    try{if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(function(){});}catch(e10){}
+    if(fromPop!==true){try{if(history.state&&history.state.cxz)history.back();}catch(e11){}}};
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
   var phone=winW<760,wide=winW>=1024,FS=winW<480?10.5:(winW<760?11:(winW<1024?11.5:12.5));   // chart text in px (v707: charts drawn at their real width)
   var alp=function(path){return fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':path,'X-Alpaca-Base':'data'}})
@@ -14755,13 +14895,19 @@ function ChartExportPage(p){
       {status&&<div data-testid="cx-status" style={{marginTop:8,fontSize:12.5,color:C.gold}}>{status}</div>}
       {err&&<div data-testid="cx-error" style={{marginTop:8,fontSize:12.5,color:C.warn}}>{err}</div>}
     </div>
+    {cx&&zoomOpen&&<CxZoom cx={cx} live={liveOk} lookLabel={({D:'daily',W:'weekly',M:'monthly'})[cx.unit]+', '+CX_LOOKS[cx.look||look].label.toLowerCase()} onClose={closeZoom}/>}
     {cx&&<div data-testid="cx-chart">
       <div style={paper}>
         <div data-testid="cx-suptitle" style={{fontWeight:700,fontSize:phone?13:15,padding:'2px 4px'}}>{cx.SUP}</div>
-        <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, '+cx.barMin+'-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL); POC = most-traded $'+cxG(cx.W)+' band. Alpaca SIP, split/dividend adjusted.'}</div>
-        <div style={{fontSize:phone?11:12.5,fontWeight:600,padding:'0 4px'}}>{({D:'Daily',W:'Weekly',M:'Monthly'})[cx.unit]+' candles (hollow = up '+cx.un+'); blue lines = $ traded profile, orange = trade count'+(cx.partial?'; the last candle is the '+cx.un+' so far':'')}</div>
+        <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, '+cx.barMin+'-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL, dashed); POC = most-traded $'+cxG(cx.W)+' band (outlined). Alpaca SIP, split/dividend adjusted. Tap the chart for full screen: zoom in on price for finer bands.'}</div>
+        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:'4px 10px',padding:'0 4px'}}>
+          <div style={{fontSize:phone?11:12.5,fontWeight:600}}>{({D:'Daily',W:'Weekly',M:'Monthly'})[cx.unit]+' candles (hollow = up '+cx.un+'); blue lines = $ traded profile, orange = trade count'+(cx.partial?'; the last candle is the '+cx.un+' so far':'')}</div>
+          <button data-testid="cx-zoom-open" onClick={openZoom} style={{display:'inline-flex',alignItems:'center',gap:6,background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.txt2,borderRadius:6,padding:'5px 10px',fontSize:12.5,fontWeight:700,cursor:'pointer'}}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke={CXP.txt} strokeWidth="1.6"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg>{'Full screen · zoom'}</button>
+        </div>
         {nowStrip}
-        <CxFit h={560} render={function(w){return <CxPrice cx={cx} vw={w} fs={FS} live={liveOk}/>;}}/>
+        <div data-testid="cx-price-tap" onClick={openZoom} title="Tap for full screen and zoom" style={{cursor:'zoom-in'}}>
+          <CxFit h={560} render={function(w){return <CxPrice cx={cx} vw={w} fs={FS} live={liveOk}/>;}}/></div>
         <div style={{display:'flex',flexWrap:'wrap',gap:'4px 14px',padding:'6px 4px 2px',fontSize:phone?10.5:11.5}}>
           {legend.map(function(lg,li){return <span key={li} style={{display:'inline-flex',alignItems:'center',gap:5}}>
             <svg width="22" height="10">{lg[2]==='box'?<rect x="3" y="1" width="16" height="8" fill={CXP.grid} stroke={lg[1]} strokeWidth="0.9"/>:<line x1="1" x2="21" y1="5" y2="5" stroke={lg[1]} strokeWidth="1.8" strokeDasharray={lg[2]}/>}</svg>{lg[0]}</span>;})}
