@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v710 · Nov 23 2026
+**Status at last update:** v711 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -992,6 +992,11 @@ live app and inspect it:
 - **Docs that assert facts go stale.** This file's predecessor sat at v261 while the
   app hit v554. Docs must teach verification (§1), and §9/§10 must be updated as
   part of the change, never afterwards.
+- **A reading with a fixed horizon must not be computed inside the window** (v711). The lab's chart takes "last 10 sessions"
+  of on-balance volume, "5 sessions ago" of money flow and the squeeze's length from the window arrays, so in a window shorter
+  than the horizon the label stops being true (5-day window: OBV over 4 sessions, money flow "nan", squeeze capped at 5). Take
+  them from the whole fetched history; differences of a running total do not depend on where it starts, so long windows are
+  unchanged. Readings that are *about* the window ("since the window start") stay window-based.
 - **An EWM remembers where it started, and on long candles that memory is long** (v706). A 26-period EWM keeps
   `(25/27)^k` of its starting point after k candles: ~1e-6 after the lab's ~180 daily warm-up sessions, but ~1% after 60
   monthly candles, so monthly MACD/RSI depended on how much history was fetched. Size the warm-up in candles, not days
@@ -1376,7 +1381,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v710** (Nov 23 2026): Chart Export shows the **previous close and the price now** (the last trade, refreshed every 30 s)
+**Current: v711** (Nov 23 2026): Chart Export gains look-backs of **the previous day, 3, 5 and 10 days and 1 month**, all on daily
+candles (the user's choice: finer candles would skew the bigger picture). See the v711 entry. **v710** (Nov 23 2026): Chart Export shows the **previous close and the price now** (the last trade, refreshed every 30 s)
 on the price chart and in a line above it, and the ATR boxes sit above the value-area boxes. See the v710 entry. **v709** (Nov 23 2026): Chart Export's price chart **starts 44 px from a phone's edge instead of 76** (left gutter
 sized by the tick labels only), and labels are measured by the same SVG engine that draws them. See the v709 entry. **v708** (Nov 23 2026): Chart Export gains **ATR % and ATR $ boxes** (14 / 5 / 3 / previous day) under the chart.
 See the v708 entry. **v707** (Nov 23 2026): Chart Export is **legible on every device**: charts drawn at their real width with px
@@ -1418,6 +1424,50 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v711 — Chart Export: look-backs of the previous day, 3, 5 and 10 days and 1 month, on daily candles (Nov 23 2026)
+
+**User request:** "add look back periods to additionally 1 month, 10 days, 5 days, 3 days, previous day". Asked about intraday
+candles for the short ones, the user chose daily for all: "I don't want finer candles because it's going to skew the overall data
+for the bigger picture, so just stick to daily candles for every look back period."
+
+**Changes (page only).**
+- `CX_LOOKS` gains `1d` Previous day (1 session), `3d`, `5d`, `10d` and `1m` (21 sessions), daily candles only; pills in order
+  Previous day ... 5 years. Weekly now needs 3 months or more and monthly 1 year or more (`CX_NEED` says so on the disabled pill);
+  choosing Weekly on a short look-back moves to 3 months, Monthly to 1 year.
+- `cxCompute`, short-window fixes (none changes a window of 11 sessions or more):
+  - the lab's "low within the last 3 sessions -> largest gap" anchor rule needs 2 sessions: skipped at N = 1 (the lab itself
+    fails there, `idxmax` of an empty series);
+  - on-balance volume "last 10 sessions", money flow "5 sessions ago" and the squeeze's length come from the whole history, so
+    they mean what their labels say (lesson in §5.8);
+  - "last session (20 Nov 2026)" instead of "last 1 sessions (20 Nov - 20 Nov 2026)".
+- Drawing: every candle gets a date label up to 12 candles; candle and bar widths capped (2.4 x font); a single-point line (an
+  average over one candle) is a dot; the ±1 ATR box is capped in width and the price range takes it in (a 1-day range can be
+  smaller than the ATR); Fibonacci labels spaced by their real text height (they touched on BIL's 1-day chart).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0; done before 8 pm ET, when the page and
+the lab end on the same session):
+- **Against the lab's own chart** (its `levels_chart.py` run for N = 3, 5, 10, 21): AMZN, NVDA, SNXX 3 days; AMZN, F 5 days;
+  AMZN, NVDA, SNXX 10 days; AMZN, F 1 month. Every series within 1e-12; title, panel titles, profiles, value areas, Fibonacci,
+  AVWAPs and scorecard identical. Differences are only the intended ones: OBV over 10 sessions (the lab used N - 1), money flow
+  5 sessions ago (the lab printed nan), and the regime line (labels read from AQA's table vs the lab's local copy). The OBV and
+  money-flow figures equal the lab's own 1-month (N = 21) run, where its window covers the horizon.
+- **Previous day** (no lab output to compare): AMZN, F, SNXX, BIL against Alpaca's daily bar and a Python recompute from the
+  1-minute bars: candle, bin width, Fibonacci levels and direction, both profiles, value areas, all three AVWAPs and their anchor
+  minutes: 0 problems.
+- Long windows unchanged: the 8 saved oracles (1 year daily x 6, SPY 6m, TSLA 3m) differ only in the regime line, as before.
+- Layout: AMZN 1d / 3d / 10d / 1m, F 1d, BIL 1d, SNXX 5d plus AMZN 1y, NVDA W 3y, SPY M 5y, TSLA D 5y at 375 / 390 / 768 /
+  1280: 0 overlaps, 0 outside, no sideways scroll (BIL 1d's Fibonacci labels touched on the first run; fixed and re-checked).
+- UI, 15 of 15 new: pill order; 1 / 3 / 5 / 10 / 21 candles; Weekly from 1 month -> 3 months; Monthly from 5 days -> 1 year;
+  the disabled pills and their reasons; previous day then 5 years clicked fast ends on 5 years and the reverse; 390 px; and the
+  existing 11 of 11.
+
+**Process note.** The work waited on a branch (`wip/v711-short-lookbacks`) while the candle question was open: a push to main
+deploys, and the session's stop hook asks for every commit to be pushed, so a branch is how unfinished work is kept safe without
+going live (§11c).
+
+FULL SWEEP: app_v710 → app_v711, banner v711, package.json 7.1.1 + lock (both copies), build clean, preflight 0 failures
+0 warnings.
 
 ### v710 — Chart Export: previous close and the price now on the chart; ATR boxes above the value-area boxes (Nov 23 2026)
 
@@ -4133,7 +4183,9 @@ check the code, not the market.
 > then a disk stall (shared CPU, ≤0.5 GB RAM, swap, IO burst budget). Load reduction (§8y) lowers the
 > odds, but it does not remove the cause. **The fix is Micro compute (1 GB)**: Pro is $25/mo including a
 > $10 compute credit; with three projects in the org, about $45/mo unless AQA moves to its own org.
-> The user chose to stay on free for now. The flat ~450 MB/h checkpoint "distance" is `archive_timeout
+> The user chose to stay on free for now. **Seen again Nov 24 2026 01:00-02:30 UTC** (20:00-21:30 ET, the screener / chop-scan /
+> cycles window): checkpoints writing 400-3,300 buffers took 40-270 s, and at 02:29 UTC table reads and `get_app_client_keys`
+> timed out (the app hangs at startup), while `get_project` still said ACTIVE_HEALTHY. The flat ~450 MB/h checkpoint "distance" is `archive_timeout
 > = 2min` WAL padding, not real writes.
 >
 > **NEW (Oct 29 2026) — four manual SQL tools still assume EDT:** `pace_fetch`, `backfill_fetch`,
@@ -4653,6 +4705,8 @@ installed but not authenticated; call one of its tools to find out.
 Every Worker reaches production through `.github/workflows/`, using repo secrets
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
+- **Work that must not go live yet goes on a branch** (v711): only a push to `main` deploys, and the session's stop hook asks for
+  every commit on `main` to be pushed. Commit it to a `wip/...` branch and push that; fast-forward `main` when it is decided.
 - **`deploy.yml`** — fires on **every push to main**, builds the app and deploys **five** Workers:
   `alpha-quant-analytics`, `tipranks-proxy`, `alpha-quant-api`, `alpaca-proxy`, `edgar-proxy`.
 - **`deploy-predict.yml`** — path-filtered to `predict-api.js` / `wrangler-predict.toml`.
