@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v715 · Nov 24 2026
+**Status at last update:** v716 · Nov 24 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -965,6 +965,12 @@ live app and inspect it:
   the ticks, and Fib labels against each other, but never price tags against Fib labels, so a POC tag covering a Fib label at 320 px went
   unseen until a new label shared that column. When adding a label group, check it against every group, and add the pairs that were
   never checked. And never append a `//` comment to a line by script (sed, Python): it swallows the rest of the line (v712, v715).
+- **Checking a PDF made from a page** (v716): a pixel diff of the PDF raster against a screenshot mostly measures antialiasing (Chrome
+  draws a 1 px line at a half pixel as two pale rows, poppler as one full-colour row: 3-4% of pixels "differ" on a correct export). Prove
+  the content instead: every character of the page's text (HTML `innerText` plus SVG `<text>`), whitespace removed, against `pdftotext`
+  (also whitespace removed: line breaks split words like "20-" / "day" differently), the page's own values found in it, glyph coverage
+  of the embedded fonts (fontTools cmap), then look at zoomed side-by-sides. **svg2pdf.js reads colours only as `#rgb`, `#rrggbb`,
+  `rgb()` and `rgba()`**; React writes `#rrggbbaa` as given, so convert those first or faded fills come out wrong.
 - **Gesture probes:** keep every synthetic finger on the screen (a 240 px pinch on a 390 px portrait screen sent one off it and the
   zoom-out silently did nothing), and never append a `//` comment to a one-line statement with `sed`: it comments out the rest of the
   line (v712 lost four pinch-outs that way and reported a defect that did not exist).
@@ -1402,7 +1408,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v715** (Nov 24 2026): Chart Export's grey next-session range box carries **price tags for its top and bottom**, right of
+**Current: v716** (Nov 24 2026): Chart Export gains an **Export PDF** button: the chart as drawn, at laptop width, as one vector page
+(text you can select, JetBrains Mono embedded), made in the browser. See the v716 entry. **v715** (Nov 24 2026): Chart Export's grey next-session range box carries **price tags for its top and bottom**, right of
 the box. See the v715 entry. **v714** (Nov 24 2026): Chart Export's ATR boxes show the **date under "Prev day"**, and a new box gives the **previous
 day's high and low** for regular hours and for 4 am-8 pm. See the v714 entry. **v713** (Nov 23 2026): Chart Export draws the **100- and 200-day moving averages** (teal, navy) on every candle size,
 and date axes keep their year labels on a phone. See the v713 entry. **v712** (Nov 23 2026): Chart Export's price chart gives the **volume profiles 1.5x the room** (no wasted headroom, no tags
@@ -1450,6 +1457,45 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v716 — Chart Export: Export PDF (Nov 24 2026)
+
+**User request** (24 Nov, 01:33 ET): "add the export chart button as a PDF" (phase 1b in §10).
+
+**What it does.** An **Export PDF** button beside "Full screen · zoom" downloads `SYM_daily_1y_YYYY-MM-DD.pdf`: the whole chart as
+drawn (header, Now line, price chart, legend, ATR / high-low / value-area boxes, every panel, readings, the guide opened, footer with
+the export time in ET), **one tall vector page** (828 pt wide, ~3,600-3,800 pt tall), text selectable, ~210-360 KB, ~1 s (the first
+export also loads ~1.8 MB of tools and fonts, cached afterwards). The same desktop layout from a phone or a laptop.
+- **How** (`cxPdfExport`, `cxPdfBuild`): the chart content moved into a component `CxSheet` (the page renders it as before); the
+  export renders a second copy off-screen (`position:fixed; left:-40000px`, 1,068 px wide = the chart on a laptop, `winW` 1280, guide
+  open, no buttons or tap hints, "updates every 30 s" dropped), waits for every `CxFit` chart and `document.fonts.ready`, then walks
+  its DOM: each `<svg>` through **svg2pdf.js 2.5.0**, each box's background and borders (rounded, one-sided borders clipped to the
+  corners) and each laid-out line of text through **jsPDF 3.0.1** at the browser's own positions (Range rects; the baseline from a
+  zero-height inline-block probe per font), in **JetBrains Mono** 400 / 600 / 700 / 800 / italic from the font's release files
+  (jsdelivr `JetBrains/JetBrainsMono@v2.304`), embedded as Identity-H. Libraries: cdnjs (jsPDF) and jsdelivr (svg2pdf), loaded on
+  the first click only. 1 px = 0.75 pt (scaled down if a page would pass 14,000 pt).
+- `#rrggbbaa` colours in the SVGs are rewritten as `rgba()` first (svg2pdf does not read them; the squeeze's faded bars).
+- Status line under the buttons: the step, then "Saved NAME (KB)" with a **Download again** link (the blob is kept until the next
+  export or chart, in case a phone blocked the automatic download), or "PDF not made: ..." in red. A new chart clears it.
+- The off-screen copy, its React root and the probes are removed after each export (checked: nothing left in the page).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Content:** AMZN, SPCX daily 1y, SPY monthly 5y, NVDA weekly 3y, TSLA previous day, SNXX 5 days (laptop) and AMZN, BIL (phone): every
+  character of the export copy's text (HTML + SVG) is in the PDF and nothing else (e.g. AMZN 14,719 = 14,719), and all 110 values the page
+  shows (title, ATR, dates, high / low, value areas, readings, panel titles, legend) are found in it. Phone and laptop exports have the same
+  page size and text.
+- **Picture:** the PDF rendered at 96 dpi against a screenshot of the export copy, zoomed side by side: candles, profiles, Fib, AVWAPs,
+  boxes, panels, the month-so-far outline, the guide, all in place; the remaining pixel differences are antialiasing (§5.7a).
+- **Fonts:** every character used in Chart Export (incl. ± · ÷ – ’ … − ▲ ▸ ▾ ✕) is in all five embedded fonts (fontTools cmap).
+- **UI** (390 and 1280 px): both buttons on screen, no sideways scroll; svg2pdf blocked → "PDF not made: could not load
+  svg2pdf.umd.min.js", no download, button usable; retry → saved; a second export ~0.7 s; Download again → the same file; a new chart
+  clears the message; no live price → the PDF says "no trade price from Alpaca" exactly as the page.
+- **The page itself is unchanged:** its DOM (every element, attribute and text) against live v715 on the same data with the last trade
+  frozen, AMZN, SPY monthly, TSLA previous day at 390 and 1280 and NVDA weekly with the guide open: identical apart from the button and a
+  new `data-cx-foot` attribute (which is the comparison's positive control). Full screen zoom and the guide toggle still work.
+- Two probe failures were the probe: a word count (line breaks split "20-day") and a run whose harness kept the export copy mounted.
+
+FULL SWEEP: app_v715 → app_v716, banner v716, package.json 7.1.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v715 — Chart Export: price tags on the next-session range box (Nov 24 2026)
 
@@ -4372,8 +4418,8 @@ check the code, not the market.
 
 ## 10. Known open items
 
-> **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706, full-screen zoom v712) is phase 1 of 3.** Still to build: (1b) Export PDF
-> of the page as drawn (vector, in the browser); (2) a server job that runs the lab's `engine/flow.py` per ticker and stores
+> **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706, full-screen zoom v712) is phase 1 of 3.** Phase 1b, Export PDF
+> of the page as drawn (vector, in the browser), shipped in v716. Still to build: (2) a server job that runs the lab's `engine/flow.py` per ticker and stores
 > the daily order-flow and options numbers (a few KB per stock) for the page to draw; (3, optional) today mode with the
 > lab's 9 am fans and touch odds, and a "Lab PDF" button returning the lab's own matplotlib file. The lab's profile-bin
 > bug is fixed (special chart v2, `2e50a76`, D-253); lab charts drawn before 23 Nov for names with a window range under

@@ -14759,6 +14759,263 @@ var CX_LOOKS={'1d':{label:'Previous day',D:1,W:null,M:null},'3d':{label:'3 days'
 var CX_LOOK_ORDER=['1d','3d','5d','10d','1m','3m','6m','1y','2y','3y','5y'];
 var CX_NEED={W:'Weekly candles need a look-back of 3 months or more',M:'Monthly candles need a look-back of 1 year or more'};
 
+// v716: Export PDF. The chart is drawn again off-screen at a laptop width (CxSheet exp), then written as one tall vector page:
+// every SVG through svg2pdf, every HTML box and line of text with jsPDF at the place the browser laid it out, in JetBrains Mono
+// (the charts' font) embedded and subset from the font's own release files. Libraries and fonts load on the first click (~1.8 MB).
+var CX_PDF_JS=['https://cdnjs.cloudflare.com/ajax/libs/jspdf/3.0.1/jspdf.umd.min.js','https://cdn.jsdelivr.net/npm/svg2pdf.js@2.5.0/dist/svg2pdf.umd.min.js'];
+var CX_PDF_FONT='https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@v2.304/fonts/ttf/JetBrainsMono-';
+// style names as svg2pdf asks jsPDF for them: 400 'normal', 700 'bold', any other weight '<weight>normal'
+var CX_PDF_STY=[['Regular','normal'],['SemiBold','600normal'],['Bold','bold'],['ExtraBold','800normal'],['Italic','italic']];   // the weights the chart uses
+var CX_PDF_W=1068;   // the chart's width on a laptop (the page's 1100 px column less its padding)
+var _cxPdfLib=null,_cxPdfFonts=null;
+function cxLoadJs(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.async=true;
+  s.onload=function(){res();};s.onerror=function(){s.remove();rej(new Error('could not load '+src.split('/').pop()));};document.head.appendChild(s);});}
+function cxPdfLibs(){if(!_cxPdfLib){var pr=_cxPdfLib=(async function(){
+    if(!(window.jspdf&&window.jspdf.jsPDF))await cxLoadJs(CX_PDF_JS[0]);
+    if(!(window.jspdf&&window.jspdf.jsPDF))throw new Error('the PDF library did not load');
+    if(!window.jspdf.jsPDF.API.svg)await cxLoadJs(CX_PDF_JS[1]);
+    if(!window.jspdf.jsPDF.API.svg)throw new Error('the SVG-to-PDF library did not load');
+    return window.jspdf.jsPDF;})();
+  pr.catch(function(){if(_cxPdfLib===pr)_cxPdfLib=null;});}
+  return _cxPdfLib;}
+function cxPdfFonts(){if(!_cxPdfFonts){var pr=_cxPdfFonts=Promise.all(CX_PDF_STY.map(function(st){
+    return fetch(CX_PDF_FONT+st[0]+'.ttf').then(function(r){if(!r.ok)throw new Error('font '+st[0]+': HTTP '+r.status);return r.arrayBuffer();})
+      .then(function(ab){var u=new Uint8Array(ab),bin='';for(var i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+        return {f:'JetBrainsMono-'+st[0]+'.ttf',sty:st[1],b64:btoa(bin)};});}));
+  pr.catch(function(){if(_cxPdfFonts===pr)_cxPdfFonts=null;});}
+  return _cxPdfFonts;}
+function cxPdfCol(s){var m=/rgba?\(([^)]+)\)/.exec(s||'');if(!m)return null;
+  var v=m[1].split(/[\s,\/]+/).filter(Boolean).map(parseFloat);if(v.length<3||v.slice(0,3).some(isNaN))return null;
+  return {r:v[0],g:v[1],b:v[2],a:v.length>3&&!isNaN(v[3])?v[3]:1};}
+function cxPdfHex(v){var m=/^#([0-9a-f]{8}|[0-9a-f]{4})$/i.exec((v||'').trim());if(!m)return null;var h=m[1];
+  if(h.length===4)h=h.replace(/./g,function(c){return c+c;});
+  return 'rgba('+parseInt(h.slice(0,2),16)+','+parseInt(h.slice(2,4),16)+','+parseInt(h.slice(4,6),16)+','+(+(parseInt(h.slice(6,8),16)/255).toFixed(4))+')';}
+function cxPdfSty(wt,it){wt=parseInt(wt,10)||400;if(it)return 'italic';
+  return wt>=750?'800normal':(wt>=650?'bold':(wt>=550?'600normal':'normal'));}
+async function cxPdfBuild(host,fonts,title){
+  var JP=window.jspdf.jsPDF,M=18,hr=host.getBoundingClientRect(),W=hr.width,H=hr.height;
+  var k=Math.min(0.75,14000/(H+2*M));   // 1 px = 0.75 pt; a PDF page may not exceed 14,400 pt
+  var pw=(W+2*M)*k,ph=(H+2*M)*k;
+  var doc=new JP({unit:'pt',format:[pw,ph],orientation:pw>ph?'l':'p',compress:true});
+  fonts.forEach(function(f){doc.addFileToVFS(f.f,f.b64);doc.addFont(f.f,'JetBrains Mono',f.sty);});
+  doc.setProperties({title:title,subject:'Chart Export',creator:'Alpha Quant Analytics'});
+  var X=function(x){return (x-hr.left+M)*k;},Y=function(y){return (y-hr.top+M)*k;};
+  var gs={},alpha=function(a){a=Math.max(0,Math.min(1,Math.round(a*1000)/1000));if(!gs[a])gs[a]=new doc.GState({opacity:a,'stroke-opacity':a});doc.setGState(gs[a]);};
+  doc.setFillColor(255,255,255);doc.rect(0,0,pw,ph,'F');
+  // the baseline's distance below the top of a text box, measured in the browser for each font (a zero-height inline-block sits on it)
+  var bases={},baseOff=function(cs){var key=cs.fontFamily+'|'+cs.fontWeight+'|'+cs.fontStyle+'|'+cs.fontSize;if(bases[key]!=null)return bases[key];
+    var sp=document.createElement('span');sp.style.cssText='position:absolute;left:-9999px;top:0;white-space:nowrap;line-height:normal';
+    sp.style.fontFamily=cs.fontFamily;sp.style.fontWeight=cs.fontWeight;sp.style.fontStyle=cs.fontStyle;sp.style.fontSize=cs.fontSize;
+    var tx=document.createTextNode('Hg'),ib=document.createElement('span');ib.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+    sp.appendChild(tx);sp.appendChild(ib);document.body.appendChild(sp);
+    var rg=document.createRange();rg.selectNodeContents(tx);var off=ib.getBoundingClientRect().top-rg.getClientRects()[0].top;sp.remove();
+    return (bases[key]=off);};
+  var box=function(cs,r,o){if(r.width<0.5||r.height<0.5)return;
+    var rad=Math.min(parseFloat(cs.borderTopLeftRadius)||0,r.width/2,r.height/2),bg=cxPdfCol(cs.backgroundColor);
+    var path=function(st){if(rad>0.3)doc.roundedRect(X(r.left),Y(r.top),r.width*k,r.height*k,rad*k,rad*k,st);else doc.rect(X(r.left),Y(r.top),r.width*k,r.height*k,st);};
+    if(bg&&bg.a>0.003){alpha(bg.a*o);doc.setFillColor(bg.r,bg.g,bg.b);path('F');}
+    var sides=['Top','Right','Bottom','Left'].map(function(sd){var w=parseFloat(cs['border'+sd+'Width'])||0,st=cs['border'+sd+'Style'],c=cxPdfCol(cs['border'+sd+'Color']);
+      return !(w>0)||st==='none'||st==='hidden'||!c||c.a<=0.003?null:{w:w,c:c};});
+    if(sides.every(function(b){return !b;})){alpha(1);return;}
+    var b0=sides[0],same=sides.every(function(b){return b&&b.w===b0.w&&b.c.r===b0.c.r&&b.c.g===b0.c.g&&b.c.b===b0.c.b&&b.c.a===b0.c.a;});
+    if(same){var hw=b0.w/2,R=Math.max(0,rad-hw);alpha(b0.c.a*o);doc.setDrawColor(b0.c.r,b0.c.g,b0.c.b);doc.setLineWidth(b0.w*k);
+      if(R>0.3)doc.roundedRect(X(r.left+hw),Y(r.top+hw),(r.width-b0.w)*k,(r.height-b0.w)*k,R*k,R*k,'S');else doc.rect(X(r.left+hw),Y(r.top+hw),(r.width-b0.w)*k,(r.height-b0.w)*k,'S');}
+    else{if(rad>0.3){doc.saveGraphicsState();path(null);doc.clip();doc.discardPath();}   // a one-sided border follows the box's rounded corners
+      sides.forEach(function(b,i){if(!b)return;var x=r.left,y=r.top,w=r.width,h=r.height;
+        if(i===0)h=b.w;else if(i===1){x=r.right-b.w;w=b.w;}else if(i===2){y=r.bottom-b.w;h=b.w;}else w=b.w;
+        alpha(b.c.a*o);doc.setFillColor(b.c.r,b.c.g,b.c.b);doc.rect(X(x),Y(y),w*k,h*k,'F');});
+      if(rad>0.3)doc.restoreGraphicsState();}
+    alpha(1);};
+  // text: one call per laid-out line of a text node, at the browser's position (the font is monospaced, so widths agree)
+  var text=function(node,cs,o){var s=node.data;if(!s||!/\S/.test(s))return;var c=cxPdfCol(cs.color);if(!c||c.a<=0.003)return;
+    var fs=parseFloat(cs.fontSize)||12,ls=parseFloat(cs.letterSpacing)||0,tt=cs.textTransform,pre=/^pre/.test(cs.whiteSpace);
+    var jbm=/JetBrains Mono/i.test(cs.fontFamily),it=/italic|oblique/.test(cs.fontStyle);
+    doc.setFont(jbm?'JetBrains Mono':'helvetica',jbm?cxPdfSty(cs.fontWeight,it):((parseInt(cs.fontWeight,10)||400)>=600?'bold':'normal'));
+    doc.setFontSize(fs*k);doc.setTextColor(c.r,c.g,c.b);alpha(c.a*o);
+    var off=baseOff(cs),rg=document.createRange(),re=/\S+/g,m,items=[];
+    var add=function(a,b){rg.setStart(node,a);rg.setEnd(node,b);var rs=rg.getClientRects();
+      if(rs.length===1||b-a===1){if(rs.length&&rs[0].width>0)items.push({a:a,b:b,r:rs[0]});return;}
+      for(var ci=a;ci<b;ci++)add(ci,ci+1);};   // a word broken across lines: one character at a time
+    while((m=re.exec(s)))add(m.index,m.index+m[0].length);
+    var put=function(run){var str=s.slice(run[0].a,run[run.length-1].b);if(!pre)str=str.replace(/\s+/g,' ');
+      if(tt==='uppercase')str=str.toUpperCase();else if(tt==='lowercase')str=str.toLowerCase();
+      var r0=run[0].r,opt={baseline:'alphabetic'};if(ls)opt.charSpace=ls*k;doc.text(str,X(r0.left),Y(r0.top+off),opt);};
+    var run=[];items.forEach(function(itm){var pv=run[run.length-1];
+      if(pv&&(Math.abs(itm.r.top-pv.r.top)>0.5||itm.r.left<pv.r.right-0.5)){put(run);run=[];}run.push(itm);});
+    if(run.length)put(run);
+    alpha(1);};
+  var svg=async function(el,r){if(r.width<0.5||r.height<0.5)return;
+    // svg2pdf reads #rrggbb and rgb()/rgba() but not #rrggbbaa, which React writes as given (e.g. the TTM squeeze's faded bars)
+    [el].concat(Array.prototype.slice.call(el.querySelectorAll('*'))).forEach(function(n){['fill','stroke','stop-color'].forEach(function(a){var h=cxPdfHex(n.getAttribute(a));if(h)n.setAttribute(a,h);});});
+    await doc.svg(el,{x:X(r.left),y:Y(r.top),width:r.width*k,height:r.height*k});alpha(1);};
+  var walk=async function(el,o){var cs=getComputedStyle(el);if(cs.display==='none')return;o*=parseFloat(cs.opacity);if(!(o>0.003))return;
+    var r=el.getBoundingClientRect(),vis=cs.visibility!=='hidden';
+    if(el.namespaceURI==='http://www.w3.org/2000/svg'){if(vis)await svg(el,r);return;}
+    if(vis)box(cs,r,o);
+    for(var n=el.firstChild;n;n=n.nextSibling){if(n.nodeType===3){if(vis)text(n,cs,o);}else if(n.nodeType===1)await walk(n,o);}};
+  await walk(host,1);
+  return doc;}
+async function cxPdfExport(cx,live,onStep){
+  onStep('Loading the PDF tools…');
+  var got=await Promise.all([cxPdfLibs(),cxPdfFonts()]),fonts=got[1];
+  onStep('Drawing the chart…');
+  var at=new Date(),host=document.createElement('div');host.setAttribute('data-cx-pdfhost','1');
+  host.style.cssText='position:fixed;left:-40000px;top:0;width:'+CX_PDF_W+'px;pointer-events:none;background:#fff;color:'+CXP.txt;host.style.fontFamily=F;
+  document.body.appendChild(host);var root=ReactDOM.createRoot(host);
+  try{root.render(<CxSheet cx={cx} live={live} winW={1280} exp={true} expAt={at}/>);
+    var t0=Date.now();
+    await new Promise(function(res,rej){(function chk(){var fits=host.querySelectorAll('[data-cx-fit]');
+      if(fits.length&&Array.prototype.every.call(fits,function(f){return f.querySelector('svg');}))return res();
+      if(Date.now()-t0>20000)return rej(new Error('the chart did not finish drawing'));setTimeout(chk,80);})();});
+    if(document.fonts&&document.fonts.ready)await document.fonts.ready;   // the guide's 800 weight may load only now; the charts redraw when it does
+    await new Promise(function(r){setTimeout(r,150);});await new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r);});});
+    onStep('Writing the PDF…');
+    var name=cx.sym+'_'+({D:'daily',W:'weekly',M:'monthly'})[cx.unit]+'_'+(cx.look||'')+'_'+cxEt(+at).date+'.pdf';
+    var doc=await cxPdfBuild(host,fonts,cx.SUP||name),blob=doc.output('blob');
+    try{window.__cxPdf={name:name,bytes:blob.size,pages:doc.getNumberOfPages(),at:+at};}catch(e1){}
+    var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+    return {name:name,bytes:blob.size,url:url};}   // the page keeps the URL for a "Download again" link and revokes it later
+  finally{try{root.unmount();}catch(e2){}host.remove();}}
+// v716: the chart as drawn, shared by the page and the PDF export. exp = the export copy: drawn off-screen at a laptop width
+// (winW 1280), guide open, no buttons or tap hints, footer with the export time.
+function CxSheet(pp){var cx=pp.cx,live=pp.live,winW=pp.winW,exp=!!pp.exp,showGuide=exp||!!pp.showGuide,pdf=pp.pdf,pdfBusy=!!(pdf&&pdf.busy);
+  var cxBtn={display:'inline-flex',alignItems:'center',gap:6,background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.txt2,borderRadius:6,padding:'5px 10px',fontSize:12.5,fontWeight:700,cursor:'pointer'};
+  var phone=winW<760,wide=winW>=1024,FS=winW<480?10.5:(winW<760?11:(winW<1024?11.5:12.5));
+  var paper={background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.grid,borderRadius:8,padding:phone?'6px 2px':'10px 10px',marginBottom:10};
+  var ttl=function(left,right,key){return <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',gap:'2px 12px',padding:'2px 4px 0',fontSize:phone?11:12.5}}>
+    <span style={{color:CXP.txt,fontWeight:600}}>{left}</span><span data-cx-title={key} style={{color:CXP.txt}}>{right}</span></div>;};
+  var panels=null;
+  if(cx){
+    var N=cx.N,DDx=cx.DD,xt=cxXticks(cx),col3='#a86f00',col5='#6250d6',PP=function(cfg,xtick){return <CxFit h={(cfg.h||150)+(xtick?FS+3:0)} render={function(w){return <CxPanel cfg={cfg} vw={w} fs={FS} phone={phone} xt={xtick?xt:null}/>;}}/>;};
+    var vcol=cx.c.map(function(v,i){return v>=cx.o[i]?CXP.up:CXP.dn;});
+    var av3=function(pre){return [{vals:cx[pre+'20'],color:CXP.txt,w:1.4},{vals:cx[pre+'5'],color:col5,w:1.3},{vals:cx[pre+'3'],color:col3,w:1.3}];};
+    var dvCut=cxCut(cx.dv,true,cxMoney,DDx),ntCut=cxCut(cx.nt,true,cxVf,DDx),atCut=cxCut(cx.ats,false,function(v){return '$'+cxNum(v,0,false,true);},DDx);
+    var qcol=cx.sqm.map(function(m,i){var rs=cx.sqr[i];return (m===m?m:0)>=0?(rs?CXP.up:CXP.up+'70'):(rs?CXP.dn+'70':CXP.dn);});
+    var msz=N<=70?3.2:(N<=130?2.6:2),sqDots=[];
+    for(var i=0;i<N;i++){if(!cx.sqv[i])continue;var fired=cx.FIRE.indexOf(i)>=0;
+      sqDots.push(fired?{i:i,y:0,r:msz*1.35,fill:(cx.sqm[i]>=0?CXP.up:CXP.dn),stroke:CXP.txt,sw:0.6}:(cx.sqz[i]?{i:i,y:0,r:msz,fill:CXP.txt}:{i:i,y:0,r:msz*0.85,fill:CXP.surf,stroke:CXP.txt2,sw:0.6}));}
+    panels=[
+      <div key="dv" style={paper}>{ttl('Dollar volume'+(cx.partial?' ('+cx.un+' so far outlined)':''),cx.TITLES.av,'av')}{PP({N:N,h:150,zero:true,cut:dvCut,bars:{vals:cx.dv,colors:vcol,op:0.5,hatchLast:cx.partial},lines:av3('dv'),yfmt:function(v){return v?cxMoney(v):'0';},
+        ladder:[{v:cx.DV3,txt:'3'+cx.ab+' $'+cxPf(cx.DV3),color:col3},{v:cx.DV5,txt:'5'+cx.ab+' $'+cxPf(cx.DV5),color:col5},{v:cx.DV20,txt:'20'+cx.ab+' $'+cxPf(cx.DV20),color:CXP.txt}]})}</div>,
+      <div key="nt" style={paper}>{ttl('Trades per '+cx.un,cx.TITLES.an,'an')}{PP({N:N,h:140,zero:true,cut:ntCut,bars:{vals:cx.nt,color:CXP.c1,op:0.4},lines:av3('nt'),yfmt:function(v){return v?cxVf(v):'0';},
+        ladder:[{v:cx.NT3,txt:'3'+cx.ab+' '+cxPf(cx.NT3),color:col3},{v:cx.NT5,txt:'5'+cx.ab+' '+cxPf(cx.NT5),color:col5},{v:cx.NT20,txt:'20'+cx.ab+' '+cxPf(cx.NT20),color:CXP.txt}]})}</div>,
+      <div key="at" style={paper}>{ttl('Average trade size ($; orange = each '+cx.un+')',cx.TITLES.az,'az')}{PP({N:N,h:140,cut:atCut,lines:[{vals:cx.ats,color:CXP.c2,w:1.2,op:0.55}].concat(av3('ats')),yfmt:function(v){return '$'+cxNum(v,0,false,true);},
+        ladder:[{v:cx.AT3,txt:'3'+cx.ab+' $'+cxNum(cx.AT3,0,false,true),color:col3},{v:cx.AT5,txt:'5'+cx.ab+' $'+cxNum(cx.AT5,0,false,true),color:col5},{v:cx.AT20,txt:'20'+cx.ab+' $'+cxNum(cx.AT20,0,false,true),color:CXP.txt}]})}</div>,
+      <div key="ob" style={paper}>{ttl('On-balance volume in $ (dashed = 20'+cx.ab+' avg)',cx.TITLES.ao,'ao')}{PP({N:N,h:140,lines:[{vals:cx.obv,color:CXP.vio,w:1.8},{vals:cx.obvs,color:CXP.txt,w:1.2,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return v?cxMoney(v):'0';}})}</div>,
+      <div key="mf" style={paper}>{ttl('Money flow in $ (bars 20-'+cx.un+', line 5-'+cx.un+')',cx.TITLES.ac,'ac')}{PP({N:N,h:140,bars:{vals:cx.cmf,colors:cx.cmf.map(function(v){return (v===v?v:0)>=0?CXP.up:CXP.dn;}),op:0.6},
+        lines:[{vals:cx.cmf5,color:col5,w:1.6}],hlines:[{y:0},{y:0.1,dash:'3 3',w:0.6},{y:-0.1,dash:'3 3',w:0.6}],yfmt:function(v){return cxFix(v,1);},
+        ladder:[{v:cx.CM5,txt:'5'+cx.ab+' '+cxNum(cx.CM5,2,true),color:col5},{v:cx.CMF,txt:'20'+cx.ab+' '+cxNum(cx.CMF,2,true),color:CXP.txt}]})}</div>,
+      <div key="srv" style={Object.assign({},paper,{fontSize:12,color:CXP.txt2,padding:'10px 12px'})} data-testid="cx-server-panels">
+        <b style={{color:CXP.txt}}>Not available yet:</b> net buying inside the day, buy vs sell trades, net buying by trade size, options put / call volume and skew, and the options-implied move.
+        They need every trade, quote and option bar for 20-60 sessions, which a browser cannot pull; they arrive with the server job (phase 2).</div>,
+      <div key="md" style={paper}>{ttl('MACD (12, 26, 9)',cx.TITLES.am,'am')}{PP({N:N,h:150,bars:{vals:cx.mh,colors:cx.mh.map(function(v){return v>=0?CXP.up:CXP.dn;}),op:0.55},
+        lines:[{vals:cx.macd,color:CXP.vio,w:1.8},{vals:cx.sig,color:CXP.txt2,w:1.3,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return cxFix(v,Math.abs(v)<1?2:1);}})}</div>,
+      <div key="sq" style={paper}>{ttl('TTM squeeze (black dots = on)',cx.TITLES.aq,'aq')}{PP({N:N,h:140,bars:{vals:cx.sqm,colors:qcol,op:1},hlines:[{y:0}],dots:sqDots,yfmt:function(v){return Math.abs(v)<1e-12?'0':(v<0?'-':'')+'$'+(+Math.abs(v).toPrecision(4));}})}</div>,
+      <div key="rs" style={paper}>{ttl('RSI (14, Wilder): above 70 overbought, below 30 oversold',cx.TITLES.ar,'ar')}{PP({N:N,h:150,ymin:10,ymax:90,ticks:[30,50,70],band:[30,70],lines:[{vals:cx.rsi,color:CXP.vio,w:1.8}],
+        hlines:[{y:30,dash:'4 3'},{y:70,dash:'4 3'}]},true)}</div>];
+  }
+  var liveOk=cx&&live&&live.sym===cx.sym&&!live.none?live:null;
+  var nowStrip=null;
+  if(cx){var nwhen=null,nchg=null,ncol=null;
+    if(liveOk){var nd=liveOk.p-cx.last,ndp=liveOk.p<1?4:2,sg=nd>=0?'+':'\u2212',tdE=cxEt(liveOk.t).date;ncol=cxNowCol(liveOk.p,cx.last);
+      nchg=sg+'$'+cxFix(Math.abs(nd),ndp)+' ('+sg+cxFix(Math.abs(100*nd/cx.last),2)+'%)';
+      nwhen='last trade '+(tdE===cxEt(Date.now()).date?'':cxDm(tdE)+' ')+CX_TF.format(new Date(liveOk.t))+' ET'+(liveOk.feed==='boats'?', overnight':'');}
+    var sw=function(c){return <span style={{display:'inline-block',width:11,height:11,borderRadius:2,background:c,flex:'none'}}/>;};
+    nowStrip=<div data-testid="cx-now" style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'3px 18px',padding:'4px 4px 2px',fontSize:phone?12.5:13.5,fontVariantNumeric:'tabular-nums'}}>
+      <span style={{display:'inline-flex',alignItems:'center',gap:6}}>{sw(CXP.txt)}{'Prev close '+cxDm(cx.d1)}<b data-cx-prev>{'$'+cxFix(cx.last,2)}</b></span>
+      {liveOk?<span style={{display:'inline-flex',alignItems:'center',flexWrap:'wrap',gap:'0 6px'}}>{sw(ncol)}{'Now'}<b data-cx-nowp>{'$'+cxFix(liveOk.p,liveOk.p<1?4:2)}</b>
+        <b data-cx-chg style={{color:ncol}}>{nchg}</b><span data-cx-when style={{color:CXP.txt2,fontSize:phone?10.5:11.5}}>{nwhen+(exp?'':' \u00B7 updates every 30 s')}</span></span>
+        :<span data-cx-when style={{color:CXP.txt2}}>{live&&live.sym===cx.sym&&live.none?'Now: no trade price from Alpaca at the moment':'Now: loading the last trade\u2026'}</span>}
+    </div>;}
+  var legend=cx?[['Fib '+(cx.fall?cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)+' to '+cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2):cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2)+' to '+cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)),CXP.fibc,'8 2 1.5 2']]
+    .concat(cx.ANCH.map(function(an){return ['AVWAP '+an.label+' $'+cxFix(cx.AV[an.label],2),an.col,an.dash];}))
+    .concat(Object.keys(cx.MA).map(function(k2){return [k2+'-'+cx.un+' average $'+cxFix(cx.MA[k2],2),k2==='20'?CXP.txt2:CXP.txt,null];}))
+    .concat([100,200].map(function(n){var v=cx.DMA?cx.DMA[n]:undefined,yr=cxYR(cx,liveOk?liveOk.p:null),c=n===100?CXP.m100:CXP.m200;   // v713
+      return v==null?[n+'-day average: needs '+n+' sessions ('+(cx.DMAn||0)+' so far)',c,null]:[n+'-day average $'+cxFix(v,2)+(v<yr[0]?' (below the chart)':(v>yr[1]?' (above the chart)':'')),c,null];}))
+    .concat([['Prev close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2),CXP.txt2,'1 2']])
+    .concat(liveOk?[['Now $'+cxFix(liveOk.p,liveOk.p<1?4:2)+' (last trade)',cxNowCol(liveOk.p,cx.last),'5 3']]:[])
+    .concat([['Next '+cx.un+' \u00B11 ATR '+(cx.last-cx.ATR<0?'\u2212$'+cxFix(cx.ATR-cx.last,2)+' to $'+cxFix(cx.last+cx.ATR,2):'$'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2)),CXP.txt2,'box']]):[];   // v715: a range below zero reads as such
+  var vaBox=cx?<div data-testid="cx-va" style={{display:'flex',flexWrap:'wrap',gap:8,padding:'8px 4px 2px'}}>
+    {[['notional',CXP.c1,'by $ traded (blue)'],['trades',CXP.c2,'by trade count (orange)']].map(function(z){var lv=cx.LV[z[0]],dol=z[0]==='notional';
+      var items=[['poc','Point of control (POC)','$'+cxFix(lv.poc,2)+' to $'+cxFix(lv.poc+cx.W,2)],
+        ['amt',dol?'Traded at the POC':'Trades at the POC',(dol?'$'+cxPf(lv.amt):cxNum(lv.amt,0,false,true))+' ('+cxFix(100*lv.share,1)+'%)'],
+        ['vah','Value area high (VAH)','$'+cxFix(lv.vah,2)],['val','Value area low (VAL)','$'+cxFix(lv.val,2)]];
+      return <div key={z[0]} data-cx-va={z[0]} style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+z[1],background:z[1]+'10',borderRadius:4,padding:'6px 8px'}}>
+        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{'Volume profile '+z[2]}</div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'4px 12px'}}>
+          {items.map(function(it){return <div key={it[0]}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{it[1]}</div>
+            <div data-cx-vak={it[0]} style={{fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums'}}>{it[2]}</div></div>;})}
+        </div></div>;})}
+    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'POC = the busiest $'+cxG(cx.W)+' price band of the window; the % is its share of everything traded. The value area (VAL to VAH) holds 70% of the window, built outwards from the POC. On the chart, a two-colour tag means both profiles agree.'}</div>
+  </div>:null;
+  var atrBox=cx?<div data-testid="cx-atr" style={{display:'flex',flexWrap:'wrap',gap:8,padding:'8px 4px 2px'}}>
+    {[['pct','ATR %',function(v){return cxFix(100*v/cx.last,2)+'%';}],['usd','ATR $',function(v){return '$'+cxFix(v,v<1?3:2);}]].map(function(bx){
+      return <div key={bx[0]} data-cx-atr={bx[0]} style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+CXP.txt2,background:CXP.grid+'80',borderRadius:4,padding:'6px 8px'}}>
+        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{bx[1]}</div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr)) minmax(max-content,1fr)',gap:'4px 10px'}}>
+          {cx.ATRL.map(function(r){var wh=cxCandleWhen(cx.un,cx.ATRLd0,cx.ATRLd);   // v714: the date under "Prev day"; a blank line in the other cells keeps the values level
+            return <div key={r.n}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{r.n===1?'Prev '+cx.un:r.n+'-'+cx.un}</div>
+            <div data-cx-atrd={r.n===1?'1':undefined} aria-hidden={r.n===1?undefined:'true'} style={{fontSize:phone?10:10.5,color:CXP.txt,whiteSpace:'nowrap',visibility:r.n===1?'visible':'hidden'}}>{r.n===1?wh:'\u00A0'}</div>
+            <div data-cx-atrk={r.n} style={{fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums'}}>{bx[2](r.d)}</div></div>;})}
+        </div></div>;})}
+    {(function(){var P=cx.PHL,wk=cx.un!=='day',px=function(v){return v==null?'\u2013':'$'+cxFix(v,v<1?4:2);},   // v714: previous day high and low
+      on=function(d){return wk&&d?<div style={{fontSize:phone?9.5:10,color:CXP.txt2,whiteSpace:'nowrap'}}>{cxCandleWhen('day',d,d)}</div>:null;},
+      lab={fontSize:phone?10:10.5,color:CXP.txt2},val={fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'},
+      rows=[['reg','Regular hours',P.h,P.l,P.hd,P.ld],['ext','4 am \u2013 8 pm',P.eh,P.el,P.ehd,P.eld]];
+      return <div data-testid="cx-prevhl" style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+CXP.txt2,background:CXP.grid+'80',borderRadius:4,padding:'6px 8px'}}>
+        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{'Prev '+cx.un+' high / low'}<span data-cx-hld style={{fontWeight:400,color:CXP.txt,marginLeft:6}}>{cxCandleWhen(cx.un,P.d0,P.d1)}</span></div>
+        <div style={{display:'grid',gridTemplateColumns:'minmax(max-content,1.2fr) minmax(max-content,1fr) minmax(max-content,1fr)',gap:'4px 10px',alignItems:'start'}}>
+          <div/><div style={lab}>High</div><div style={lab}>Low</div>
+          {rows.map(function(rw){return [<div key={rw[0]+'l'} style={Object.assign({},lab,{paddingTop:2,whiteSpace:'nowrap'})}>{rw[1]}</div>,
+            <div key={rw[0]+'h'}><div data-cx-hl={rw[0]+'-h'} style={val}>{px(rw[2])}</div>{on(rw[4])}</div>,
+            <div key={rw[0]+'w'}><div data-cx-hl={rw[0]+'-l'} style={val}>{px(rw[3])}</div>{on(rw[5])}</div>];})}
+        </div></div>;})()}
+    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'ATR = average true range (the high-low range, widened to the previous close when the '+cx.un+' gapped), Wilder-smoothed over 14, 5 or 3 '+cx.un+'s to '+cxDm(cx.ATRLd)+(cx.partial?' (the '+cx.un+' so far is left out)':'')+'; Prev '+cx.un+' = that '+cx.un+'\'s own true range. % = ATR \u00F7 the previous close $'+cxFix(cx.last,2)+'. The 14-'+cx.un+' figure is the one behind the \u00B11 ATR box'+(cx.partial?' (which counts the '+cx.un+' so far)':'')+'.'+' High / low: regular hours = 9:30 am \u2013 4 pm ET (the official daily high and low); 4 am \u2013 8 pm adds the pre-market and after-hours prints'+(cx.barMin>1?' (from '+cx.barMin+'-minute bars)':'')+'. The overnight session (8 pm \u2013 4 am) is not included.'+(cx.un!=='day'?' The date under each price is the day it traded.':'')}</div>
+  </div>:null;
+  var readings=cx?<div style={Object.assign({},paper,{padding:'10px 12px'})} data-testid="cx-readings">
+    <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+(cx.partial?', '+cx.un+' to date':'')+')'}</div>
+    <div style={wide?{}:{columnWidth:250,columnGap:22}}>{cx.READ.map(function(rw,ri){return <div key={ri} data-cx-read={ri} style={{marginBottom:7,breakInside:'avoid'}}>
+      <div data-cx-k style={{fontSize:11,color:CXP.txt2}}>{rw[0]}</div><div data-cx-v style={{fontSize:12.5,color:rw[1]==='not available'?CXP.txt2:CXP.txt}}>{rw[1]}</div></div>;})}</div>
+  </div>:null;
+  return <div data-cx-sheet={exp?'pdf':'page'}>
+      <div style={paper}>
+        <div data-testid="cx-suptitle" style={{fontWeight:700,fontSize:phone?13:15,padding:'2px 4px'}}>{cx.SUP}</div>
+        <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, '+cx.barMin+'-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL, dashed); POC = most-traded $'+cxG(cx.W)+' band (outlined). Alpaca SIP, split/dividend adjusted.'+(exp?'':' Tap the chart for full screen: zoom in on price for finer bands.')}</div>
+        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:'4px 10px',padding:'0 4px'}}>
+          <div style={{fontSize:phone?11:12.5,fontWeight:600}}>{({D:'Daily',W:'Weekly',M:'Monthly'})[cx.unit]+' candles (hollow = up '+cx.un+'); blue lines = $ traded profile, orange = trade count'+(cx.partial?'; the last candle is the '+cx.un+' so far':'')}</div>
+          {!exp&&<div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+            <button data-testid="cx-pdf" onClick={pp.onPdf} disabled={pdfBusy} style={Object.assign({},cxBtn,{cursor:pdfBusy?'wait':'pointer',opacity:pdfBusy?0.6:1})}>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke={CXP.txt} strokeWidth="1.6"><path d="M7 1v8M3.5 5.5L7 9l3.5-3.5M1.5 12.5h11"/></svg>{pdfBusy?'Making PDF\u2026':'Export PDF'}</button>
+            <button data-testid="cx-zoom-open" onClick={pp.onZoom} style={cxBtn}>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke={CXP.txt} strokeWidth="1.6"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg>{'Full screen · zoom'}</button></div>}
+        </div>
+        {!exp&&pdf&&pdf.msg&&<div data-testid="cx-pdf-status" style={{fontSize:phone?11:12,color:pdf.err?CXP.dn:CXP.txt2,padding:'4px 4px 0',textAlign:'right'}}>{pdf.msg}{pdf.url&&<a data-testid="cx-pdf-again" href={pdf.url} download={pdf.name} style={{marginLeft:10,color:CXP.c1,fontWeight:700,whiteSpace:'nowrap'}}>Download again</a>}</div>}
+        {nowStrip}
+        <div data-testid="cx-price-tap" onClick={exp?undefined:pp.onZoom} title={exp?undefined:'Tap for full screen and zoom'} style={{cursor:exp?'default':'zoom-in'}}>
+          <CxFit h={560} render={function(w){return <CxPrice cx={cx} vw={w} fs={FS} live={liveOk}/>;}}/></div>
+        <div style={{display:'flex',flexWrap:'wrap',gap:'4px 14px',padding:'6px 4px 2px',fontSize:phone?10.5:11.5}}>
+          {legend.map(function(lg,li){return <span key={li} style={{display:'inline-flex',alignItems:'center',gap:5}}>
+            <svg width="22" height="10">{lg[2]==='box'?<rect x="3" y="1" width="16" height="8" fill={CXP.grid} stroke={lg[1]} strokeWidth="0.9"/>:<line x1="1" x2="21" y1="5" y2="5" stroke={lg[1]} strokeWidth="1.8" strokeDasharray={lg[2]}/>}</svg>{lg[0]}</span>;})}
+        </div>
+        {atrBox}
+        {vaBox}
+      </div>
+      {wide?<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 320px',gap:10,alignItems:'start'}}><div style={{minWidth:0}}>{panels}</div><div style={{position:exp?'static':'sticky',top:8}}>{readings}</div></div>:<div>{readings}{panels}</div>}
+      <div style={paper}>
+        <div onClick={exp?undefined:pp.onGuide} data-testid="cx-guide-toggle" style={{cursor:exp?'default':'pointer',fontWeight:700,fontSize:14,padding:'4px 4px'}}>{(exp?'':(showGuide?'▾ ':'▸ '))+'How to read this chart'}</div>
+        {showGuide&&<div data-testid="cx-guide" style={{padding:'4px 6px',columnWidth:phone?'auto':300,columnGap:24}}>
+          {cx.unit!=='D'&&<div style={{fontSize:12,color:CXP.txt,fontStyle:'italic',marginBottom:10,breakInside:'avoid'}}>{'This guide is written for daily candles. On '+({W:'weekly',M:'monthly'})[cx.unit]+' candles read "day" and "session" as one '+cx.un+' (the 20-day average is the 20-'+cx.un+' average, and so on).'}</div>}
+          {CX_GUIDE.map(function(ge,gi){return <div key={gi} style={{breakInside:'avoid',marginBottom:10}}>
+            {ge[0]&&<div style={{fontWeight:800,fontSize:12,letterSpacing:0.3,color:CXP.txt,margin:'8px 0 4px'}}>{ge[0]}</div>}
+            <div style={{fontWeight:700,fontSize:12.5}}>{ge[1]}</div>
+            <div style={{fontSize:12,color:CXP.txt,lineHeight:1.4}}>{ge[2]}</div>
+            <div style={{fontSize:12,color:CXP.txt2,lineHeight:1.4}}><i>How to use it:</i> {ge[3]}</div></div>;})}
+        </div>}
+      </div>
+      <div data-cx-foot style={{fontSize:11,color:exp?CXP.txt2:C.txtDim,padding:'2px 4px 12px'}}>{(exp&&pp.expAt?'Exported '+cxDm(cxEt(+pp.expAt).date,true)+' '+CX_TF.format(pp.expAt).slice(0,5)+' ET from Alpha Quant Analytics, Chart Export \u00B7 ':'')+cx.dailyBars+' daily bars \u00B7 '+cx.N+' '+cx.sesP+' shown \u00B7 '+cx.minuteBars.toLocaleString()+' '+cx.barMin+'-minute bars ('+cx.minuteRows.toLocaleString()+' in regular hours) \u00B7 regime label '+(cx.regAsof?'as of '+cx.regAsof:'none for this ticker')+' · research and description only'}</div>
+  </div>;
+}
+
 function ChartExportPage(p){
   var PROXY='https://alpaca-proxy.alcharles1980.workers.dev';
   var s1=useState((p.initialTicker||'').toUpperCase()),tk=s1[0],setTk=s1[1];
@@ -14772,6 +15029,8 @@ function ChartExportPage(p){
   var s8=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s8[0],setWinW=s8[1];
   var s9=useState(null),live=s9[0],setLive=s9[1];   // v710: the last trade {sym,p,t,feed} or {sym,none}
   var s10=useState(false),zoomOpen=s10[0],setZoomOpen=s10[1];   // v712: the price chart full screen (CxZoom)
+  var s11=useState(null),pdf=s11[0],setPdf=s11[1],pdfReq=useRef(0),pdfUrl=useRef(null);   // v716: the PDF export {busy, msg, err, url, name}
+  var dropPdfUrl=function(){if(pdfUrl.current){try{URL.revokeObjectURL(pdfUrl.current);}catch(e12){}pdfUrl.current=null;}};
   var reqRef=useRef(0);
   // v712: open full screen. On a touch device also ask for browser full screen and, if the phone is upright, landscape (Android
   // Chrome grants both on a tap; elsewhere the overlay still covers the window). A history entry makes the back button close it.
@@ -14783,6 +15042,13 @@ function ChartExportPage(p){
     try{if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();}catch(e9){}
     try{if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(function(){});}catch(e10){}
     if(fromPop!==true){try{if(history.state&&history.state.cxz)history.back();}catch(e11){}}};
+  var exportPdf=function(){if(!cx||(pdf&&pdf.busy))return;var my=++pdfReq.current,step=function(m){if(my===pdfReq.current)setPdf({busy:true,msg:m});};step('Loading the PDF tools\u2026');
+    cxPdfExport(cx,live,step)
+      .then(function(r){if(my!==pdfReq.current){try{URL.revokeObjectURL(r.url);}catch(e13){}return;}dropPdfUrl();pdfUrl.current=r.url;
+        setPdf({msg:'Saved '+r.name+' ('+Math.max(1,Math.round(r.bytes/1024))+' KB)',url:r.url,name:r.name});})
+      .catch(function(e){if(my===pdfReq.current)setPdf({err:true,msg:'PDF not made: '+((e&&e.message)||e)});});};
+  useEffect(function(){pdfReq.current++;setPdf(null);dropPdfUrl();},[cx]);
+  useEffect(function(){return dropPdfUrl;},[]);
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
   var phone=winW<760,wide=winW>=1024,FS=winW<480?10.5:(winW<760?11:(winW<1024?11.5:12.5));   // chart text in px (v707: charts drawn at their real width)
   var alp=function(path){return fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':path,'X-Alpaca-Base':'data'}})
@@ -14853,102 +15119,7 @@ function ChartExportPage(p){
     return function(){dead=true;clearInterval(iv);document.removeEventListener('visibilitychange',onVis);};},[cx,p.alpKey,p.alpSecret]);
   var go=function(){var sym=tk.trim().toUpperCase();try{history.replaceState(null,'','#chartexport:'+sym);}catch(e4){}load(sym,cand,look);};   // replaceState: no hashchange, so the deep-link loader does not fire a second load
   var card={background:C.bgCard,border:'1px solid '+C.border,borderRadius:10,padding:phone?10:14,marginBottom:12};
-  var paper={background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.grid,borderRadius:8,padding:phone?'6px 2px':'10px 10px',marginBottom:10};
-  var ttl=function(left,right,key){return <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',gap:'2px 12px',padding:'2px 4px 0',fontSize:phone?11:12.5}}>
-    <span style={{color:CXP.txt,fontWeight:600}}>{left}</span><span data-cx-title={key} style={{color:CXP.txt}}>{right}</span></div>;};
-  var panels=null;
-  if(cx){
-    var N=cx.N,DDx=cx.DD,xt=cxXticks(cx),col3='#a86f00',col5='#6250d6',PP=function(cfg,xtick){return <CxFit h={(cfg.h||150)+(xtick?FS+3:0)} render={function(w){return <CxPanel cfg={cfg} vw={w} fs={FS} phone={phone} xt={xtick?xt:null}/>;}}/>;};
-    var vcol=cx.c.map(function(v,i){return v>=cx.o[i]?CXP.up:CXP.dn;});
-    var av3=function(pre){return [{vals:cx[pre+'20'],color:CXP.txt,w:1.4},{vals:cx[pre+'5'],color:col5,w:1.3},{vals:cx[pre+'3'],color:col3,w:1.3}];};
-    var dvCut=cxCut(cx.dv,true,cxMoney,DDx),ntCut=cxCut(cx.nt,true,cxVf,DDx),atCut=cxCut(cx.ats,false,function(v){return '$'+cxNum(v,0,false,true);},DDx);
-    var qcol=cx.sqm.map(function(m,i){var rs=cx.sqr[i];return (m===m?m:0)>=0?(rs?CXP.up:CXP.up+'70'):(rs?CXP.dn+'70':CXP.dn);});
-    var msz=N<=70?3.2:(N<=130?2.6:2),sqDots=[];
-    for(var i=0;i<N;i++){if(!cx.sqv[i])continue;var fired=cx.FIRE.indexOf(i)>=0;
-      sqDots.push(fired?{i:i,y:0,r:msz*1.35,fill:(cx.sqm[i]>=0?CXP.up:CXP.dn),stroke:CXP.txt,sw:0.6}:(cx.sqz[i]?{i:i,y:0,r:msz,fill:CXP.txt}:{i:i,y:0,r:msz*0.85,fill:CXP.surf,stroke:CXP.txt2,sw:0.6}));}
-    panels=[
-      <div key="dv" style={paper}>{ttl('Dollar volume'+(cx.partial?' ('+cx.un+' so far outlined)':''),cx.TITLES.av,'av')}{PP({N:N,h:150,zero:true,cut:dvCut,bars:{vals:cx.dv,colors:vcol,op:0.5,hatchLast:cx.partial},lines:av3('dv'),yfmt:function(v){return v?cxMoney(v):'0';},
-        ladder:[{v:cx.DV3,txt:'3'+cx.ab+' $'+cxPf(cx.DV3),color:col3},{v:cx.DV5,txt:'5'+cx.ab+' $'+cxPf(cx.DV5),color:col5},{v:cx.DV20,txt:'20'+cx.ab+' $'+cxPf(cx.DV20),color:CXP.txt}]})}</div>,
-      <div key="nt" style={paper}>{ttl('Trades per '+cx.un,cx.TITLES.an,'an')}{PP({N:N,h:140,zero:true,cut:ntCut,bars:{vals:cx.nt,color:CXP.c1,op:0.4},lines:av3('nt'),yfmt:function(v){return v?cxVf(v):'0';},
-        ladder:[{v:cx.NT3,txt:'3'+cx.ab+' '+cxPf(cx.NT3),color:col3},{v:cx.NT5,txt:'5'+cx.ab+' '+cxPf(cx.NT5),color:col5},{v:cx.NT20,txt:'20'+cx.ab+' '+cxPf(cx.NT20),color:CXP.txt}]})}</div>,
-      <div key="at" style={paper}>{ttl('Average trade size ($; orange = each '+cx.un+')',cx.TITLES.az,'az')}{PP({N:N,h:140,cut:atCut,lines:[{vals:cx.ats,color:CXP.c2,w:1.2,op:0.55}].concat(av3('ats')),yfmt:function(v){return '$'+cxNum(v,0,false,true);},
-        ladder:[{v:cx.AT3,txt:'3'+cx.ab+' $'+cxNum(cx.AT3,0,false,true),color:col3},{v:cx.AT5,txt:'5'+cx.ab+' $'+cxNum(cx.AT5,0,false,true),color:col5},{v:cx.AT20,txt:'20'+cx.ab+' $'+cxNum(cx.AT20,0,false,true),color:CXP.txt}]})}</div>,
-      <div key="ob" style={paper}>{ttl('On-balance volume in $ (dashed = 20'+cx.ab+' avg)',cx.TITLES.ao,'ao')}{PP({N:N,h:140,lines:[{vals:cx.obv,color:CXP.vio,w:1.8},{vals:cx.obvs,color:CXP.txt,w:1.2,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return v?cxMoney(v):'0';}})}</div>,
-      <div key="mf" style={paper}>{ttl('Money flow in $ (bars 20-'+cx.un+', line 5-'+cx.un+')',cx.TITLES.ac,'ac')}{PP({N:N,h:140,bars:{vals:cx.cmf,colors:cx.cmf.map(function(v){return (v===v?v:0)>=0?CXP.up:CXP.dn;}),op:0.6},
-        lines:[{vals:cx.cmf5,color:col5,w:1.6}],hlines:[{y:0},{y:0.1,dash:'3 3',w:0.6},{y:-0.1,dash:'3 3',w:0.6}],yfmt:function(v){return cxFix(v,1);},
-        ladder:[{v:cx.CM5,txt:'5'+cx.ab+' '+cxNum(cx.CM5,2,true),color:col5},{v:cx.CMF,txt:'20'+cx.ab+' '+cxNum(cx.CMF,2,true),color:CXP.txt}]})}</div>,
-      <div key="srv" style={Object.assign({},paper,{fontSize:12,color:CXP.txt2,padding:'10px 12px'})} data-testid="cx-server-panels">
-        <b style={{color:CXP.txt}}>Not available yet:</b> net buying inside the day, buy vs sell trades, net buying by trade size, options put / call volume and skew, and the options-implied move.
-        They need every trade, quote and option bar for 20-60 sessions, which a browser cannot pull; they arrive with the server job (phase 2).</div>,
-      <div key="md" style={paper}>{ttl('MACD (12, 26, 9)',cx.TITLES.am,'am')}{PP({N:N,h:150,bars:{vals:cx.mh,colors:cx.mh.map(function(v){return v>=0?CXP.up:CXP.dn;}),op:0.55},
-        lines:[{vals:cx.macd,color:CXP.vio,w:1.8},{vals:cx.sig,color:CXP.txt2,w:1.3,dash:'5 2'}],hlines:[{y:0}],yfmt:function(v){return cxFix(v,Math.abs(v)<1?2:1);}})}</div>,
-      <div key="sq" style={paper}>{ttl('TTM squeeze (black dots = on)',cx.TITLES.aq,'aq')}{PP({N:N,h:140,bars:{vals:cx.sqm,colors:qcol,op:1},hlines:[{y:0}],dots:sqDots,yfmt:function(v){return Math.abs(v)<1e-12?'0':(v<0?'-':'')+'$'+(+Math.abs(v).toPrecision(4));}})}</div>,
-      <div key="rs" style={paper}>{ttl('RSI (14, Wilder): above 70 overbought, below 30 oversold',cx.TITLES.ar,'ar')}{PP({N:N,h:150,ymin:10,ymax:90,ticks:[30,50,70],band:[30,70],lines:[{vals:cx.rsi,color:CXP.vio,w:1.8}],
-        hlines:[{y:30,dash:'4 3'},{y:70,dash:'4 3'}]},true)}</div>];
-  }
   var liveOk=cx&&live&&live.sym===cx.sym&&!live.none?live:null;
-  var nowStrip=null;
-  if(cx){var nwhen=null,nchg=null,ncol=null;
-    if(liveOk){var nd=liveOk.p-cx.last,ndp=liveOk.p<1?4:2,sg=nd>=0?'+':'\u2212',tdE=cxEt(liveOk.t).date;ncol=cxNowCol(liveOk.p,cx.last);
-      nchg=sg+'$'+cxFix(Math.abs(nd),ndp)+' ('+sg+cxFix(Math.abs(100*nd/cx.last),2)+'%)';
-      nwhen='last trade '+(tdE===cxEt(Date.now()).date?'':cxDm(tdE)+' ')+CX_TF.format(new Date(liveOk.t))+' ET'+(liveOk.feed==='boats'?', overnight':'');}
-    var sw=function(c){return <span style={{display:'inline-block',width:11,height:11,borderRadius:2,background:c,flex:'none'}}/>;};
-    nowStrip=<div data-testid="cx-now" style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'3px 18px',padding:'4px 4px 2px',fontSize:phone?12.5:13.5,fontVariantNumeric:'tabular-nums'}}>
-      <span style={{display:'inline-flex',alignItems:'center',gap:6}}>{sw(CXP.txt)}{'Prev close '+cxDm(cx.d1)}<b data-cx-prev>{'$'+cxFix(cx.last,2)}</b></span>
-      {liveOk?<span style={{display:'inline-flex',alignItems:'center',flexWrap:'wrap',gap:'0 6px'}}>{sw(ncol)}{'Now'}<b data-cx-nowp>{'$'+cxFix(liveOk.p,liveOk.p<1?4:2)}</b>
-        <b data-cx-chg style={{color:ncol}}>{nchg}</b><span data-cx-when style={{color:CXP.txt2,fontSize:phone?10.5:11.5}}>{nwhen+' \u00B7 updates every 30 s'}</span></span>
-        :<span data-cx-when style={{color:CXP.txt2}}>{live&&live.sym===cx.sym&&live.none?'Now: no trade price from Alpaca at the moment':'Now: loading the last trade\u2026'}</span>}
-    </div>;}
-  var legend=cx?[['Fib '+(cx.fall?cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)+' to '+cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2):cxDm(cx.LDAY[cx.il])+' $'+cxFix(cx.l[cx.il],2)+' to '+cxDm(cx.HDAY[cx.ih])+' $'+cxFix(cx.h[cx.ih],2)),CXP.fibc,'8 2 1.5 2']]
-    .concat(cx.ANCH.map(function(an){return ['AVWAP '+an.label+' $'+cxFix(cx.AV[an.label],2),an.col,an.dash];}))
-    .concat(Object.keys(cx.MA).map(function(k2){return [k2+'-'+cx.un+' average $'+cxFix(cx.MA[k2],2),k2==='20'?CXP.txt2:CXP.txt,null];}))
-    .concat([100,200].map(function(n){var v=cx.DMA?cx.DMA[n]:undefined,yr=cxYR(cx,liveOk?liveOk.p:null),c=n===100?CXP.m100:CXP.m200;   // v713
-      return v==null?[n+'-day average: needs '+n+' sessions ('+(cx.DMAn||0)+' so far)',c,null]:[n+'-day average $'+cxFix(v,2)+(v<yr[0]?' (below the chart)':(v>yr[1]?' (above the chart)':'')),c,null];}))
-    .concat([['Prev close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2),CXP.txt2,'1 2']])
-    .concat(liveOk?[['Now $'+cxFix(liveOk.p,liveOk.p<1?4:2)+' (last trade)',cxNowCol(liveOk.p,cx.last),'5 3']]:[])
-    .concat([['Next '+cx.un+' \u00B11 ATR '+(cx.last-cx.ATR<0?'\u2212$'+cxFix(cx.ATR-cx.last,2)+' to $'+cxFix(cx.last+cx.ATR,2):'$'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2)),CXP.txt2,'box']]):[];   // v715: a range below zero reads as such
-  var vaBox=cx?<div data-testid="cx-va" style={{display:'flex',flexWrap:'wrap',gap:8,padding:'8px 4px 2px'}}>
-    {[['notional',CXP.c1,'by $ traded (blue)'],['trades',CXP.c2,'by trade count (orange)']].map(function(z){var lv=cx.LV[z[0]],dol=z[0]==='notional';
-      var items=[['poc','Point of control (POC)','$'+cxFix(lv.poc,2)+' to $'+cxFix(lv.poc+cx.W,2)],
-        ['amt',dol?'Traded at the POC':'Trades at the POC',(dol?'$'+cxPf(lv.amt):cxNum(lv.amt,0,false,true))+' ('+cxFix(100*lv.share,1)+'%)'],
-        ['vah','Value area high (VAH)','$'+cxFix(lv.vah,2)],['val','Value area low (VAL)','$'+cxFix(lv.val,2)]];
-      return <div key={z[0]} data-cx-va={z[0]} style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+z[1],background:z[1]+'10',borderRadius:4,padding:'6px 8px'}}>
-        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{'Volume profile '+z[2]}</div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'4px 12px'}}>
-          {items.map(function(it){return <div key={it[0]}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{it[1]}</div>
-            <div data-cx-vak={it[0]} style={{fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums'}}>{it[2]}</div></div>;})}
-        </div></div>;})}
-    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'POC = the busiest $'+cxG(cx.W)+' price band of the window; the % is its share of everything traded. The value area (VAL to VAH) holds 70% of the window, built outwards from the POC. On the chart, a two-colour tag means both profiles agree.'}</div>
-  </div>:null;
-  var atrBox=cx?<div data-testid="cx-atr" style={{display:'flex',flexWrap:'wrap',gap:8,padding:'8px 4px 2px'}}>
-    {[['pct','ATR %',function(v){return cxFix(100*v/cx.last,2)+'%';}],['usd','ATR $',function(v){return '$'+cxFix(v,v<1?3:2);}]].map(function(bx){
-      return <div key={bx[0]} data-cx-atr={bx[0]} style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+CXP.txt2,background:CXP.grid+'80',borderRadius:4,padding:'6px 8px'}}>
-        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{bx[1]}</div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr)) minmax(max-content,1fr)',gap:'4px 10px'}}>
-          {cx.ATRL.map(function(r){var wh=cxCandleWhen(cx.un,cx.ATRLd0,cx.ATRLd);   // v714: the date under "Prev day"; a blank line in the other cells keeps the values level
-            return <div key={r.n}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{r.n===1?'Prev '+cx.un:r.n+'-'+cx.un}</div>
-            <div data-cx-atrd={r.n===1?'1':undefined} aria-hidden={r.n===1?undefined:'true'} style={{fontSize:phone?10:10.5,color:CXP.txt,whiteSpace:'nowrap',visibility:r.n===1?'visible':'hidden'}}>{r.n===1?wh:'\u00A0'}</div>
-            <div data-cx-atrk={r.n} style={{fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums'}}>{bx[2](r.d)}</div></div>;})}
-        </div></div>;})}
-    {(function(){var P=cx.PHL,wk=cx.un!=='day',px=function(v){return v==null?'\u2013':'$'+cxFix(v,v<1?4:2);},   // v714: previous day high and low
-      on=function(d){return wk&&d?<div style={{fontSize:phone?9.5:10,color:CXP.txt2,whiteSpace:'nowrap'}}>{cxCandleWhen('day',d,d)}</div>:null;},
-      lab={fontSize:phone?10:10.5,color:CXP.txt2},val={fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'},
-      rows=[['reg','Regular hours',P.h,P.l,P.hd,P.ld],['ext','4 am \u2013 8 pm',P.eh,P.el,P.ehd,P.eld]];
-      return <div data-testid="cx-prevhl" style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+CXP.txt2,background:CXP.grid+'80',borderRadius:4,padding:'6px 8px'}}>
-        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{'Prev '+cx.un+' high / low'}<span data-cx-hld style={{fontWeight:400,color:CXP.txt,marginLeft:6}}>{cxCandleWhen(cx.un,P.d0,P.d1)}</span></div>
-        <div style={{display:'grid',gridTemplateColumns:'minmax(max-content,1.2fr) minmax(max-content,1fr) minmax(max-content,1fr)',gap:'4px 10px',alignItems:'start'}}>
-          <div/><div style={lab}>High</div><div style={lab}>Low</div>
-          {rows.map(function(rw){return [<div key={rw[0]+'l'} style={Object.assign({},lab,{paddingTop:2,whiteSpace:'nowrap'})}>{rw[1]}</div>,
-            <div key={rw[0]+'h'}><div data-cx-hl={rw[0]+'-h'} style={val}>{px(rw[2])}</div>{on(rw[4])}</div>,
-            <div key={rw[0]+'w'}><div data-cx-hl={rw[0]+'-l'} style={val}>{px(rw[3])}</div>{on(rw[5])}</div>];})}
-        </div></div>;})()}
-    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'ATR = average true range (the high-low range, widened to the previous close when the '+cx.un+' gapped), Wilder-smoothed over 14, 5 or 3 '+cx.un+'s to '+cxDm(cx.ATRLd)+(cx.partial?' (the '+cx.un+' so far is left out)':'')+'; Prev '+cx.un+' = that '+cx.un+'\'s own true range. % = ATR \u00F7 the previous close $'+cxFix(cx.last,2)+'. The 14-'+cx.un+' figure is the one behind the \u00B11 ATR box'+(cx.partial?' (which counts the '+cx.un+' so far)':'')+'.'+' High / low: regular hours = 9:30 am \u2013 4 pm ET (the official daily high and low); 4 am \u2013 8 pm adds the pre-market and after-hours prints'+(cx.barMin>1?' (from '+cx.barMin+'-minute bars)':'')+'. The overnight session (8 pm \u2013 4 am) is not included.'+(cx.un!=='day'?' The date under each price is the day it traded.':'')}</div>
-  </div>:null;
-  var readings=cx?<div style={Object.assign({},paper,{padding:'10px 12px'})} data-testid="cx-readings">
-    <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+(cx.partial?', '+cx.un+' to date':'')+')'}</div>
-    <div style={wide?{}:{columnWidth:250,columnGap:22}}>{cx.READ.map(function(rw,ri){return <div key={ri} data-cx-read={ri} style={{marginBottom:7,breakInside:'avoid'}}>
-      <div data-cx-k style={{fontSize:11,color:CXP.txt2}}>{rw[0]}</div><div data-cx-v style={{fontSize:12.5,color:rw[1]==='not available'?CXP.txt2:CXP.txt}}>{rw[1]}</div></div>;})}</div>
-  </div>:null;
   return <div style={{maxWidth:1100,margin:'0 auto',padding:phone?'8px 0':'14px 16px',color:C.txt}}>
     <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:10}}>
       <button onClick={p.onBack} style={{background:'none',border:'1px solid '+C.border,color:C.txtDim,borderRadius:6,padding:'4px 10px',cursor:'pointer'}}>{'←'}</button>
@@ -14975,39 +15146,7 @@ function ChartExportPage(p){
       {err&&<div data-testid="cx-error" style={{marginTop:8,fontSize:12.5,color:C.warn}}>{err}</div>}
     </div>
     {cx&&zoomOpen&&<CxZoom cx={cx} live={liveOk} lookLabel={({D:'daily',W:'weekly',M:'monthly'})[cx.unit]+', '+CX_LOOKS[cx.look||look].label.toLowerCase()} onClose={closeZoom}/>}
-    {cx&&<div data-testid="cx-chart">
-      <div style={paper}>
-        <div data-testid="cx-suptitle" style={{fontWeight:700,fontSize:phone?13:15,padding:'2px 4px'}}>{cx.SUP}</div>
-        <div style={{fontSize:phone?10.5:11.5,color:CXP.txt2,padding:'2px 4px 6px',lineHeight:1.4}}>{'Profiles: regular hours incl. the closing auction, '+cx.barMin+'-minute bars placed at their average price, $'+cxG(cx.W)+' bins; darker bars = the 70% value area (VAH-VAL, dashed); POC = most-traded $'+cxG(cx.W)+' band (outlined). Alpaca SIP, split/dividend adjusted. Tap the chart for full screen: zoom in on price for finer bands.'}</div>
-        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:'4px 10px',padding:'0 4px'}}>
-          <div style={{fontSize:phone?11:12.5,fontWeight:600}}>{({D:'Daily',W:'Weekly',M:'Monthly'})[cx.unit]+' candles (hollow = up '+cx.un+'); blue lines = $ traded profile, orange = trade count'+(cx.partial?'; the last candle is the '+cx.un+' so far':'')}</div>
-          <button data-testid="cx-zoom-open" onClick={openZoom} style={{display:'inline-flex',alignItems:'center',gap:6,background:CXP.surf,color:CXP.txt,border:'1px solid '+CXP.txt2,borderRadius:6,padding:'5px 10px',fontSize:12.5,fontWeight:700,cursor:'pointer'}}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke={CXP.txt} strokeWidth="1.6"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg>{'Full screen · zoom'}</button>
-        </div>
-        {nowStrip}
-        <div data-testid="cx-price-tap" onClick={openZoom} title="Tap for full screen and zoom" style={{cursor:'zoom-in'}}>
-          <CxFit h={560} render={function(w){return <CxPrice cx={cx} vw={w} fs={FS} live={liveOk}/>;}}/></div>
-        <div style={{display:'flex',flexWrap:'wrap',gap:'4px 14px',padding:'6px 4px 2px',fontSize:phone?10.5:11.5}}>
-          {legend.map(function(lg,li){return <span key={li} style={{display:'inline-flex',alignItems:'center',gap:5}}>
-            <svg width="22" height="10">{lg[2]==='box'?<rect x="3" y="1" width="16" height="8" fill={CXP.grid} stroke={lg[1]} strokeWidth="0.9"/>:<line x1="1" x2="21" y1="5" y2="5" stroke={lg[1]} strokeWidth="1.8" strokeDasharray={lg[2]}/>}</svg>{lg[0]}</span>;})}
-        </div>
-        {atrBox}
-        {vaBox}
-      </div>
-      {wide?<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 320px',gap:10,alignItems:'start'}}><div style={{minWidth:0}}>{panels}</div><div style={{position:'sticky',top:8}}>{readings}</div></div>:<div>{readings}{panels}</div>}
-      <div style={paper}>
-        <div onClick={function(){setShowGuide(!showGuide);}} data-testid="cx-guide-toggle" style={{cursor:'pointer',fontWeight:700,fontSize:14,padding:'4px 4px'}}>{(showGuide?'▾ ':'▸ ')+'How to read this chart'}</div>
-        {showGuide&&<div data-testid="cx-guide" style={{padding:'4px 6px',columnWidth:phone?'auto':300,columnGap:24}}>
-          {cx.unit!=='D'&&<div style={{fontSize:12,color:CXP.txt,fontStyle:'italic',marginBottom:10,breakInside:'avoid'}}>{'This guide is written for daily candles. On '+({W:'weekly',M:'monthly'})[cx.unit]+' candles read "day" and "session" as one '+cx.un+' (the 20-day average is the 20-'+cx.un+' average, and so on).'}</div>}
-          {CX_GUIDE.map(function(ge,gi){return <div key={gi} style={{breakInside:'avoid',marginBottom:10}}>
-            {ge[0]&&<div style={{fontWeight:800,fontSize:12,letterSpacing:0.3,color:CXP.txt,margin:'8px 0 4px'}}>{ge[0]}</div>}
-            <div style={{fontWeight:700,fontSize:12.5}}>{ge[1]}</div>
-            <div style={{fontSize:12,color:CXP.txt,lineHeight:1.4}}>{ge[2]}</div>
-            <div style={{fontSize:12,color:CXP.txt2,lineHeight:1.4}}><i>How to use it:</i> {ge[3]}</div></div>;})}
-        </div>}
-      </div>
-      <div style={{fontSize:11,color:C.txtDim,padding:'2px 4px 12px'}}>{cx.dailyBars+' daily bars \u00B7 '+cx.N+' '+cx.sesP+' shown \u00B7 '+cx.minuteBars.toLocaleString()+' '+cx.barMin+'-minute bars ('+cx.minuteRows.toLocaleString()+' in regular hours) \u00B7 regime label '+(cx.regAsof?'as of '+cx.regAsof:'none for this ticker')+' · research and description only'}</div>
-    </div>}
+    {cx&&<div data-testid="cx-chart"><CxSheet cx={cx} live={live} winW={winW} showGuide={showGuide} onGuide={function(){setShowGuide(!showGuide);}} onZoom={openZoom} onPdf={exportPdf} pdf={pdf}/></div>}
   </div>;
 }
 
