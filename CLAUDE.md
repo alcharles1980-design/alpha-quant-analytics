@@ -1487,6 +1487,8 @@ VA shading and POC outline are kept, and the header names the band ("Profile ban
   10 of 11: the one failure ("finished week has no outlined bar") also fails on live v711 now, because Monday's session finished at
   8 pm and this week is in progress, so the control's assumption no longer holds; not a defect.
 - Not tested: a real phone (headless Chrome refuses the orientation lock; the overlay works without it).
+- **Live**, deployed v712 (commit `9c3d0de`, run 45324131821): AMZN 1y phone landscape touch 28/28 and NVDA 1y laptop mouse 22/22;
+  fine bands vs Python 0 mismatches (100 and 234 bars), totals and nesting exact.
 
 **Probe failures, all explained (§4a rule 3):** a `sed` that appended a `//` comment to a one-line loop commented out the vertical
 pinch-outs that followed it on the same line (4 false "zoom-out" failures); a 240 px pinch on a 390 px portrait screen put a finger
