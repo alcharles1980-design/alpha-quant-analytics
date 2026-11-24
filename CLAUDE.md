@@ -648,6 +648,12 @@ purely connection availability. Idle connections time out and the pooler recover
 its own; if it does not, restart the project from the Supabase dashboard
 (Settings → General → Restart project), which force-closes every connection.
 
+**A long checkpoint is not a stall.** Postgres spreads a checkpoint's writes over `checkpoint_completion_target` x
+`checkpoint_timeout` (0.9 x 300 s here) and sleeps ~0.1 s per buffer while on schedule, so `write=108 s` for 1,087 buffers and
+`6.3 s` for 62 are both normal (measured over 24 h on Nov 23-24: ~0.1 s per buffer at every hour). Judge a stall by work that
+should be fast: cron jobs that normally take 0.1-0.5 s, `job startup timeout`, API 504s, and a checkpoint far slower than
+0.1 s per buffer. (On Nov 23 the first reading of the freeze took the paced checkpoints as evidence of a slow disk; it was not.)
+
 **Diagnosis note:** my first explanation was wrong — I blamed six concurrent
 full-universe scans. The logs disproved it: those six `net.http_post` calls never
 dispatched at all (pg_net was already backed up), and the last real outbound request
@@ -4183,9 +4189,17 @@ check the code, not the market.
 > then a disk stall (shared CPU, ≤0.5 GB RAM, swap, IO burst budget). Load reduction (§8y) lowers the
 > odds, but it does not remove the cause. **The fix is Micro compute (1 GB)**: Pro is $25/mo including a
 > $10 compute credit; with three projects in the org, about $45/mo unless AQA moves to its own org.
-> The user chose to stay on free for now. **Seen again Nov 24 2026 01:00-02:30 UTC** (20:00-21:30 ET, the screener / chop-scan /
-> cycles window): checkpoints writing 400-3,300 buffers took 40-270 s, and at 02:29 UTC table reads and `get_app_client_keys`
-> timed out (the app hangs at startup), while `get_project` still said ACTIVE_HEALTHY. The flat ~450 MB/h checkpoint "distance" is `archive_timeout
+> The user chose to stay on free for now, and on Nov 23 ruled out a paid plan. **Fourth freeze: Nov 24 2026 02:22 UTC (21:22 ET).**
+> Every evening job had finished (screener 00:30-01:02, chop 01:30-02:12, cycles 02:11-02:13, all green). Up to 02:21 the
+> watchdog shows a calm database (15 connections, 1 active, no lock waiters, no long query, 384 MB) and every cron job ran in
+> 0.1-0.6 s; API traffic was 15-25 requests a minute with no spike. Then db-watchdog took 23.9 s at 02:24, every job from 02:25
+> failed with `job startup timeout`, API calls returned 504/524, and Postgres logged nothing but statement timeouts until the
+> user restarted it (down 02:48, up 02:51). `get_project` said ACTIVE_HEALTHY throughout. Same signature as Sep 24, Oct 27 and
+> Oct 29 (two of the four came 10-20 minutes after the chop scan ended): nothing inside Postgres explains it, so the cause is the
+> server underneath (memory/swap or disk budget). `shared_buffers` is 280 MB of the instance's 0.5 GB. The dashboard's Database
+> report (memory, swap, disk IO, CPU; 24 hours on free) is the only place that shows which; read it the same day.
+> **The pg_stat views reset at the restart** (stats, `pg_stat_statements`), so they hold nothing about a freeze. `db_watchdog`,
+> `cron.job_run_details` and the log explorer (`query_logs`) do. The flat ~450 MB/h checkpoint "distance" is `archive_timeout
 > = 2min` WAL padding, not real writes.
 >
 > **NEW (Oct 29 2026) — four manual SQL tools still assume EDT:** `pace_fetch`, `backfill_fetch`,
