@@ -1398,7 +1398,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v713** (Nov 23 2026): Chart Export draws the **100- and 200-day moving averages** (teal, navy) on every candle size,
+**Current: v714** (Nov 24 2026): Chart Export's ATR boxes show the **date under "Prev day"**, and a new box gives the **previous
+day's high and low** for regular hours and for 4 am-8 pm. See the v714 entry. **v713** (Nov 23 2026): Chart Export draws the **100- and 200-day moving averages** (teal, navy) on every candle size,
 and date axes keep their year labels on a phone. See the v713 entry. **v712** (Nov 23 2026): Chart Export's price chart gives the **volume profiles 1.5x the room** (no wasted headroom, no tags
 on the bars) and **opens full screen with pinch and drag zoom**, re-binning the profiles at finer bands as you zoom in on price. See the
 v712 entry. **v711** (Nov 23 2026): Chart Export gains look-backs of **the previous day, 3, 5 and 10 days and 1 month**, all on daily
@@ -1444,6 +1445,40 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v714 — Chart Export: the date under "Prev day"; previous day high and low (Nov 24 2026)
+
+**User requests** (23 Nov, 23:4x and 23:54 ET): "ATR calculations where it states previous day. Let's show the date underneath where
+it says previous day, so it's absolutely clear", then "Lets also add previous day high and low prices".
+
+**Changes (page only; no existing number changes).**
+- **ATR % and ATR $ boxes:** a line under "Prev day / week / month" names the candle (`cxCandleWhen`): "Mon 23 Nov", "16–20 Nov"
+  (or "28 Sep–2 Oct" across months), "Oct 2026". The other three cells carry a hidden line so the four values stay level, and the
+  Prev column is never narrower than its date (`minmax(max-content,1fr)`; the widest, "30 Nov–4 Dec", is 72 px). "Prev day" is the
+  last finished session, so after 8 pm ET it is today; the date makes that plain.
+- **New box "Prev day high / low"** (`data-testid="cx-prevhl"`, beside the ATR boxes; three in a row from ~900 px, stacked on a
+  phone), for the same candle: **regular hours** = the daily bars' high and low (`cx.PHL.h/l`), and **4 am – 8 pm** = the highest
+  and lowest minute bar of those sessions (`eh/el`, from the page's own minute bars; 5- or 15-minute on long look-backs). On weekly
+  and monthly charts it follows the candle ("Prev week high / low") and names the day each price traded. The overnight session is
+  not included (no SIP bars); the note under the boxes says so.
+- **Measured, not assumed:** Alpaca's SIP daily high and low are the **regular session only**. On 10 name-days (AMZN, TSLA, SNXX, F,
+  NVDA; 20 and 23 Nov) they equal the 1-minute bars' 9:30–16:00 extremes exactly, while 4 am–8 pm differs on 6 of them (TSLA 23 Nov
+  low $371.95 regular vs $358.11 with extended hours).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- Date formatter against an independent `Intl` one on every weekday, week and month of 2024–2026: 1,134 cases, 0 mismatches
+  (control with a wrong week end: 157 flagged). The date names the candle whose true range is the Prev value (TR recomputed in the
+  probe equals `ATRL[n=1]` on every chart).
+- High / low against Alpaca bars fetched separately (daily + 1-minute, SIP, `adjustment=all`): AMZN, SNXX, TSLA, F daily, NVDA and
+  SNXX weekly, SPY and F monthly, each at 320 / 375 / 390 / 768 / 1280 px: **40 of 40 exact**, rendered prices and the day labels
+  included. Control (expecting 4 am–8 pm = regular hours): 30 flagged, the six charts whose range extended hours widened.
+- Layout at the same widths: values level (spread ≤ 0.6 px), every cell's text inside its cell with the widest date and values
+  (SNXX weekly 245.01%), no sideways scroll.
+- **Nothing else moved:** v714 against live v713 on the same data, 11 charts: all 94 computed fields, readings, titles, legend, VA
+  boxes and tags identical; ATR values 88 of 88 identical; the only additions are `PHL` and `ATRLd0`. Control (one value nudged by
+  1e-12, one reading changed): both flagged.
+
+FULL SWEEP: app_v713 → app_v714, banner v714, package.json 7.1.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v713 — Chart Export: 100- and 200-day moving averages; date axes keep the year (Nov 23 2026)
 

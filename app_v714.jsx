@@ -14168,6 +14168,13 @@ function cxVf(v){   // vfmt: axis labels
   return v>=1e10?cxFix(v/1e9,0)+'bn':(v>=1e9?cxFix(v/1e9,1)+'bn':(v>=1e8?cxFix(v/1e6,0)+'m':(v>=1e6?cxFix(v/1e6,1)+'m':(v>=1e3?cxFix(v/1e3,0)+'k':cxFix(v,0)))));}
 function cxMoney(v){return (v<0?'-':'')+'$'+cxVf(Math.abs(v));}
 function cxDm(ds,yr){return (+ds.slice(8,10))+' '+CX_MON[+ds.slice(5,7)-1]+(yr?' '+ds.slice(0,4):'');}
+// v714: the candle behind the ATR box's "Prev day / week / month": "Fri 20 Nov" (day), "16-20 Nov" or "27 Oct-2 Nov" (week), "Oct 2026" (month)
+var CX_WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function cxCandleWhen(un,d0,d1){
+  if(un==='day')return CX_WD[new Date(Date.UTC(+d0.slice(0,4),+d0.slice(5,7)-1,+d0.slice(8,10))).getUTCDay()]+' '+cxDm(d0);
+  if(un==='month')return CX_MON[+d0.slice(5,7)-1]+' '+d0.slice(0,4);
+  if(d0===d1)return cxDm(d0);
+  return (d0.slice(5,7)===d1.slice(5,7)?(+d0.slice(8,10)):cxDm(d0))+'\u2013'+cxDm(d1);}
 function cxG(v){return String(+v);}   // Python '{:g}' for the bin sizes and Fib fractions used here
 // pandas building blocks
 function cxEwm(x,al){var out=new Array(x.length),y=NaN,st=false;
@@ -14376,12 +14383,19 @@ function cxCompute(H,mins,reg,nReq,sym,opt){
     aq:SQ_STATE+' · momentum '+cxNum(SQ1,2,true)+', '+SQ_DIR,
     ar:'RSI '+cxFix(Drsi[N-1],0)};
   var SUP=sym+': '+(N===nReq?(N===1?'last '+(unit==='D'?'session':un):'last '+N+' '+sesP):'all '+N+' '+sesP+' since listing')+' ('+(d0===d1?'':cxDm(d0,d0.slice(0,4)!==d1.slice(0,4))+' - ')+cxDm(d1,true)+'): levels, volume and flows, options, MACD, TTM squeeze, RSI';
+  // v714: the last completed candle's high and low. Regular hours = Alpaca's daily bars (9:30-16:00: they equal the 1-minute
+  // highs and lows of the regular session and ignore pre- and after-market prints); 4 am-8 pm = the minute bars of the same sessions.
+  var PHL=(function(){var c=H[nC-1],eh=-Infinity,el=Infinity,ehd=null,eld=null,cnt=0;
+    for(var i=mins.length-1;i>=0;i--){var b=mins[i],et=cxEt(Date.parse(b.t));if(et.date<c.d)break;
+      if(et.date>c.dEnd||et.min<240||et.min>=1200)continue;cnt++;if(+b.h>eh){eh=+b.h;ehd=et.date;}if(+b.l<el){el=+b.l;eld=et.date;}}
+    return {d0:c.d,d1:c.dEnd,h:c.h,l:c.l,hd:c.hiDay,ld:c.loDay,eh:cnt?Math.max(eh,c.h):null,el:cnt?Math.min(el,c.l):null,
+      ehd:cnt?(eh>=c.h?ehd:c.hiDay):null,eld:cnt?(el<=c.l?eld:c.loDay):null,n:cnt};})();
   var sl=function(a){return a.slice(off);};
-  return {sym:sym,unit:unit,un:un,ab:ab,sesP:sesP,partial:PART,barMin:opt.barMin||1,N:N,NREQ:nReq,d0:d0,d1:d1,DD:DD,DE:DE,HDAY:HDAY,LDAY:LDAY,o:Do,h:Dh,l:Dl,c:Dc,ma20:sl(MA20),ma50:sl(MA50),macd:Dmacd,sig:Dsig,mh:Dmh,rsi:Drsi,
+  return {PHL:PHL,sym:sym,unit:unit,un:un,ab:ab,sesP:sesP,partial:PART,barMin:opt.barMin||1,N:N,NREQ:nReq,d0:d0,d1:d1,DD:DD,DE:DE,HDAY:HDAY,LDAY:LDAY,o:Do,h:Dh,l:Dl,c:Dc,ma20:sl(MA20),ma50:sl(MA50),macd:Dmacd,sig:Dsig,mh:Dmh,rsi:Drsi,
     sqm:Dsqm,sqz:Dsqz,sqv:Dsqv,sqr:Dsqr,dv:sl(DV),nt:sl(NT),ats:sl(ATS),dv3:sl(AVG.dv3),dv5:sl(AVG.dv5),dv20:sl(AVG.dv20),nt3:sl(AVG.nt3),nt5:sl(AVG.nt5),nt20:sl(AVG.nt20),
     ats3:sl(AVG.ats3),ats5:sl(AVG.ats5),ats20:sl(AVG.ats20),obv:OBV,obvs:OBVS,cmf:CMFd,cmf5:CMF5d,
     DV3:DV3,DV5:DV5,DV20:DV20,NT3:NT3,NT5:NT5,NT20:NT20,AT3:AT3,AT5:AT5,AT20:AT20,CMF:CMF,CM5:CM5,
-    last:last,hi:hi_,lo:lo_,RNG:RNG,W:W,ATR:ATR,ATRL:ATRL,ATRLd:H[nC-1].dEnd,BINS:BINS,PN:PNa,PT:PTa,LV:LV,FIB:FIB,fall:fall,ih:ih,il:il,ANCH:ANCH,AV:AV,MA:MA,
+    last:last,hi:hi_,lo:lo_,RNG:RNG,W:W,ATR:ATR,ATRL:ATRL,ATRLd:H[nC-1].dEnd,ATRLd0:H[nC-1].d,BINS:BINS,PN:PNa,PT:PTa,LV:LV,FIB:FIB,fall:fall,ih:ih,il:il,ANCH:ANCH,AV:AV,MA:MA,
     FIRE:FIRE,cross:cross,HEAVY:HEAVY,READ:READ,TITLES:TITLES,SUP:SUP,REGIME:REGIME,MOM:{state:STATE,turn:TURN,reading:MREAD},
     ma100:DMAS[100],ma200:DMAS[200],DMA:DMA,DMAn:DMAn,
     minuteRows:M.length,minuteNv:cxSum(M.map(function(m){return m.nv;})),
@@ -14884,11 +14898,25 @@ function ChartExportPage(p){
     {[['pct','ATR %',function(v){return cxFix(100*v/cx.last,2)+'%';}],['usd','ATR $',function(v){return '$'+cxFix(v,v<1?3:2);}]].map(function(bx){
       return <div key={bx[0]} data-cx-atr={bx[0]} style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+CXP.txt2,background:CXP.grid+'80',borderRadius:4,padding:'6px 8px'}}>
         <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{bx[1]}</div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:'4px 10px'}}>
-          {cx.ATRL.map(function(r){return <div key={r.n}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{r.n===1?'Prev '+cx.un:r.n+'-'+cx.un}</div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr)) minmax(max-content,1fr)',gap:'4px 10px'}}>
+          {cx.ATRL.map(function(r){var wh=cxCandleWhen(cx.un,cx.ATRLd0,cx.ATRLd);   // v714: the date under "Prev day"; a blank line in the other cells keeps the values level
+            return <div key={r.n}><div style={{fontSize:phone?10:10.5,color:CXP.txt2}}>{r.n===1?'Prev '+cx.un:r.n+'-'+cx.un}</div>
+            <div data-cx-atrd={r.n===1?'1':undefined} aria-hidden={r.n===1?undefined:'true'} style={{fontSize:phone?10:10.5,color:CXP.txt,whiteSpace:'nowrap',visibility:r.n===1?'visible':'hidden'}}>{r.n===1?wh:'\u00A0'}</div>
             <div data-cx-atrk={r.n} style={{fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums'}}>{bx[2](r.d)}</div></div>;})}
         </div></div>;})}
-    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'ATR = average true range (the high-low range, widened to the previous close when the '+cx.un+' gapped), Wilder-smoothed over 14, 5 or 3 '+cx.un+'s to '+cxDm(cx.ATRLd)+(cx.partial?' (the '+cx.un+' so far is left out)':'')+'; Prev '+cx.un+' = that '+cx.un+'\'s own true range. % = ATR \u00F7 the previous close $'+cxFix(cx.last,2)+'. The 14-'+cx.un+' figure is the one behind the \u00B11 ATR box'+(cx.partial?' (which counts the '+cx.un+' so far)':'')+'.'}</div>
+    {(function(){var P=cx.PHL,wk=cx.un!=='day',px=function(v){return v==null?'\u2013':'$'+cxFix(v,v<1?4:2);},   // v714: previous day high and low
+      on=function(d){return wk&&d?<div style={{fontSize:phone?9.5:10,color:CXP.txt2,whiteSpace:'nowrap'}}>{cxCandleWhen('day',d,d)}</div>:null;},
+      lab={fontSize:phone?10:10.5,color:CXP.txt2},val={fontSize:phone?12:13,fontWeight:700,color:CXP.txt,fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'},
+      rows=[['reg','Regular hours',P.h,P.l,P.hd,P.ld],['ext','4 am \u2013 8 pm',P.eh,P.el,P.ehd,P.eld]];
+      return <div data-testid="cx-prevhl" style={{flex:'1 1 280px',minWidth:0,borderLeft:'3px solid '+CXP.txt2,background:CXP.grid+'80',borderRadius:4,padding:'6px 8px'}}>
+        <div style={{fontWeight:700,fontSize:phone?11.5:12.5,marginBottom:4}}>{'Prev '+cx.un+' high / low'}<span data-cx-hld style={{fontWeight:400,color:CXP.txt,marginLeft:6}}>{cxCandleWhen(cx.un,P.d0,P.d1)}</span></div>
+        <div style={{display:'grid',gridTemplateColumns:'minmax(max-content,1.2fr) minmax(max-content,1fr) minmax(max-content,1fr)',gap:'4px 10px',alignItems:'start'}}>
+          <div/><div style={lab}>High</div><div style={lab}>Low</div>
+          {rows.map(function(rw){return [<div key={rw[0]+'l'} style={Object.assign({},lab,{paddingTop:2,whiteSpace:'nowrap'})}>{rw[1]}</div>,
+            <div key={rw[0]+'h'}><div data-cx-hl={rw[0]+'-h'} style={val}>{px(rw[2])}</div>{on(rw[4])}</div>,
+            <div key={rw[0]+'w'}><div data-cx-hl={rw[0]+'-l'} style={val}>{px(rw[3])}</div>{on(rw[5])}</div>];})}
+        </div></div>;})()}
+    <div style={{flex:'1 1 100%',fontSize:phone?10:10.5,color:CXP.txt2,lineHeight:1.4}}>{'ATR = average true range (the high-low range, widened to the previous close when the '+cx.un+' gapped), Wilder-smoothed over 14, 5 or 3 '+cx.un+'s to '+cxDm(cx.ATRLd)+(cx.partial?' (the '+cx.un+' so far is left out)':'')+'; Prev '+cx.un+' = that '+cx.un+'\'s own true range. % = ATR \u00F7 the previous close $'+cxFix(cx.last,2)+'. The 14-'+cx.un+' figure is the one behind the \u00B11 ATR box'+(cx.partial?' (which counts the '+cx.un+' so far)':'')+'.'+' High / low: regular hours = 9:30 am \u2013 4 pm ET (the official daily high and low); 4 am \u2013 8 pm adds the pre-market and after-hours prints'+(cx.barMin>1?' (from '+cx.barMin+'-minute bars)':'')+'. The overnight session (8 pm \u2013 4 am) is not included.'+(cx.un!=='day'?' The date under each price is the day it traded.':'')}</div>
   </div>:null;
   var readings=cx?<div style={Object.assign({},paper,{padding:'10px 12px'})} data-testid="cx-readings">
     <div style={{fontWeight:700,fontSize:14,marginBottom:6}}>{'Readings (close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2)+(cx.partial?', '+cx.un+' to date':'')+')'}</div>
