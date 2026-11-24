@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v712 · Nov 23 2026
+**Status at last update:** v713 · Nov 23 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1398,7 +1398,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v712** (Nov 23 2026): Chart Export's price chart gives the **volume profiles 1.5x the room** (no wasted headroom, no tags
+**Current: v713** (Nov 23 2026): Chart Export draws the **100- and 200-day moving averages** (teal, navy) on every candle size,
+and date axes keep their year labels on a phone. See the v713 entry. **v712** (Nov 23 2026): Chart Export's price chart gives the **volume profiles 1.5x the room** (no wasted headroom, no tags
 on the bars) and **opens full screen with pinch and drag zoom**, re-binning the profiles at finer bands as you zoom in on price. See the
 v712 entry. **v711** (Nov 23 2026): Chart Export gains look-backs of **the previous day, 3, 5 and 10 days and 1 month**, all on daily
 candles (the user's choice: finer candles would skew the bigger picture). See the v711 entry. **v710** (Nov 23 2026): Chart Export shows the **previous close and the price now** (the last trade, refreshed every 30 s)
@@ -1443,6 +1444,41 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v713 — Chart Export: 100- and 200-day moving averages; date axes keep the year (Nov 23 2026)
+
+**User request** (23 Nov, 23:16 ET): "We need to also add 100-day moving average and 200-day moving average."
+
+**Changes (page only; not in the lab's special chart, whose format changes only when Albert asks).**
+- `cx.ma100` / `cx.ma200`: simple averages of **daily** closes (Alpaca SIP, `adjustment=all`), read at each candle's last session, so a
+  weekly or monthly chart shows the 100- and 200-*day* lines too (a week or month in progress: the last finished session). Teal
+  `#0e8a96` and navy `#22318c` (`CXP.m100/m200`), legend "100-day average $…" with "(below / above the chart)" when the latest value is
+  off the price range, or "needs 200 sessions (N so far)" for a young listing (SNXX: the 200-day exists for its last 10 sessions).
+- **History:** the 200-day needs 199 sessions before the window's first day, which the lab's daily start (`floor(N*1.5)+260` days)
+  does not give (1 year: ~188). Daily windows now fetch from `END - ((N+205)*1.47+14)` days when that is earlier, and **everything
+  else is still computed from the lab's start date** (`daily` = the fetch filtered to it), so no other number moves (EWMs remember
+  their start). Weekly and monthly fetches already reach far enough.
+- **All four averages are cut at the price panel's edge** (clip `-pm`, on the page too): a line outside the price range used to be
+  drawn over the date labels or into the profiles on short windows. The range is not widened for them (the lab does not either).
+- **Date labels** (`cxPickX`, price chart and every panel): year labels are placed first, all as "Jan 2025" or, if any of them does
+  not fit, all as "2025"; month labels fill the gaps. Before, a phone dropped every "Jan 2025" (wider) and showed "Apr | Apr | Apr" on
+  weekly 3 years.
+- The guide's moving-average entry names the four lines (and says golden / death crosses are descriptions, not tested signals).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Nothing else moved:** v713 against the deployed v712 on the same data, 11 charts (AMZN, SNXX, F, NVDA daily 1y, SPY 6m, TSLA 3m,
+  TSLA previous day, AMZN 5 days and 5 years, NVDA weekly 3y, SPY monthly 5y): all 90 existing computed fields, readings, titles,
+  legend and ATR boxes and price tags identical (the comparison's positive control is in the v712 entry).
+- **The averages against pandas** on Alpaca daily bars fetched separately from 2015: every window candle of the 11 charts (2,636
+  candles x 2 averages, incl. weekly and monthly), **0 mismatches**; SNXX's NaN stretch matches pandas' `min_periods`. Positive
+  control: one value nudged by 1e-7 and one blanked were both reported.
+- All four lines sit in the clip group; layout on 6 charts at 375 / 390 / 768 / 1280: 0 overlaps, no sideways scroll; date labels on
+  6 charts at 390 and 1280: 0 overlaps, years shown; zoom view 28/28 (AMZN, phone landscape) with fine bands vs Python 0 mismatches;
+  UI tests 15 of 15 and 10 of 11 (the "finished week" control, time-dependent since Monday's close, see v712).
+- One probe failure was the probe: it read the chart straight after clicking a candle pill, while `window.__chartExport` still held
+  the previous chart (§5.7a's race); it now clears the object first.
+
+FULL SWEEP: app_v712 → app_v713, banner v713, package.json 7.1.3 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v712 — Chart Export: wider volume profiles; the price chart full screen with zoom and finer bands (Nov 23 2026)
 
