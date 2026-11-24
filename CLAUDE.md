@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v713 · Nov 23 2026
+**Status at last update:** v715 · Nov 24 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -961,6 +961,10 @@ live app and inspect it:
   session (8 pm ET), so after 8 pm every saved lab oracle disagrees with the page (close tag 11.65 vs 11.17 on F). To prove a change
   left the numbers alone, compare the new build with **the deployed previous version on the same data in the same hour**, field by
   field, with a positive control; rerun the lab oracles only when both end on the same session.
+- **An overlap check covers only the pairs it names** (v715). `cx_dev712.js` checked price tags against each other, the close tag and
+  the ticks, and Fib labels against each other, but never price tags against Fib labels, so a POC tag covering a Fib label at 320 px went
+  unseen until a new label shared that column. When adding a label group, check it against every group, and add the pairs that were
+  never checked. And never append a `//` comment to a line by script (sed, Python): it swallows the rest of the line (v712, v715).
 - **Gesture probes:** keep every synthetic finger on the screen (a 240 px pinch on a 390 px portrait screen sent one off it and the
   zoom-out silently did nothing), and never append a `//` comment to a one-line statement with `sed`: it comments out the rest of the
   line (v712 lost four pinch-outs that way and reported a defect that did not exist).
@@ -1398,7 +1402,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v714** (Nov 24 2026): Chart Export's ATR boxes show the **date under "Prev day"**, and a new box gives the **previous
+**Current: v715** (Nov 24 2026): Chart Export's grey next-session range box carries **price tags for its top and bottom**, right of
+the box. See the v715 entry. **v714** (Nov 24 2026): Chart Export's ATR boxes show the **date under "Prev day"**, and a new box gives the **previous
 day's high and low** for regular hours and for 4 am-8 pm. See the v714 entry. **v713** (Nov 23 2026): Chart Export draws the **100- and 200-day moving averages** (teal, navy) on every candle size,
 and date axes keep their year labels on a phone. See the v713 entry. **v712** (Nov 23 2026): Chart Export's price chart gives the **volume profiles 1.5x the room** (no wasted headroom, no tags
 on the bars) and **opens full screen with pinch and drag zoom**, re-binning the profiles at finer bands as you zoom in on price. See the
@@ -1445,6 +1450,43 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v715 — Chart Export: price tags on the next-session range box (Nov 24 2026)
+
+**User request** (24 Nov, 00:50 ET): "price labels for the next expected range grey box at the top and bottom on the right side of it
+to show the next day range".
+
+**Changes (page only; no computed number changes).**
+- **Two tags on the price chart**, grey like the box, at its top (`last + ATR`) and bottom (`last - ATR`), in the Fib label column right
+  of the box, each joined to its edge of the box by a short line (`rect[data-cx-atrv=hi|lo]`, joiners `line[data-cx-atrc]`, box
+  `rect[data-cx-atrbox]`). Same numbers as the legend's "Next day ±1 ATR" (14-candle Wilder ATR around the last close).
+- **They are stacked with the Fib labels** (`cxStack`), so a Fib level at the same price moves aside; a Fib label moved more than 1 px
+  now gets a short joiner to the end of its line.
+- **The Fib column keeps clear of the VAH / POC / VAL tags** where those reach it (`cxStackO`: obstacles, items kept in price order).
+  That happens on narrow screens: at 320 px the POC tag already covered a Fib label on live v714 (F monthly 1y, TSLA daily 5y), and
+  at 320-375 px it covered the new tags (AMZN, NVDA weekly, F monthly). The price tags are now laid out before the Fib column (same
+  positions as before, only computed earlier) so their places are known.
+- Zoom view: the tags show only when the box and that edge are in view (time-zoomed away from the box: none).
+- **A bound below zero reads as one:** when the ATR exceeds the price (SNXX weekly 1y: last $2.09, ATR $4.82) the tag says
+  "−$2.72" and the legend "−$2.72 to $6.90" (it read "$-2.72-6.90").
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- Tags vs the legend and the box: AMZN, SNXX 5d, TSLA previous day, F, BIL daily 1y, TSLA daily 5y, NVDA and SNXX weekly, SPY and F
+  monthly at 320 / 375 / 390 / 768 / 1280 px: **50 of 50 clean**: text equals the legend, joiners start at the box's top and bottom
+  edge and reach their tag, tags right of the box and clear of the profiles, no overlap with Fib labels, price, close or Now tags,
+  no price tag over a Fib label, no sideways scroll. Positive control: a tag moved onto a Fib label is reported.
+- Tags vs Alpaca daily bars fetched separately (close ± Wilder ATR(14), from 2015): 6 daily charts, 0 mismatches.
+- Zoom (laptop, mouse): tags on open; none after time-zooming to the start; back after reset; price-zoomed onto the box: the joiners
+  stay on its edges and only edges in view get a tag (AMZN view $244-264: the bottom tag only).
+- The existing overlap harness (`cx_dev712.js`) on AMZN, NVDA W 3y, SPY M 5y, BIL, TSLA D 5y at 375 / 390 / 768 / 1280: 20 of 20, 0
+  overlaps, 0 outside.
+- **Nothing else moved:** v715 against live v714 on the same data, 11 charts: all 96 computed fields, readings, titles, legend, VA and
+  ATR boxes and price tags identical.
+- Two probe failures were the probe (§4a rule 3): its Fib check compared each label with itself (the v710 slip again: `g('fib')` built
+  twice), and its legend match did not allow a minus sign. One build failure was mine: a `//` comment added by a script swallowed the
+  `:[]` after it on the same line (§5.7a); the build's syntax check caught it.
+
+FULL SWEEP: app_v714 → app_v715, banner v715, package.json 7.1.5 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v714 — Chart Export: the date under "Prev day"; previous day high and low (Nov 24 2026)
 

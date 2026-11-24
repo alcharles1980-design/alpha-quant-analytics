@@ -14497,6 +14497,17 @@ function cxStack(items,gap,lo,hi){   // items {y,h}: keep their order, push apar
   var over=s.length?s[s.length-1].py+s[s.length-1].h/2-hi:0;if(over>0)s.forEach(function(it){it.py-=over;});
   s.forEach(function(it,i){var mn=i?s[i-1].py+(s[i-1].h+it.h)/2+gap:lo+it.h/2;if(it.py<mn)it.py=mn;});
   return s;}
+// v715: cxStack, then keep clear of fixed obstacles {y,h} (tags placed elsewhere that reach into this column). With none it is cxStack.
+// Otherwise each item, top to bottom, takes the free spot nearest its own line (its line itself, just above / below an obstacle or an
+// item already placed, or just below the item before it), inside lo..hi and never above the item before it, so the order is kept.
+function cxStackO(items,obs,gap,lo,hi){var s=cxStack(items,gap,lo,hi);if(!obs.length)return s;
+  var all=obs.map(function(o){return {py:o.y,h:o.h};}),prev=null;
+  s.forEach(function(it){var mn=prev?prev.py+(prev.h+it.h)/2+gap:-Infinity;   // keep the items in price order
+    var free=function(c){return c>=mn-0.01&&c-it.h/2>=lo-0.01&&c+it.h/2<=hi+0.01&&all.every(function(o){return Math.abs(c-o.py)>=(o.h+it.h)/2+gap-0.01;});};
+    var cand=[it.y,mn];all.forEach(function(o){cand.push(o.py-(o.h+it.h)/2-gap,o.py+(o.h+it.h)/2+gap);});
+    var ok=cand.filter(free);if(ok.length)it.py=ok.reduce(function(a,b){return Math.abs(b-it.y)<Math.abs(a-it.y)?b:a;});
+    all.push(it);prev=it;});
+  return s;}
 // draws its child at the container's real width, re-measured on any resize or rotation (v707)
 function CxFit(pp){var ref=useRef(null),s=useState(0),w=s[0],setW=s[1],sf=useState(0),setFv=sf[1];
   useEffect(function(){return cxFontWatch(function(){setFv(function(v){return v+1;});});},[]);
@@ -14563,6 +14574,19 @@ function CxPrice(pp){
   if(lvP!=null&&inY(ys(lvP)))ax.push({k:'now',y:ys(lvP),txt:'Now '+cxFix(lvP,lvP<1?4:2),fill:nowCol,fg:'#ffffff'});
   ax.forEach(function(a){a.tw=cxTW(a.txt,ft,700);a.cw=a.tw+8;a.x0=Math.max(1,L-3-a.cw);a.R=a.x0+a.cw+5;a.h=th;});
   cxStack(ax,1,T,T+PH);
+  var dW=cxDecW(W),sp=function(v){return '$'+cxFix(v,dW);},band=function(v){return sp(v)+'-'+cxFix(v+W,dW);};
+  var tagW=function(txt,ncol,f,bold){return cxTW(txt,f,bold?700:600)+10+ncol*8+(ncol?1:0);};
+  // price panel tags: one per line, both colours when the two profiles agree, joined to their line if pushed off it (zoomed: only those
+  // in view). v715: placed here, before the Fib column, so the Fib labels and the ATR box's price tags can keep clear of them.
+  var nv=cx.LV.notional,tvv=cx.LV.trades,same=function(a2,b3){return Math.abs(a2-b3)<W/2;},tags=[];
+  [['VAH','vah'],['POC','poc'],['VAL','val']].forEach(function(z){var a2=nv[z[1]],b3=tvv[z[1]],Pq=z[0]==='POC';
+    var tx=function(v){return z[0]+' '+(Pq?band(v):sp(v));},yv=function(v){return ys(Pq?v+W/2:v);};
+    if(same(a2,b3))tags.push({y:yv(a2),t:tx(a2),cols:[CXP.c1,CXP.c2],k:'b'+z[0],b:Pq});
+    else{tags.push({y:yv(a2),t:tx(a2),cols:[CXP.c1],k:'n'+z[0],b:Pq});tags.push({y:yv(b3),t:tx(b3),cols:[CXP.c2],k:'t'+z[0],b:Pq});}});
+  tags=tags.filter(function(tg){return inY(tg.y);});
+  tags.forEach(function(tg){tg.h=ftg+5;tg.w=tagW(tg.t,tg.cols.length,ftg,tg.b);});
+  var xl=L+12,ptags=cxStack(tags,2,T,T+PH);
+  ptags.forEach(function(tg){tg.x=ax.reduce(function(m,a){return Math.abs(tg.py-a.py)<(tg.h+th)/2+1?Math.max(m,a.R+(Math.abs(a.py-a.y)>0.5?9:4)):m;},xl);});   // level with an axis tag: start right of it
   tks.forEach(function(tv){var yy=ys(tv);E(<line key={'g'+(k++)} x1={L} x2={VW} y1={yy} y2={yy} stroke={CXP.grid} strokeWidth={0.7}/>);
     if(ax.every(function(a){return Math.abs(yy-a.py)>th*0.95;}))E(<text key={'t'+(k++)} x={L-5} y={yy+ft*0.36} textAnchor="end" fontSize={ft} fill={CXP.txt2}>{tkf(tv)}</text>);});
   // Fibonacci band and lines; labels pushed apart if two levels sit close (zoomed: on paper, only the levels in view)
@@ -14571,7 +14595,19 @@ function CxPrice(pp){
   var fl=[];FF.forEach(function(f){var y=cx.FIB[f],x0=cx.fall?(f===0?cx.il:cx.ih):(f===0?cx.ih:cx.il);
     P(<line key={'f'+f} x1={xs(x0)} x2={xs(xe)} y1={ys(y)} y2={ys(y)} stroke={CXP.fibc} strokeWidth={1} strokeDasharray={(f===0||f===1)?null:'8 2 1.5 2'} opacity={0.9}/>);
     if(inY(ys(y)))fl.push({y:ys(y),h:ff+3,f:f});});   // v711: +3, the text box is taller than the font
-  cxStack(fl,0,T,T+PH).forEach(function(it){var tx=fibTxt(it.f),te=<text key={'fl'+it.f} data-cx-lbl="fib" x={G.fibX} y={it.py+ff*0.36} fontSize={ff} fill={CXP.txt}>{tx}</text>;
+  // v715: price tags for the top and bottom of the next-session +/-1 ATR box, right of the box in the Fib label column, stacked with the
+  // Fib labels so neither covers the other; each joined to its edge of the box (zoomed: only when the box and the edge are in view)
+  var atw=Math.max(1,N/30),abx=xs(N),abr=abx+Math.min(xs(N+0.42*atw)-xs(N),fs*1.6);
+  if(abx>=L-0.5&&abx<=L+PRW+0.5)[['hi',cx.last+cx.ATR],['lo',cx.last-cx.ATR]].forEach(function(z){var yy=ys(z[1]);if(!inY(yy))return;
+    var tx=(z[1]<0?'\u2212$':'$')+cxFix(Math.abs(z[1]),2);fl.push({y:yy,h:ff+5,atr:z[0],txt:tx,tw:cxTW(tx,ff,700)});});   // below zero when the ATR exceeds the price
+  var pob=ptags.filter(function(tg){return tg.x+tg.w>G.fibX-2;}).map(function(tg){return {y:tg.py,h:tg.h};});   // price tags that reach the column
+  cxStackO(fl,pob,0,T,T+PH).forEach(function(it){
+    if(it.atr){var x1=Math.min(abr,G.fibX-2);
+      top.push(<line key={'atl'+it.atr} data-cx-atrc={it.atr} x1={x1} y1={it.y} x2={G.fibX} y2={it.py} stroke={CXP.txt2} strokeWidth={0.9}/>);
+      top.push(<rect key={'atr'+it.atr} data-cx-lbl="atr" data-cx-atrv={it.atr} x={G.fibX} y={it.py-it.h/2} width={it.tw+8} height={it.h} rx={2} fill={CXP.grid} stroke={CXP.txt2} strokeWidth={0.9}/>);
+      top.push(<text key={'att'+it.atr} x={G.fibX+4} y={it.py+ff*0.36} fontSize={ff} fontWeight={700} fill={CXP.txt} textLength={it.tw} lengthAdjust="spacingAndGlyphs">{it.txt}</text>);return;}
+    var tx=fibTxt(it.f),te=<text key={'fl'+it.f} data-cx-lbl="fib" x={G.fibX} y={it.py+ff*0.36} fontSize={ff} fill={CXP.txt}>{tx}</text>;
+    if(!zm&&Math.abs(it.py-it.y)>1)E(<line key={'flc'+it.f} x1={xs(xe)} y1={it.y} x2={G.fibX-1} y2={it.py} stroke={CXP.fibc} strokeWidth={0.8}/>);   // v715: a pushed Fib label is joined to its line
     if(zm){top.push(<rect key={'flb'+it.f} x={G.fibX-2} y={it.py-ff/2-1.5} width={cxTW(tx,ff)+4} height={ff+3} fill={CXP.surf} fillOpacity={0.85}/>);top.push(te);}   // zoomed: over the candles, on paper
     else E(te);});
   // value areas and POCs ($ traded blue, trade count orange): lines under the candles, tags on top
@@ -14594,17 +14630,15 @@ function CxPrice(pp){
     var lp=an.curve[an.curve.length-1];P(<circle key={'avd'+ai} cx={xs(lp.x)} cy={ys(lp.y)} r={2.6} fill={an.col}/>);});
   // last close (a tag on the price axis) and the next-session +/-1 ATR box
   R(<line key="lc" x1={L} x2={VW} y1={ycl} y2={ycl} stroke={CXP.txt2} strokeWidth={0.8} strokeDasharray="1 2"/>);
-  var w=Math.max(1,N/30),abw=Math.min(xs(N+0.42*w)-xs(N),fs*1.6);P(<rect key="atr" x={xs(N)-abw} y={ys(cx.last+cx.ATR)} width={2*abw} height={ys(cx.last-cx.ATR)-ys(cx.last+cx.ATR)} fill={CXP.grid} stroke={CXP.txt2} strokeWidth={0.9} opacity={0.9}/>);
+  var w=Math.max(1,N/30),abw=Math.min(xs(N+0.42*w)-xs(N),fs*1.6);P(<rect key="atr" data-cx-atrbox="1" x={xs(N)-abw} y={ys(cx.last+cx.ATR)} width={2*abw} height={ys(cx.last-cx.ATR)-ys(cx.last+cx.ATR)} fill={CXP.grid} stroke={CXP.txt2} strokeWidth={0.9} opacity={0.9}/>);
   if(lvP!=null){var yn=ys(lvP);R(<line key="nowl" x1={L} x2={VW} y1={yn} y2={yn} stroke={nowCol} strokeWidth={1} strokeDasharray="5 3"/>);
     P(<circle key="nowd" data-cx-nowdot="1" cx={xs(N)} cy={yn} r={3.4} fill={nowCol} stroke={CXP.surf} strokeWidth={1}/>);}   // where the price is now, in the next-session column beside the ATR box
   cxPickX((zm?cxXticksZ(cx,xmin,xmax,PRW,ft):cxXticks(cx)).filter(function(tk){var xx=xs(tk.i);return !zm||(xx>=L&&xx<=X1);}),xs,ft,L-4).forEach(function(a,ti){
     E(<text key={'x'+ti} x={a.x} y={HT-6} textAnchor="middle" fontSize={ft} fill={CXP.txt2}>{a.t.label}</text>);});
-  var dW=cxDecW(W),sp=function(v){return '$'+cxFix(v,dW);},band=function(v){return sp(v)+'-'+cxFix(v+W,dW);};
   var drawTag=function(key,kind,xl,yc,wd,txt,cols,f,bold,stroke){var hh=f+5,tl=cxTW(txt,f,bold?700:600);
     top.push(<rect key={key+'r'} data-cx-lbl={kind} x={xl} y={yc-hh/2} width={wd} height={hh} rx={3} fill={CXP.surf} fillOpacity={0.93} stroke={stroke} strokeWidth={1}/>);
     cols.forEach(function(cc,ci){top.push(<rect key={key+'s'+ci} x={xl+4+ci*8} y={yc-3.5} width={6} height={7} rx={1} fill={cc}/>);});
     top.push(<text key={key+'t'} x={xl+5+cols.length*8+(cols.length?1:0)} y={yc+f*0.36} fontSize={f} fontWeight={bold?700:600} fill={CXP.txt} textLength={tl} lengthAdjust="spacingAndGlyphs">{txt}</text>);};
-  var tagW=function(txt,ncol,f,bold){return cxTW(txt,f,bold?700:600)+10+ncol*8+(ncol?1:0);};
   // profiles: dollars (blue) and trades (orange) by price, value area darker, POC outlined. v712: bars to 94% of the panel and no tags on
   // them (the levels are named by the tags on the price chart, level with the dashed lines). Zoomed in on price: re-binned at band Wz.
   var PZ=G.Wz===W?{W:W,BINS:cx.BINS,PN:cx.PN,PT:cx.PT}:cxRebin(cx,G.Wz),Wz=PZ.W;
@@ -14617,18 +14651,10 @@ function CxPrice(pp){
     E(<g key={'pg'+zi} data-cx-prof={zi} clipPath={zm?'url(#'+cid+'-p'+zi+')':null}>{g}</g>);
     var tt=[zi?'Trade count by price':'Notional ($) by price',zi?'By trades':'By $ traded',zi?'Trades':'By $',zi?'#':'$'].filter(function(s2){return cxTW(s2,fp)<=PFW-2;})[0]||'';
     E(<text key={'ph'+zi} x={x0+2} y={HT-6} fontSize={fp} fill={CXP.txt2}>{tt}</text>);});
-  // price panel tags: one per line, both colours when the two profiles agree, joined to their line if pushed off it (zoomed: only those in view)
-  var nv=cx.LV.notional,tvv=cx.LV.trades,same=function(a2,b3){return Math.abs(a2-b3)<W/2;},tags=[];
-  [['VAH','vah'],['POC','poc'],['VAL','val']].forEach(function(z){var a2=nv[z[1]],b3=tvv[z[1]],Pq=z[0]==='POC';
-    var tx=function(v){return z[0]+' '+(Pq?band(v):sp(v));},yv=function(v){return ys(Pq?v+W/2:v);};
-    if(same(a2,b3))tags.push({y:yv(a2),t:tx(a2),cols:[CXP.c1,CXP.c2],k:'b'+z[0],b:Pq});
-    else{tags.push({y:yv(a2),t:tx(a2),cols:[CXP.c1],k:'n'+z[0],b:Pq});tags.push({y:yv(b3),t:tx(b3),cols:[CXP.c2],k:'t'+z[0],b:Pq});}});
-  tags=tags.filter(function(tg){return inY(tg.y);});
-  tags.forEach(function(tg){tg.h=ftg+5;tg.w=tagW(tg.t,tg.cols.length,ftg,tg.b);});
-  var xl=L+12;cxStack(tags,2,T,T+PH).forEach(function(tg){var lc=tg.cols.length>1?CXP.txt2:tg.cols[0],
-      x=ax.reduce(function(m,a){return Math.abs(tg.py-a.py)<(tg.h+th)/2+1?Math.max(m,a.R+(Math.abs(a.py-a.y)>0.5?9:4)):m;},xl);   // level with an axis tag: start right of it
-    top.push(<line key={'pl'+tg.k} x1={L+1} y1={tg.y} x2={x} y2={tg.py} stroke={lc} strokeWidth={1}/>);
-    drawTag('pt'+tg.k,'price',x,tg.py,tg.w,tg.t,tg.cols,ftg,tg.b,lc);});
+  // price panel tags (placed above, before the Fib column, v715): drawn here so they sit over the profiles' dashed lines
+  ptags.forEach(function(tg){var lc=tg.cols.length>1?CXP.txt2:tg.cols[0];
+    top.push(<line key={'pl'+tg.k} x1={L+1} y1={tg.y} x2={tg.x} y2={tg.py} stroke={lc} strokeWidth={1}/>);
+    drawTag('pt'+tg.k,'price',tg.x,tg.py,tg.w,tg.t,tg.cols,ftg,tg.b,lc);});
   ax.forEach(function(a){if(Math.abs(a.py-a.y)>0.5)top.push(<line key={'axc'+a.k} x1={a.R-1} y1={a.py} x2={a.R+6} y2={a.y} stroke={a.fill} strokeWidth={1.2}/>);
     top.push(<rect key={'axr'+a.k} data-cx-lbl={a.k} x={a.x0} y={a.py-th/2} width={a.cw} height={th} rx={2} fill={a.fill}/>);
     top.push(<path key={'axp'+a.k} d={'M'+(a.x0+a.cw)+' '+(a.py-th/2)+' L'+(a.x0+a.cw+5)+' '+a.py+' L'+(a.x0+a.cw)+' '+(a.py+th/2)+' Z'} fill={a.fill}/>);
@@ -14880,7 +14906,7 @@ function ChartExportPage(p){
       return v==null?[n+'-day average: needs '+n+' sessions ('+(cx.DMAn||0)+' so far)',c,null]:[n+'-day average $'+cxFix(v,2)+(v<yr[0]?' (below the chart)':(v>yr[1]?' (above the chart)':'')),c,null];}))
     .concat([['Prev close '+cxDm(cx.d1)+' $'+cxFix(cx.last,2),CXP.txt2,'1 2']])
     .concat(liveOk?[['Now $'+cxFix(liveOk.p,liveOk.p<1?4:2)+' (last trade)',cxNowCol(liveOk.p,cx.last),'5 3']]:[])
-    .concat([['Next '+cx.un+' \u00B11 ATR $'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2),CXP.txt2,'box']]):[];
+    .concat([['Next '+cx.un+' \u00B11 ATR '+(cx.last-cx.ATR<0?'\u2212$'+cxFix(cx.ATR-cx.last,2)+' to $'+cxFix(cx.last+cx.ATR,2):'$'+cxFix(cx.last-cx.ATR,2)+'-'+cxFix(cx.last+cx.ATR,2)),CXP.txt2,'box']]):[];   // v715: a range below zero reads as such
   var vaBox=cx?<div data-testid="cx-va" style={{display:'flex',flexWrap:'wrap',gap:8,padding:'8px 4px 2px'}}>
     {[['notional',CXP.c1,'by $ traded (blue)'],['trades',CXP.c2,'by trade count (orange)']].map(function(z){var lv=cx.LV[z[0]],dol=z[0]==='notional';
       var items=[['poc','Point of control (POC)','$'+cxFix(lv.poc,2)+' to $'+cxFix(lv.poc+cx.W,2)],
