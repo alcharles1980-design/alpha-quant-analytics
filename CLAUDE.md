@@ -1475,6 +1475,8 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 - All four lines sit in the clip group; layout on 6 charts at 375 / 390 / 768 / 1280: 0 overlaps, no sideways scroll; date labels on
   6 charts at 390 and 1280: 0 overlaps, years shown; zoom view 28/28 (AMZN, phone landscape) with fine bands vs Python 0 mismatches;
   UI tests 15 of 15 and 10 of 11 (the "finished week" control, time-dependent since Monday's close, see v712).
+- **Live**, deployed v713 (commit `51c8aba`, run 45327284759): AMZN daily 1y, NVDA weekly 3y, SNXX daily 1y against pandas, 0
+  mismatches; the four lines in the clip group; 0 page errors.
 - One probe failure was the probe: it read the chart straight after clicking a candle pill, while `window.__chartExport` still held
   the previous chart (§5.7a's race); it now clears the object first.
 
