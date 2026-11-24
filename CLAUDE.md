@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v716 · Nov 24 2026
+**Status at last update:** v717 · Nov 24 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -971,6 +971,10 @@ live app and inspect it:
   (also whitespace removed: line breaks split words like "20-" / "day" differently), the page's own values found in it, glyph coverage
   of the embedded fonts (fontTools cmap), then look at zoomed side-by-sides. **svg2pdf.js reads colours only as `#rgb`, `#rrggbb`,
   `rgb()` and `rgba()`**; React writes `#rrggbbaa` as given, so convert those first or faded fills come out wrong.
+- **Anything that must keep clear of the data needs its gap in pixels, not data units** (v717). The ±1 ATR box was placed and sized
+  in candle units (centred one candle after the last, ±0.42 × N/30 candles, capped at 1.6 × font), which covered the last 1 candle on
+  3 months, 3 on 1 year and 18 on 5 years, at every width. It now starts a px gap after the last candle, and the geometry widens the
+  right margin until that column fits. Measure it per look-back and width (candles under the box = 0) rather than on one chart.
 - **Gesture probes:** keep every synthetic finger on the screen (a 240 px pinch on a 390 px portrait screen sent one off it and the
   zoom-out silently did nothing), and never append a `//` comment to a one-line statement with `sed`: it comments out the rest of the
   line (v712 lost four pinch-outs that way and reported a defect that did not exist).
@@ -1408,7 +1412,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v716** (Nov 24 2026): Chart Export gains an **Export PDF** button: the chart as drawn, at laptop width, as one vector page
+**Current: v717** (Nov 24 2026): Chart Export's grey next-session range box **sits right of the last candle** instead of over the
+last few, and **up candles are filled green**. See the v717 entry. **v716** (Nov 24 2026): Chart Export gains an **Export PDF** button: the chart as drawn, at laptop width, as one vector page
 (text you can select, JetBrains Mono embedded), made in the browser. See the v716 entry. **v715** (Nov 24 2026): Chart Export's grey next-session range box carries **price tags for its top and bottom**, right of
 the box. See the v715 entry. **v714** (Nov 24 2026): Chart Export's ATR boxes show the **date under "Prev day"**, and a new box gives the **previous
 day's high and low** for regular hours and for 4 am-8 pm. See the v714 entry. **v713** (Nov 23 2026): Chart Export draws the **100- and 200-day moving averages** (teal, navy) on every candle size,
@@ -1457,6 +1462,41 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v717 — Chart Export: the range box clear of the candles; up candles filled green (Nov 24 2026)
+
+**User requests** (24 Nov, 02:45 and 02:49 ET, zoom-view screenshot of AMZN): "The grey bar covers the last few candles, it should be
+moved slightly forward so it doesn't", then "make the candles green for closed up bars, they are hard to see".
+
+**Measured first** (live v716, AMZN, NVDA W 3y, SPY M 5y at 390 / 768 / 1280): the box was centred one candle after the last and
+±0.42 × N/30 candles wide (capped at 1.6 × font), so it covered **1 candle on 3 months / monthly, 2 on weekly 3 years, 3 on 1 year
+and 18 on 5 years**, at every width; the space between the last candle and the Fib labels was only 5-16 px.
+
+**Changes (drawing only; no number changes).**
+- **Box** (`CxPrice`): starts `cxAtrGap` (max(3 px, 0.3 × font)) after the last candle's right edge; width `cxAtrBoxW` = the old
+  width, but never under 0.8 × font (a phone's 1-year box was 3.6 px, now 8.4). The Now dot sits in its middle; the v715 tags and
+  joiners follow its new edges.
+- **Geometry** (`cxPriceGeom`): `xe` (where the Fib lines end and the label column starts) moves right until gap + box + gap fit
+  between the last candle and the labels (up to 4 passes, since moving `xe` narrows the panel a little). The candles take ~3% less
+  width on a phone; nothing else moves.
+- **Zoom view:** the box follows the last candle; zoomed in on time it widens as before but stops a gap short of the Fib label column
+  (at deep time zoom, where the last candle reaches that column, the box keeps 0.8 × font and the labels, drawn on paper, sit over its
+  edge by up to ~2 px).
+- **Up candles filled green** (`CXP.up`, as the down candles are filled red); the chart caption reads "(green = up day, red = down)"
+  and the guide's candle entry "green = closed above the open, red = closed below it" (the lab's special chart keeps its hollow
+  candles; this is the page only).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Candles under the box: 0** on AMZN 1y / 3m / previous day / 5y, NVDA W 3y, SPY M 5y at 390 / 768 / 1280 (gap 3.1-3.8 px; box
+  clear of the Fib labels by 3.6-4.2 px); 0 in the zoom view (844 × 390) at every one of 6 time-zoom steps; the Now dot inside the box.
+- Candle fills census: every up candle green, every down red (e.g. AMZN 1y 125 / 127).
+- The v715 tag checks (`atrtag_probe.js`) on 8 charts at 320 / 390 / 768 / 1280: 32 of 32 clean; the overlap harness (`cx_dev712.js`)
+  on 6 charts at 320 / 375 / 390 / 768 / 1280: 30 of 30, 0 overlaps, 0 outside, no sideways scroll.
+- **All text unchanged** against live v716 (HTML text and every SVG label, last trade frozen; AMZN 1y, SPY M 5y, TSLA previous day at
+  390 and 1280, NVDA W 3y with the guide open): the only differences are the caption and the guide sentence above.
+- Export PDF still complete: every character and all 110 page values in the PDF.
+
+FULL SWEEP: app_v716 → app_v717, banner v717, package.json 7.1.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v716 — Chart Export: Export PDF (Nov 24 2026)
 
