@@ -1495,6 +1495,7 @@ and 18 on 5 years**, at every width; the space between the last candle and the F
 - **All text unchanged** against live v716 (HTML text and every SVG label, last trade frozen; AMZN 1y, SPY M 5y, TSLA previous day at
   390 and 1280, NVDA W 3y with the guide open): the only differences are the caption and the guide sentence above.
 - Export PDF still complete: every character and all 110 page values in the PDF.
+- **Live**, deployed v717 (commit `6b8b167`): AMZN 1y and NVDA W 3y at 390 and 1280: 0 candles under the box, every up candle green.
 
 FULL SWEEP: app_v716 → app_v717, banner v717, package.json 7.1.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
