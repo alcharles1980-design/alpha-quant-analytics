@@ -1034,6 +1034,10 @@ live app and inspect it:
   successes for 10 minutes only.
   `mark_glance_tipranks_nocoverage(ticker)` records a 404 without ever touching a row that has data.
 - **CORS preflight**: custom headers trigger it — use query params instead (v500).
+- **A new Cloudflare Worker cron trigger takes minutes to start firing** (Nov 24 2026): `db-watchdog`'s schedule was registered
+  at 03:09:39 UTC, the 03:10 and 03:15 ticks never ran, and the first run was 03:20 (Cloudflare documents up to 15 minutes).
+  An empty status straight after a deploy is not a broken Worker. Its GraphQL `workersInvocationsAdaptive` rows were all my own
+  status polls (`subrequests: 0`), which is how the missing cron runs were told apart from failing ones.
 - **GitHub Actions:** `checkout@v6`, `setup-node@v6`, Node 24. `node_modules` isn't
   committed — `npm install` before building in a fresh clone.
 - **GitHub's scheduled cron is unreliable** in peak UTC windows → dispatch from
@@ -1430,6 +1434,27 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### OPS — db-watchdog Worker: automatic restart of a frozen database, and the evidence for the next freeze (Nov 24 2026)
+
+*No app version. A new Cloudflare Worker, described in §10a.* **User request** after the fourth freeze (02:22 UTC, §10):
+"Do 1 and 2": (1) restart the database automatically when it freezes, (2) find and remove the trigger. A paid plan is ruled out.
+
+**Why a Worker.** A frozen instance cannot watch itself: the in-database `db_watchdog_snap` stopped with everything else, and
+`get_project` reported `ACTIVE_HEALTHY` throughout the freeze, so nothing on Supabase's side noticed either. The restart call is
+the documented `POST /v1/projects/{ref}/restart` (Management API; token permission Project Settings read-write).
+
+**What is known about the cause (part 2), measured 03:12 UTC, 21 min after the restart:** Postgres's own IO (`pg_stat_io` +
+`pg_stat_wal`) was 70 MB read, 24 MB written, 16.5 MB of WAL, no temp files: ~0.09 MB/s, about 2% of the 5 MB/s Disk IO
+baseline, and the reads may be served from the OS cache. So Postgres does not drain the budget by itself. Swap on the 0.5 GB
+instance is the prime suspect and is invisible from SQL; the Worker records it from the next healthy run on. The dashboard's
+24-hour charts (memory, swap, disk IO budget) are the only record of the freeze itself.
+
+**Verified:** 34 logic checks (`scripts/test-db-watchdog.mjs`) with two positive controls; wrangler dry run; deployed by
+`deploy.yml` (run 45317431867, all steps green); the Worker cron `*/5 * * * *` registered (Cloudflare API) at 03:09:39 UTC
+and first ran at 03:20 (the 03:10 and 03:15 ticks were lost to propagation, §5.9): probe `ok`, `armed: false` until the user
+adds the token. **To check after the token is added:** the status page shows `armed: true`, `keyOk: true` and
+`metrics: "ok N via mgmt"`, KV holds `m:<hour>` keys, and the phone got "AQA watchdog armed".
 
 ### v711 — Chart Export: look-backs of the previous day, 3, 5 and 10 days and 1 month, on daily candles (Nov 23 2026)
 
@@ -4196,8 +4221,14 @@ check the code, not the market.
 > failed with `job startup timeout`, API calls returned 504/524, and Postgres logged nothing but statement timeouts until the
 > user restarted it (down 02:48, up 02:51). `get_project` said ACTIVE_HEALTHY throughout. Same signature as Sep 24, Oct 27 and
 > Oct 29 (two of the four came 10-20 minutes after the chop scan ended): nothing inside Postgres explains it, so the cause is the
-> server underneath (memory/swap or disk budget). `shared_buffers` is 280 MB of the instance's 0.5 GB. The dashboard's Database
-> report (memory, swap, disk IO, CPU; 24 hours on free) is the only place that shows which; read it the same day.
+> server underneath (memory/swap or disk budget). `shared_buffers` is **224 MB** of the instance's 0.5 GB (an earlier line here
+> said 280: the setting and its unit were read as one string). **The resource is the Disk IO budget:** after the restart the
+> dashboard warned "about to deplete its Disk IO Budget ... baseline of 5 MB/s", while Postgres itself read ~29 MB in 12 minutes,
+> so whatever drains it is outside Postgres's statistics (swap is the prime suspect, not proven). The dashboard's Database
+> report (memory, swap, disk IO, CPU; 24 hours on free) is the only past record; read it the same day.
+> **Since Nov 24 the `db-watchdog` Worker (§10a) restarts a frozen database by itself** (two failed 5-minute runs in a row, via
+> the Management API) and records the host's memory, swap and disk counters every 5 minutes into KV, so the next freeze leaves
+> its own evidence. It needs the Worker secret `SUPABASE_ACCESS_TOKEN`; without it it only probes and pushes.
 > **The pg_stat views reset at the restart** (stats, `pg_stat_statements`), so they hold nothing about a freeze. `db_watchdog`,
 > `cron.job_run_details` and the log explorer (`query_logs`) do. The flat ~450 MB/h checkpoint "distance" is `archive_timeout
 > = 2min` WAL padding, not real writes.
@@ -4600,6 +4631,26 @@ Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in 
 | 69 | `*/10 * * * *` | `ops.workflow_dispatch_check()`: alerts on any non-204 dispatch |
 | 26 | `20 */6 * * *` | db size guard |
 
+**Outside the database: the `db-watchdog` Cloudflare Worker** (Nov 24 2026; `db-watchdog-worker.js`, `wrangler-dbwatch.toml`,
+KV namespace `aqa-db-watchdog` `35c8732ac55e441b947c60bec18dfff0`, Worker cron `*/5 * * * *`, deployed by `deploy.yml`). It
+has to live outside Supabase because a frozen instance cannot watch itself (`db_watchdog_snap`, job `db-watchdog`, freezes with it).
+- **Probe:** an anon read of `cached_regime_meta`, 20 s timeout, up to 3 tries 25 s apart. Timeout or 5xx = down; 4xx = a
+  misconfigured probe (one push, never a restart).
+- **Restart:** two failed runs in a row → `GET /v1/projects/{ref}`; if `ACTIVE_HEALTHY` and no restart in 30 min,
+  `POST /v1/projects/{ref}/restart` and a push. `RESTARTING` / `COMING_UP` → wait. Still down 15 min after a restart → one
+  urgent push. Back up → one push with the outage length.
+- **Evidence:** on healthy runs, host counters (memory, swap, swap in/out, major faults, disk bytes/busy, CPU iowait/steal, load,
+  pressure stalls) from the Management API metrics scrape into KV keys `m:YYYY-MM-DDTHH` (12 samples each, 14-day TTL);
+  `metric_names` holds every series name the endpoint offers. The counters are cumulative: take differences between samples.
+- **Push:** ntfy, to `app_config.ops_ntfy_topic` (the same topic as `ops_push`), read with the project's secret key while healthy
+  and cached in KV, so a push still goes out while the database is down.
+- **Secret `SUPABASE_ACCESS_TOKEN`** (a Supabase personal access token), set by the user on the Worker in the Cloudflare
+  dashboard, never in the repo. Scoped token permissions: Project Settings read-write (status + restart), API Keys read (secret
+  key for the topic read), Logs read (metrics). Without it: probe + "restart it yourself" push only.
+- **Status:** `https://db-watchdog.alcharles1980.workers.dev/` returns the last check, failures, last restart, whether the token
+  works (`keyOk`) and the last metrics result. No secrets, no metrics. Read KV through the Cloudflare connector for the samples.
+- Logic tests: `scripts/test-db-watchdog.mjs` (mocked fetch, KV and clock).
+
 ```sql
 select jobid, jobname, schedule, active from cron.job order by jobid;
 select jobid, status, start_time, return_message
@@ -4721,8 +4772,9 @@ Every Worker reaches production through `.github/workflows/`, using repo secrets
 
 - **Work that must not go live yet goes on a branch** (v711): only a push to `main` deploys, and the session's stop hook asks for
   every commit on `main` to be pushed. Commit it to a `wip/...` branch and push that; fast-forward `main` when it is decided.
-- **`deploy.yml`** — fires on **every push to main**, builds the app and deploys **five** Workers:
-  `alpha-quant-analytics`, `tipranks-proxy`, `alpha-quant-api`, `alpaca-proxy`, `edgar-proxy`.
+- **`deploy.yml`** — fires on **every push to main**, builds the app and deploys **six** Workers:
+  `alpha-quant-analytics`, `tipranks-proxy`, `alpha-quant-api`, `alpaca-proxy`, `edgar-proxy`, and (Nov 24 2026) `db-watchdog`
+  (§10a). A Worker secret added in the Cloudflare dashboard survives these deploys.
 - **`deploy-predict.yml`** — path-filtered to `predict-api.js` / `wrangler-predict.toml`.
 - Others: `pipeline.yml`, `tipranks-pipeline.yml`, `nrs-refresh.yml` (`nightly-pipeline.yml` deleted Oct 29 2026).
 
