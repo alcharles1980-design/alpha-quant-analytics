@@ -1538,6 +1538,8 @@ days and previous day."
   $ volume cell, and only that row, shows its own date (Fri 20 Nov) in gold.
 - Regression: v722 suite 0 failures at 390; v721 suite all pass except its hard-coded Standard order, which now includes the three new
   columns by design.
+- **Live**, deployed v723 (commit `b380963`, live 50 s after the push): 29 of 29 at 390 px; the recompute on the live page's payloads
+  16,299 values, 0 mismatches.
 
 FULL SWEEP: app_v722 → app_v723, banner v723, package.json 7.2.3 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
