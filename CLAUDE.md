@@ -4555,6 +4555,12 @@ check the code, not the market.
 > dashboard warned "about to deplete its Disk IO Budget ... baseline of 5 MB/s", while Postgres itself read ~29 MB in 12 minutes,
 > so whatever drains it is outside Postgres's statistics (swap is the prime suspect, not proven). The dashboard's Database
 > report (memory, swap, disk IO, CPU; 24 hours on free) is the only past record; read it the same day.
+> **Fifth freeze: Nov 25 2026 02:21 UTC (21:21 ET), the same as the fourth to the minute.** `db_watchdog` calm to 02:21 (17
+> connections, 1 active, no lock waiters, no long query, 387 MB); no cron job over 1 s between 02:08 and 02:21 either night; the evening
+> writers had finished (screener 00:30-00:55, chop 01:30-02:01, cycles 02:11-02:13). One early sign: `data-integrity-hourly` took
+> 17.8 s at 02:07 (5.0 s the night before, normally 3-5). Restarted by the user (~02:48, and again ~02:58); the watchdog saw it at 02:30
+> but was not armed. **3 of 5 freezes began 02:20-02:35 UTC, 10-20 minutes after the chop scan**, which fits the disk IO budget running
+> dry after the evening's writes; the watchdog's host counters (once armed) are what can confirm it. Not changed: the schedule.
 > **Since Nov 24 the `db-watchdog` Worker (§10a) restarts a frozen database by itself** (two failed 5-minute runs in a row, via
 > the Management API) and records the host's memory, swap and disk counters every 5 minutes into KV, so the next freeze leaves
 > its own evidence. It needs the Worker secret `SUPABASE_ACCESS_TOKEN`; without it it only probes and pushes.
