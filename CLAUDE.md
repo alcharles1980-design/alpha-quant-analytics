@@ -573,7 +573,10 @@ feature dropped entirely.
   conflicting row even when the WHERE is false, and the lock dirties the page and writes WAL. The three `upsert_*_actives` skip
   unchanged rows this way, and still write 2.1-2.6 MB of WAL per call (pre-market 252 MB, overnight 244 MB, after-market 173 MB a
   day, measured in `pg_stat_statements`), most of it the whole database's daily writing. To skip a row for real, drop it from the
-  `select` before the insert (anti-join against the stored values); not done yet (§10).
+  `select` before the insert (anti-join against the stored values). Done for all three on Nov 25 2026 (§8z, §9 OPS entry):
+  the stored rows sent back unchanged went from 3.4 / 4.1 / 1.2 MB of WAL and every row locked to 0 and 0. **How to see it:**
+  `xmax` of a row equals your own transaction id after a lock-only ON CONFLICT; count `xmin = x` (written) and
+  `xmax = x and xmin <> x` (only locked) inside a rolled-back transaction.
 - **A throttle on one code path is not a throttle** (v699, Oct 30 2026). Stocks at a Glance had a
   careful 2.5 s sequential TipRanks batch, used when a list opened, while **bulk add** called the
   fetcher once per pasted ticker with no gap. A 146-ticker paste sent ~60 requests in 20 s, TipRanks
@@ -1401,6 +1404,10 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
   (0 diffs across 2,626 / 2,088 / 1,482 rows); repeat runs write 0 rows; first live overnight run wrote 342
   of 1,184. Return value unchanged (rows processed). **v1 kept as `upsert_*_actives_v1_backup`.**
   Side effect: `updated_at` now moves only on rows that changed.
+  **Nov 25 2026 (`actives_upserts_skip_unchanged_rows`):** (b) did not stop the writing. ON CONFLICT ... WHERE still locks
+  every conflicting row, so a run that changed nothing locked every row and wrote 1.2-4.1 MB of WAL. The main insert now
+  drops unchanged rows with an anti-join before inserting (same comparison; the WHERE stays as the guard). SQL and revert:
+  `docs/sql/2026-11-25-actives-upsert-skip-unchanged*.sql`; proof in the §9 OPS entry of that date.
 - **Overnight baseline double-count FIXED (v3, `overnight_actives_v3_candidate_dedupe_baseline`):** the
   overnight edge function re-sends ~17 prior sessions in every payload and v1 unioned them with the same
   stored sessions, so every overnight avg/median/rel_* was computed on a doubled, recency-weighted history
@@ -1480,6 +1487,40 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### OPS — the three actives upserts stop locking unchanged rows (Nov 25 2026)
+
+*No app version. DB only; migration `actives_upserts_skip_unchanged_rows`.* **User request** (24 Nov, 22:34 ET): "Yes" to the
+proposal from the write-budget measurement (§10): the three `upsert_*_actives` were most of the database's daily writing
+(pre-market 252 MB, overnight 262 MB, after-market 173 MB of WAL a day; 2.1-2.6 MB per call), although their ON CONFLICT
+already "skipped unchanged rows". It did not: Postgres locks every conflicting row before it evaluates the WHERE, and the lock
+writes WAL and dirties the page (lesson in §5.2).
+
+**Change.** Only the main insert. Its SELECT is now a CTE with every value cast to its column's type (what the insert stores;
+the medians come from `double precision` in `actives_baseline`), and `where not exists (...)` drops each row whose stored values
+already equal the new ones, with exactly the comparison of the ON CONFLICT ... WHERE, which stays as the guard. Baseline cache,
+forward recompute and return value unchanged. No triggers or generated columns on the tables (checked), so `excluded.*` and the
+CTE carry the same values. SQL: `docs/sql/2026-11-25-actives-upsert-skip-unchanged.sql`; revert (the old definitions,
+byte-identical to `pg_get_functiondef` before: md5 checked) in `...skip-unchanged.revert.sql`.
+
+**Proven before the switch:** rolled-back transactions on the settled 24 Nov sessions, current function against the new one
+created in `pg_temp`, four steps each (baseline rebuild; the stored rows sent back unchanged; a changed payload: +1 trade on a
+third of the rows, a tenth dropped, blank prices, new vwaps, 2 new tickers; the same with `partial` = true). After every step the
+md5 of every stored value (all columns but `updated_at`), the set of rows written, the baseline cache and the return value were
+**identical**. Rows written and rows only locked were counted from `xmin` / `xmax` against the test's transaction id:
+
+| sent back unchanged | rows | WAL current → new | rows locked current → new |
+|---|---|---|---|
+| pre-market | 2,095 | 3.40 MB → 0 | 2,095 → 0 |
+| after-market | 2,625 | 4.12 MB → 0 | 2,625 → 0 |
+| overnight | 1,362 | 1.21 MB → 0 | 1,362 → 0 |
+
+**After the switch:** the three live definitions equal the repo files by md5; one signature each; anon and authenticated still
+cannot execute them, service_role can. The first live overnight run (22:55 ET) wrote 278 of 918 rows (the names that traded and
+7 new ones) and left the other 640 alone; 1.21 MB of WAL against 2.60 MB per call over the previous 24 h; every written row's
+`rel_trades`, `rel_trades_med` and `pct_move` recompute exactly, no median missing, every baseline equal to the cache.
+**To check:** pre-market (from 04:00 ET) and after-market (16:00 ET) per-call WAL in `pg_stat_statements` against 2.12 and
+2.19 MB, and the settles (09:35, 20:05 ET) still clear `is_partial`.
 
 ### v718 — Stock Selection & Opportunities: the four ADV lists with columns you choose (Nov 24 2026)
 
@@ -4573,7 +4614,8 @@ check the code, not the market.
 > memory/swap or a host-level task are the candidates, and both freezes on Nov 24 and 25 began at 02:21-02:22 UTC although the chop
 > scan ended 11 minutes apart (02:12 vs 02:01), which points to something on a fixed clock. The armed watchdog (Nov 25 03:10 UTC) now
 > records host memory, swap and disk counters every 5 minutes; read KV `m:<hour>` around the next freeze.
-> **Open, proposed, not done:** pre-filter unchanged rows in the three `upsert_*_actives` (§5.2) to cut most of the daily WAL.
+> **Done Nov 25 2026:** the three `upsert_*_actives` no longer lock unchanged rows (§5.2, §9 OPS entry): a call that changes
+> nothing now writes nothing (was 1.2-4.1 MB), and a live call writes only the rows that moved.
 > **Fifth freeze: Nov 25 2026 02:21 UTC (21:21 ET), the same as the fourth to the minute.** `db_watchdog` calm to 02:21 (17
 > connections, 1 active, no lock waiters, no long query, 387 MB); no cron job over 1 s between 02:08 and 02:21 either night; the evening
 > writers had finished (screener 00:30-00:55, chop 01:30-02:01, cycles 02:11-02:13). One early sign: `data-integrity-hourly` took
