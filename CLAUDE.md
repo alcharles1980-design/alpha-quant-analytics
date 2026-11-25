@@ -1578,6 +1578,9 @@ early close ×3, offline views + share-count message, band sort + definitions at
 v722 suite 0 failures; v721 suite all pass except its hard-coded Standard order (changed by design in v723); recompute 16,299 values, 0
 mismatches.
 
+- **Live**, deployed v724 (commit `3d578a4`, live 50 s after the push): stale-history probe correct, early-close probe 0 failures,
+  offline-views probe 0 failures (no test row left), v723 suite 29 of 29 at 390 px.
+
 FULL SWEEP: app_v723 → app_v724, banner v724, package.json 7.2.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v723 — Stock Selection: $ volume ladder 20 / 5 / 3 days and previous day; $ volumes to 1 decimal (Nov 25 2026)
