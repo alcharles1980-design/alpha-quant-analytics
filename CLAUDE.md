@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v719 · Nov 25 2026
+**Status at last update:** v720 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -847,6 +847,10 @@ drawdown) should use `adjustment=all`.** Positive control: HON across Jun 26 →
 
 ### 5.6 Ordering and scoping bugs
 
+- **A "previous day" defined as "the last finished session" becomes today at the cut-over** (v720). Stock Selection's Previous day
+  true range read the last finished session, and sessions finish at 8 pm ET, so every evening it showed today's range under a
+  "previous day" label. Anchor a relative day to the session it is compared with (Previous = the one before Today's) and print its
+  date next to the number; Chart Export's "Prev day" ATR box has the same cut-over and shows its date for that reason (v714).
 - **Hold a table's sort as the column's header text, not its index** (v703). Inserting columns (the regime columns after
   "Stock") moves every index after them, so an index-based sort quietly lands on a different column. The Cycles Returns page
   now stores `{col: headerText}` and looks the index up when it sorts.
@@ -1449,7 +1453,9 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v719** (Nov 25 2026): Stock Selection & Opportunities opens with **Market cap** (shares × the live Last) and the
+**Current: v720** (Nov 25 2026): Stock Selection's Standard view carries the **ATR ladder ATR14 / ATR5 / ATR3 / Previous day /
+Today's true range**, the last two with their **day and date under the header**; "Previous day" now means the session before
+Today's (it used to be the last finished session, i.e. today itself after 8 pm). See the v720 entry. **v719** (Nov 25 2026): Stock Selection & Opportunities opens with **Market cap** (shares × the live Last) and the
 **20-day average daily $ volume** (last 20 finished sessions) right after Stock; the share counts come from the nightly
 sector-refresh, fixed in the same pass (fund rows had been refused since 20 Oct). See the v719 and OPS entries. **v718** (Nov 24 2026): new page **Stock Selection & Opportunities**: the four ADV segmented lists as tabs, with columns the
 user picks, orders and renames, saved as named views (`stock_selector_views`). See the v718 entry. **v717** (Nov 24 2026): Chart Export's grey next-session range box **sits right of the last candle** instead of over the
@@ -1502,6 +1508,40 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v720 — Stock Selection: ATR14 / 5 / 3, Previous day and Today's true range, each day dated (Nov 25 2026)
+
+**User request** (24 Nov, 23:34 ET): "ATR, 14 days is good, 5 days is good. Let's add 3 days, and let's add previous day. And let's
+add today. For previous day, we must state the date. And for current day, we must state the date. The day and date. Explain true
+range ... I'm not sure what that means, that column that's there currently."
+
+**Changes (`StockSelectionPage`; no other page touched).**
+- **Standard view:** `mcap, adv20, last, dayret, since, atr14, atr5, atr3, trprev, tr, vs200, …` (no saved views existed, checked).
+- **Today's true range** (`tr`, was "True range"; + new `trd` in $): the latest session from the snapshot's daily bar, live until
+  4 pm; with no snapshot, the last finished session. Carries `trDate`.
+- **Previous day true range** (`trprev` / `trprevd`): **redefined** as the session before Today's (`trprevDate`). It was "the last
+  finished session", which after 8 pm ET *is* today, so in the evening the two columns would have shown the same day (lesson in §5.6).
+- **Dates:** under each dated header the day and date ("Mon 23 Nov", "Tue 24 Nov"), the most common date among the list's names, plus
+  "· latest session" when Today's date is not today's ET date (weekends, before the open). A name whose own date differs shows it in
+  gold in its cell (`data-ss-od`). The summary line reads "median true range Tue 24 Nov 3.79%". Renaming a header keeps its date line.
+- **Plain words:** the definitions box opens with "True range, in plain words" (`SS_TR_EXPLAIN`, the $100 close / $104 open example)
+  whenever a true-range or ATR column is shown; the ATR and true-range definitions were rewritten without formulas first. Today's and
+  the $ columns moved into the "Volatility" group of the chooser.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0; 23:40 ET):
+- **Independent recompute** (`ss_check720.py`, Alpaca daily bars fetched separately through pandas; Previous day found as "the last
+  finished bar dated before Today's session", not by index): all 314 names, **15,043 values incl. both dates, 0 mismatches**, worst
+  relative difference 5e-13.
+- Browser at 1280 and 390 px, **32 of 32 each**: Standard order; on all four lists Today's header date = the most common snapshot
+  daily-bar ET date (Tue 24 Nov) and Previous day's = Mon 23 Nov; Previous day before Today for all 314 names; no cell with its own
+  date (every name traded both days); both columns sort desc / asc (blanks last); renamed and $ headers keep the date; plain-words box
+  and dated definitions; no sideways scroll.
+- **Positive control** (AAPL's snapshot daily bar replaced by its previous one): AAPL's cells, and only AAPL's, show Mon 23 Nov and
+  Fri 20 Nov in gold, and its "Today" value (2.9309%) equals the normal run's "Previous day" for Monday.
+- Monday's large true ranges (NVDA 36.6%, SPY 5.5%) checked against the raw daily bars, adjusted and unadjusted: NVDA closed Friday at
+  $125.53 and opened Monday at $167.03 (high $171.50); the gap is what true range counts and high − low (11.6%) misses.
+
+FULL SWEEP: app_v719 → app_v720, banner v720, package.json 7.2.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v719 — Stock Selection: Market cap and the 20-day average daily $ volume right after Stock (Nov 25 2026)
 

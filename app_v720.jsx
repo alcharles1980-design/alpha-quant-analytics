@@ -16771,9 +16771,9 @@ var SS_FUND={ETF:1,ETV:1,ETN:1,ETS:1};
 var SS_STALE_S=300;
 var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // Column catalogue. k = row key, h = default header, g = group, f = format, d = what it is. Default headers follow the
-// segmented-lists format's exact column names where one exists (Daily return, True range, ATR14, Close, Last, Day low, Day high,
+// segmented-lists format's exact column names where one exists (Daily return, ATR14, Close, Last, Day low, Day high,
 // Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
-// TipRanks target); the user renames any of them in the chooser.
+// TipRanks target; the format's "True range" is "Today's true range" here since v720, at the user's request, dated in the header); the user renames any of them in the chooser.
 var SS_GROUPS=['List','Size and liquidity','Live price and day move','Volatility','Volatility regime','Trend and position','Analysts'];
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
@@ -16792,19 +16792,21 @@ var SS_COLS=[
   {k:'hi',h:'Day high',g:'Live price and day move',f:'px',d:'High of the latest regular session (9:30 am–4 pm).'},
   {k:'lo',h:'Day low',g:'Live price and day move',f:'px',d:'Low of the latest regular session (9:30 am–4 pm).'},
   {k:'gap',h:'Gap',g:'Live price and day move',f:'sp1',d:'The latest session’s open vs the previous close.'},
-  {k:'drange',h:'Day’s range',g:'Live price and day move',f:'p2',d:'(Day high − Day low) ÷ the previous close.'},
-  {k:'tr',h:'True range',g:'Live price and day move',f:'p2',d:'The latest session’s true range: max(high, previous close) − min(low, previous close), ÷ the previous close. Overnight gaps count.'},
+  {k:'drange',h:'Day’s range',g:'Live price and day move',f:'p2',d:'(Day high − Day low) ÷ the previous close. Unlike true range it leaves out a gap from the previous close.'},
   {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid: the newer of the consolidated and Blue Ocean quotes. Greyed when older than 5 minutes.'},
   {k:'ask',h:'Ask',g:'Live price and day move',f:'quote',d:'Best ask, from the same quote as Bid.'},
   {k:'spread',h:'Spread',g:'Live price and day move',f:'spread',d:'(Ask − Bid) ÷ the midpoint, in %.'},
-  {k:'atr14',h:'ATR14',g:'Volatility',f:'p2',d:'Average true range of the last 14 finished sessions ÷ the last finished close (simple average, the lists’ rule).'},
-  {k:'atr5',h:'ATR5',g:'Volatility',f:'p2',d:'The same over the last 5 finished sessions.'},
+  // v720: the ATR ladder 14 / 5 / 3, then the previous day and today, each with its day and date in the header (dk = the row's date key)
+  {k:'atr14',h:'ATR14',g:'Volatility',f:'p2',d:'Average true range over the last 14 finished sessions: the size of a typical day’s move, as % of the last finished close (simple average, the lists’ rule). A session is finished at 8 pm ET, so after 8 pm today counts.'},
+  {k:'atr5',h:'ATR5',g:'Volatility',f:'p2',d:'The same over the last 5 finished sessions (about a week).'},
   {k:'atr3',h:'ATR3',g:'Volatility',f:'p2',d:'The same over the last 3 finished sessions.'},
-  {k:'trprev',h:'Previous day true range',g:'Volatility',f:'p2',d:'True range of the last finished session ÷ the close before it.'},
+  {k:'trprev',h:'Previous day true range',g:'Volatility',f:'p2',dk:'trprevDate',d:'How far the price travelled in the session before today’s (its day and date are under the header): from the lower of that day’s low and the close before it to the higher of its high and that close, as % of that close.'},
+  {k:'tr',h:'Today’s true range',g:'Volatility',f:'p2',dk:'trDate',d:'How far the price has travelled in the latest session (today’s once it trades, live until 4 pm; its day and date are under the header): from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close, as % of the previous close. A gap from the previous close counts.'},
   {k:'atr14d',h:'ATR14 $',g:'Volatility',f:'usd',d:'Average true range of the last 14 finished sessions, in dollars.'},
   {k:'atr5d',h:'ATR5 $',g:'Volatility',f:'usd',d:'The same over 5 sessions, in dollars.'},
   {k:'atr3d',h:'ATR3 $',g:'Volatility',f:'usd',d:'The same over 3 sessions, in dollars.'},
-  {k:'trprevd',h:'Previous day true range $',g:'Volatility',f:'usd',d:'True range of the last finished session, in dollars.'},
+  {k:'trprevd',h:'Previous day true range $',g:'Volatility',f:'usd',dk:'trprevDate',d:'The previous day’s true range, in dollars.'},
+  {k:'trd',h:'Today’s true range $',g:'Volatility',f:'usd',dk:'trDate',d:'Today’s true range, in dollars.'},
   {k:'atrx',h:'ATR5 vs ATR14',g:'Volatility',f:'x2',d:'ATR5 ÷ ATR14. Above 1 = the last week moved more than the last three weeks (volatility expanding).'},
   {k:'r5',h:'1-week return',g:'Volatility',f:'sp1',d:'Last vs the close 5 sessions before the current session.'},
   {k:'r21',h:'1-month return',g:'Volatility',f:'sp1',d:'Last vs the close 21 sessions before the current session.'},
@@ -16846,7 +16848,11 @@ var SS_COLS=[
 ];
 var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','last','dayret','since','tr','atr14','atr5','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
+// "Tue 24 Nov" for a YYYY-MM-DD session date
+function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
+// True range, in plain words (shown above the column definitions whenever a true-range or ATR column is on screen)
+var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 14, 5 or 3 sessions: the size of a typical day.';
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -16897,7 +16903,7 @@ function ssRow(base,H,L,Y,T,G,M){
   var close=tr?(iRef!=null&&iRef>=0?cl[iRef]:null):(cl.length?cl[cl.length-1]:null);row.close=close;
   row.since=tr&&close?(last/close-1)*100:null;row.sinced=tr&&close?last-close:null;
   if(dB&&prevC>0){row.dayret=(+dB.c/prevC-1)*100;row.open=+dB.o;row.hi=+dB.h;row.lo=+dB.l;row.gap=(+dB.o/prevC-1)*100;
-    row.drange=(+dB.h-+dB.l)/prevC*100;row.tr=(Math.max(+dB.h,prevC)-Math.min(+dB.l,prevC))/prevC*100;
+    row.drange=(+dB.h-+dB.l)/prevC*100;row.trd=Math.max(+dB.h,prevC)-Math.min(+dB.l,prevC);row.tr=row.trd/prevC*100;row.trDate=dDate;
     row.vol=+dB.v||0;row.dvol=(+dB.v||0)*(+dB.vw||+dB.c);row.ntr=+dB.n||0;}
   var q=L.quote||null;
   if(q){row.bid=q.bp>0?q.bp:null;row.ask=q.ap>0?q.ap:null;row.quoteMs=q.t;
@@ -16905,8 +16911,13 @@ function ssRow(base,H,L,Y,T,G,M){
   // true ranges over the finished sessions
   var trs=[];for(var i=1;i<nH;i++){var pc=H.c[i-1];if(pc>0)trs.push(Math.max(H.h[i],pc)-Math.min(H.l[i],pc));}
   var atr=function(nn){return trs.length>=nn?ssMean(trs.slice(trs.length-nn)):null;};
-  [[14,'atr14'],[5,'atr5'],[3,'atr3'],[1,'trprev']].forEach(function(x){var a=atr(x[0]);row[x[1]+'d']=a;row[x[1]]=a!=null&&lastH>0?a/lastH*100:null;});
-  if(trs.length&&nH>1)row.trprev=trs[trs.length-1]/H.c[nH-2]*100;
+  [[14,'atr14'],[5,'atr5'],[3,'atr3']].forEach(function(x){var a=atr(x[0]);row[x[1]+'d']=a;row[x[1]]=a!=null&&lastH>0?a/lastH*100:null;});
+  // v720: Today = the latest session (above, from the snapshot, live while it trades); with no snapshot, the last finished one.
+  // Previous day = the session before Today, so it stays the day before after 8 pm too (it used to be the last finished
+  // session, which after 8 pm is today itself). dates[0..nH-1] is H.d, so kP indexes H.
+  var kT=iD;if(row.tr==null&&nH>1&&H.c[nH-2]>0){kT=nH-1;row.trd=Math.max(H.h[kT],H.c[kT-1])-Math.min(H.l[kT],H.c[kT-1]);row.tr=row.trd/H.c[kT-1]*100;row.trDate=H.d[kT];}
+  var kP=kT-1;
+  if(kP>=1&&kP<nH&&H.c[kP-1]>0){var pc0=H.c[kP-1];row.trprevd=Math.max(H.h[kP],pc0)-Math.min(H.l[kP],pc0);row.trprev=row.trprevd/pc0*100;row.trprevDate=H.d[kP];}
   row.atrx=row.atr5!=null&&row.atr14>0?row.atr5/row.atr14:null;
   // returns: Last vs the close N sessions before the current session (N = 1 is Change since close)
   [[5,'r5'],[21,'r21'],[63,'r63'],[84,'r84'],[126,'r126'],[252,'r252']].forEach(function(x){var j=iRef!=null?iRef-(x[0]-1):-1;
@@ -17155,6 +17166,12 @@ function StockSelectionPage(p){
     return srt.dir==='asc'?x-y:y-x;});}
   var cols=work?work.cols.filter(function(c){return SS_BYK[c.k];}):[];
   var hdr=function(c){return (c.h&&c.h.trim())||SS_BYK[c.k].h;};
+  // v720: the day and date of a dated column (Today's / Previous day true range) = the most common date among the list's names;
+  // a name whose own date differs shows it in its cell. "latest session" is added when Today's date is not today's ET date.
+  var todayEt=cxEt(Date.now()).date;
+  var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
+  var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
+  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+(dk==='trDate'&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
@@ -17165,7 +17182,7 @@ function StockSelectionPage(p){
     var parts=[members.length+' names'];
     var md=ssMed(members.map(function(r0){return r0.dayret;}));if(md!=null)parts.push('daily return: median '+ssSp(md)+' (up '+up+', down '+dn+')');
     var ma=ssMed(members.map(function(r0){return r0.atr14;}));if(ma!=null)parts.push('median ATR14 '+ssPc(ma,2));
-    var mt=ssMed(members.map(function(r0){return r0.tr;}));if(mt!=null)parts.push('median true range '+ssPc(mt,2));
+    var mt=ssMed(members.map(function(r0){return r0.tr;}));if(mt!=null){var mtd=colDate('trDate');parts.push('median true range '+(mtd?ssDay(mtd)+' ':'')+ssPc(mt,2));}
     if(a200.length)parts.push(ab+' of '+a200.length+' above their 200-day moving average');
     return parts.join(' · ');})();
 
@@ -17204,6 +17221,8 @@ function StockSelectionPage(p){
         return <td key={c.k} style={st}>{ssPx(r0.plo)+'–'+ssPx(r0.phi)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{'('+Math.round(v)+'%)'}</span></td>;
       default:txt=v==null?'–':String(v);}
     if(txt==='–'&&col.f!=='last')st.color=C.txtDim;
+    if(col.dk&&txt!=='–'){var od=r0[col.dk];
+      if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}
     return <td key={c.k} style={st} title={st.title}>{txt}</td>;};
 
   var pill=function(on){return {cursor:on?'default':'pointer',padding:'4px 11px',borderRadius:5,fontSize:10,fontFamily:F,fontWeight:700,
@@ -17305,7 +17324,8 @@ function StockSelectionPage(p){
             onClick={function(){clickHdr('ticker');}}>{'Stock'+(srt&&srt.k==='ticker'?(srt.dir==='desc'?' ▾':' ▴'):'')}</th>
           {cols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating';
             return <th key={c.k} data-ss-h={c.k} title={SS_BYK[c.k].d} onClick={function(){clickHdr(c.k);}}
-              style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right'})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}</th>;})}
+              style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right'})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}
+              {dateLine(c.k)&&<div data-ss-hd={c.k} style={{fontWeight:400,color:C.txt,marginTop:1}}>{dateLine(c.k).split(' · ').map(function(part,pi){return <span key={pi} style={{whiteSpace:pi?'normal':'nowrap'}}>{(pi?' · ':'')+part}</span>;})}</div>}</th>;})}
         </tr></thead>
         <tbody>{view.map(function(r0,ri){return <tr key={r0.ticker} data-ss-row={r0.ticker}>
           <td style={{position:'sticky',left:0,background:C.bg,zIndex:1,minWidth:30,maxWidth:30,width:30,padding:'4px 4px',boxSizing:'border-box',color:C.txtDim,borderBottom:'1px solid '+C.border+'44'}}>{ri+1}</td>
@@ -17329,8 +17349,10 @@ function StockSelectionPage(p){
     <div style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
       <div data-testid="ss-defs-btn" onClick={function(){setShowDefs(!showDefs);}} style={{cursor:'pointer',padding:'8px 10px',fontSize:10,fontFamily:F,fontWeight:700,color:C.gold}}>{(showDefs?'▾ ':'▸ ')+'What the columns on screen mean'}</div>
       {showDefs&&<div data-testid="ss-defs" style={{padding:'0 10px 10px',fontFamily:F}}>
-        {cols.map(function(c){return <div key={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
-          <b style={{color:C.txtBright}}>{hdr(c)}</b>{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}
+        {cols.some(function(c){return /^(tr|trd|trprev|trprevd|drange)$|^atr/.test(c.k);})&&<div data-testid="ss-tr-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>True range, in plain words. </b>{SS_TR_EXPLAIN}</div>}
+        {cols.map(function(c){return <div key={c.k} data-ss-def={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
+          <b style={{color:C.txtBright}}>{hdr(c)}</b>{dateLine(c.k)?<span style={{color:C.txt}}>{' ('+dateLine(c.k)+')'}</span>:null}{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}
           <span style={{color:C.txtDim}}>{': '+SS_BYK[c.k].d}</span></div>;})}
       </div>}
     </div>
