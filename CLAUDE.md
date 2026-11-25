@@ -1562,6 +1562,8 @@ unchanged, `#chartexport:TICKER`). Colours, size and placement unchanged. Class 
 ticker (BRK.B → `BRK-B`), every square 14 × 14 inside the 100 px Stock cell and level with the ticker, Market cap still 1 decimal, no
 sideways scroll. Positive control: the same test on live v725 fails 3 checks (↗ / ⇩ and the Multi View link on every row).
 
+- **Live**, deployed v726 (commit `defb878`, live 40 s after the push): 16 of 16 at 390 px.
+
 FULL SWEEP: app_v725 → app_v726, banner v726, package.json 7.2.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v725 — Weekly lists, prices as traded, no inverse ETFs: the three v724 decisions (Nov 25 2026)
