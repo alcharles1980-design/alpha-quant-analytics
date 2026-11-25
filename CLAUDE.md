@@ -1530,6 +1530,7 @@ at its own ticker; every Market cap cell matches an independent 1-decimal format
 the old "$5.13tn" rejected as a control); the column 100.0 px on every row; no sideways scroll. Positive control: a 7-letter ticker
 put the last square past the cell's edge and was reported. The v721 suite (bands, dates, sorting, definitions): 0 failures at 390 and
 1280. Phone screenshot reads cleanly.
+- **Live**, deployed v722 (commit `b701664`, live 50 s after the push): 13 of 13 at 390 px.
 
 FULL SWEEP: app_v721 → app_v722, banner v722, package.json 7.2.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
