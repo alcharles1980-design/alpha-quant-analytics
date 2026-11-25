@@ -1518,7 +1518,10 @@ md5 of every stored value (all columns but `updated_at`), the set of rows writte
 **After the switch:** the three live definitions equal the repo files by md5; one signature each; anon and authenticated still
 cannot execute them, service_role can. The first live overnight run (22:55 ET) wrote 278 of 918 rows (the names that traded and
 7 new ones) and left the other 640 alone; 1.21 MB of WAL against 2.60 MB per call over the previous 24 h; every written row's
-`rel_trades`, `rel_trades_med` and `pct_move` recompute exactly, no median missing, every baseline equal to the cache.
+`rel_trades`, `rel_trades_med` and `pct_move` recompute exactly, no median missing, every baseline equal to the cache. The 23:00
+run wrote 256 of 925, 1.28 MB. **So a live call is about half, not zero:** a quarter of the rows really change each run, and each
+changed row rewrites three index entries, one of them on `(session_date, trades)`, so these updates can never be HOT (5-14% are).
+That remainder only shrinks by dropping the index the app's trade-ordered reads use; not worth it.
 **To check:** pre-market (from 04:00 ET) and after-market (16:00 ET) per-call WAL in `pg_stat_statements` against 2.12 and
 2.19 MB, and the settles (09:35, 20:05 ET) still clear `is_partial`.
 
@@ -4615,7 +4618,7 @@ check the code, not the market.
 > scan ended 11 minutes apart (02:12 vs 02:01), which points to something on a fixed clock. The armed watchdog (Nov 25 03:10 UTC) now
 > records host memory, swap and disk counters every 5 minutes; read KV `m:<hour>` around the next freeze.
 > **Done Nov 25 2026:** the three `upsert_*_actives` no longer lock unchanged rows (§5.2, §9 OPS entry): a call that changes
-> nothing now writes nothing (was 1.2-4.1 MB), and a live call writes only the rows that moved.
+> nothing now writes nothing (was 1.2-4.1 MB), and a live call writes only the rows that moved (overnight: ~1.25 MB a call, was 2.60).
 > **Fifth freeze: Nov 25 2026 02:21 UTC (21:21 ET), the same as the fourth to the minute.** `db_watchdog` calm to 02:21 (17
 > connections, 1 active, no lock waiters, no long query, 387 MB); no cron job over 1 s between 02:08 and 02:21 either night; the evening
 > writers had finished (screener 00:30-00:55, chop 01:30-02:01, cycles 02:11-02:13). One early sign: `data-integrity-hourly` took
