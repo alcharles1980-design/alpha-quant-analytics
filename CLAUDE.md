@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v720 · Nov 25 2026
+**Status at last update:** v721 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1453,7 +1453,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v720** (Nov 25 2026): Stock Selection's Standard view carries the **ATR ladder ATR14 / ATR5 / ATR3 / Previous day /
+**Current: v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
+**All** (314), so a name appears only in its own band. See the v721 entry. **v720** (Nov 25 2026): Stock Selection's Standard view carries the **ATR ladder ATR14 / ATR5 / ATR3 / Previous day /
 Today's true range**, the last two with their **day and date under the header**; "Previous day" now means the session before
 Today's (it used to be the last finished session, i.e. today itself after 8 pm). See the v720 entry. **v719** (Nov 25 2026): Stock Selection & Opportunities opens with **Market cap** (shares × the live Last) and the
 **20-day average daily $ volume** (last 20 finished sessions) right after Stock; the share counts come from the nightly
@@ -1508,6 +1509,33 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v721 — Stock Selection: the tabs are bands, plus All (Nov 25 2026)
+
+**User request** (25 Nov, 00:02 ET): "segmenting of the 4 lists should be individually segmented. So for example, when I click the
+500 million, that should be 500 million up to 1 billion ... and then let's add an additional selector that says all."
+
+**Format source read first:** the Claude Doc "Segmented Lists – Standard Format" (standing rule). It defines the lists as nested and
+every report keeps that; **this changes the page's tabs only** (the doc, `segmented_lists` and the reports are untouched).
+
+**Changes (`StockSelectionPage`).**
+- Tabs **$10bn+ (15) · $5bn–10bn (6) · $1bn–5bn (134) · $500m–1bn (159) · All (314)** (`SS_LISTS`, o = 1..5). A band tab holds the
+  names whose highest list is that band (`toplistO`), which equals the snapshot-ADV band exactly (checked in SQL: band ADV ranges
+  $10.2–30.2bn / $5.19–7.68bn / $1.006–4.88bn / $502m–999m, every name on all lists below its top one). All = every name once.
+- Order everywhere = snapshot ADV descending (`bandRows`; equal to `rank_in_list` on the $500m list, checked: 0 differences in any
+  list), and that is the fallback order under a sort.
+- Summary line titled "$500m–1bn band" / "All lists"; column `toplist` renamed **Band** (values = the band labels; not in Standard);
+  intro and footer say each tab is one band and the lists themselves are nested. A stored tab outside 1..5 falls back to $10bn+.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Independent band check** in the harness: `segmented_lists` read with the public key (505 rows), each name bucketed by its ADV
+  against $10bn / $5bn / $1bn / $500m: every tab's names **and order** equal the bucket (15 / 6 / 134 / 159), All = all 314 in ADV
+  order, bands disjoint with union 314, no inverse ETF. Positive control: the nested $1bn list (155) is reported as different from
+  the $1bn–5bn band.
+- The v720 checks on all five tabs (dates, sorting on Previous day / Today, definitions, no sideways scroll): 41 of 41 at 1280 and
+  390 px. Recompute (`ss_check721.py`) on this build's payloads: 15,043 values, 0 mismatches. Phone screenshot: the tabs wrap to two rows.
+
+FULL SWEEP: app_v720 → app_v721, banner v721, package.json 7.2.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v720 — Stock Selection: ATR14 / 5 / 3, Previous day and Today's true range, each day dated (Nov 25 2026)
 

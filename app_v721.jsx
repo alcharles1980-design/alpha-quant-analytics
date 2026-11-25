@@ -16760,7 +16760,10 @@ function CompoundTrackerPage(p){
 //  - market cap (v719): shares outstanding x Last. Shares from market_universe_full, written each night by sector-refresh from
 //    Polygon (companies: weighted_shares_outstanding, every share class; list funds: the fund's shares, so the figure is its size).
 //    A count older than 10 days (shares_as_of) is greyed, and Polygon's own stored market cap stands in when a company has no count.
-var SS_LISTS=[{o:1,label:'$10bn'},{o:2,label:'$5bn'},{o:3,label:'$1bn'},{o:4,label:'$500m'}];
+// v721: each tab is one BAND of 20-day average daily $ volume at the lists' snapshot, so a name appears only in its own band (its
+// highest list); the lists themselves stay nested in the database and in the reports ($10bn names are also on $5bn, $1bn, $500m).
+// o = the band's list_order; 5 = All (every name, ranked by that ADV).
+var SS_LISTS=[{o:1,label:'$10bn+'},{o:2,label:'$5bn–10bn'},{o:3,label:'$1bn–5bn'},{o:4,label:'$500m–1bn'},{o:5,label:'All'}];
 var SS_INV_T={SOXS:1,SQQQ:1,RWM:1,PSQ:1,QID:1};
 var SS_INV=/(^|[^a-z])(bear|inverse|ultrashort|proshares short|ultrapro short|\d+x short|short (qqq|s&p|russell|dow))([^a-z]|$)/i;
 var SS_YKEY={strong_buy:'Strong Buy',buy:'Buy',hold:'Hold',underperform:'Underperform',sell:'Sell',strong_sell:'Strong Sell'};
@@ -16778,7 +16781,7 @@ var SS_GROUPS=['List','Size and liquidity','Live price and day move','Volatility
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
-  {k:'toplist',h:'Top list',g:'List',f:'toplist',d:'The highest list the name is on. The lists are nested, so a $5bn name is also on $1bn and $500m.'},
+  {k:'toplist',h:'Band',g:'List',f:'toplist',d:'The name’s band: its 20-day average daily $ volume at the lists’ snapshot, $10bn+, $5bn–10bn, $1bn–5bn or $500m–1bn (the highest list it is on). Useful on the All tab.'},
   {k:'typeL',h:'Type',g:'List',f:'txt',d:'Security type from the lists: Stock, ADR, ETF or ETV (exchange-traded vehicle, e.g. a commodity trust).'},
   {k:'adv20l',h:'ADV20 (list snapshot)',g:'List',f:'big',d:'20-day average daily $ volume at the lists’ snapshot (30 Oct 2026, window 5–30 Oct): the figure the lists are built on.'},
   {k:'trades20l',h:'Avg daily trades (list snapshot)',g:'List',f:'int',d:'20-day average number of trades a day at the lists’ snapshot.'},
@@ -16973,7 +16976,7 @@ function StockSelectionPage(p){
   var s4=useState(null),regm=s4[0],setRegm=s4[1];              // {rows:{ticker:row}, meta} or {err}
   var s5=useState(null),anl=s5[0],setAnl=s5[1];                // {y:{}, t:{}, note} or {err}
   var s6=useState({}),stat=s6[0],setStat=s6[1];                // per-source status text
-  var s7=useState(ssLs('ss_list')||1),listO=s7[0],setListO=s7[1];
+  var s7=useState(function(){var v=ssLs('ss_list');return [1,2,3,4,5].indexOf(v)>=0?v:1;}),listO=s7[0],setListO=s7[1];
   var s8=useState(''),q=s8[0],setQ=s8[1];
   var s9=useState(null),views=s9[0],setViews=s9[1];            // saved views (array)
   var s10=useState(null),work=s10[0],setWork=s10[1];           // the view being edited (a copy)
@@ -17155,8 +17158,13 @@ function StockSelectionPage(p){
       out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk]);});
     try{window.__ssRows=out;}catch(e3){}
     return out;},[lists,hist,live,anl,regm,mu]);
-  var members=React.useMemo(function(){if(!lists)return [];return lists.rows.filter(function(x){return x.list_order===listO;})
-    .map(function(x){return Object.assign({},allRows[x.ticker],{rank:x.rank_in_list});});},[lists,allRows,listO]);
+  // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
+  // highest list is that band, All keeps them all
+  var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
+    lists.rows.forEach(function(x){if(!seen[x.ticker]&&allRows[x.ticker]){seen[x.ticker]=1;out.push(allRows[x.ticker]);}});
+    out.sort(function(a,b){return ((b.adv20l||0)-(a.adv20l||0))||(a.ticker<b.ticker?-1:1);});
+    return out.map(function(r0,i){return Object.assign({},r0,{rank:i+1});});},[lists,allRows]);
+  var members=React.useMemo(function(){return listO===5?bandRows:bandRows.filter(function(r0){return r0.toplistO===listO;});},[bandRows,listO]);
   var view=members;
   if(q.trim()){var Q=q.trim().toUpperCase();view=view.filter(function(r0){return r0.ticker.indexOf(Q)===0||(r0.name||'').toUpperCase().indexOf(Q)>=0;});}
   var srt=work&&work.sort;
@@ -17232,7 +17240,7 @@ function StockSelectionPage(p){
     minWidth:58,maxWidth:110,whiteSpace:'normal',lineHeight:1.25,boxShadow:'inset 0 -1px 0 '+C.border,cursor:'pointer'};
   var lefts=[0,30],stockW=phone?78:96;
   var lsMeta=lists&&lists.meta||{},hm=hist&&hist.__meta;
-  var counts={};if(lists)lists.rows.forEach(function(x){counts[x.list_order]=(counts[x.list_order]||0)+1;});
+  var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
   var statusLines=['lists','bars','live','anl'].map(function(k){return stat[k];}).filter(Boolean);
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
@@ -17241,7 +17249,8 @@ function StockSelectionPage(p){
       <div style={{color:C.gold,fontSize:14,fontFamily:F,fontWeight:700,letterSpacing:1}}>Stock Selection &amp; Opportunities</div>
     </div>
     <div style={{color:C.txtDim,fontSize:10,fontFamily:F,marginBottom:8,lineHeight:1.6,maxWidth:980}}>
-      The four ADV segmented lists, with the columns you choose. Pick columns, put them in order and rename their headers under
+      The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn, $1bn–5bn, $500m–1bn), or All,
+      with the columns you choose. Pick columns, put them in order and rename their headers under
       <b> Columns</b>; save the set as a view. Prices refresh every 30 s; everything else loads when the page opens.
     </div>
 
@@ -17313,7 +17322,7 @@ function StockSelectionPage(p){
     </div>
 
     <div data-testid="ss-summary" style={{fontSize:10,fontFamily:F,color:C.txt,marginBottom:6,lineHeight:1.5}}>
-      <b style={{color:C.txtBright}}>{(SS_LISTS[listO-1]||{}).label+' list'}</b>{sumLine?' · '+sumLine:''}</div>
+      <b style={{color:C.txtBright}}>{listO===5?'All lists':(SS_LISTS[listO-1]||{}).label+' band'}</b>{sumLine?' · '+sumLine:''}</div>
     {statusLines.map(function(sl,i){return <div key={i} style={{fontSize:9,fontFamily:F,color:/could not|failed/.test(sl)?C.red:C.txtDim,marginBottom:3}}>{sl}</div>;})}
 
     {lists&&work&&<div style={{overflowX:'auto',overflowY:'auto',maxHeight:'72vh',border:'1px solid '+C.border+'55',borderRadius:6}}>
@@ -17340,7 +17349,7 @@ function StockSelectionPage(p){
     {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{q?'No name on this list matches “'+q+'”.':'No names.'}</div>}
 
     <div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:8,lineHeight:1.7}}>
-      {'Lists: snapshot '+(lsMeta.snap||'–')+' (20-day average daily $ volume, window '+(lsMeta.ws||'?')+' to '+(lsMeta.we||'?')+'), nested; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
+      {'Lists: snapshot '+(lsMeta.snap||'–')+' (20-day average daily $ volume, window '+(lsMeta.ws||'?')+' to '+(lsMeta.we||'?')+'); each tab shows one band, so a name appears only in its own (the lists themselves are nested), All shows every name; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
       {'Daily bars: Alpaca, adjusted for splits, spin-offs and dividends, finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
