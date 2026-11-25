@@ -1519,6 +1519,8 @@ note "a read with AQA's public key returns the inverse ETFs too" is now out of d
   Phone screenshots read cleanly (table and chooser).
 - Analyst coverage of the 314: Yahoo 243 of 244 stocks (snapshot 24 Nov), TipRanks 128 names (127 under 14 days old).
 - The first 390 px run timed out because every database call returned 503 during the user's restart at ~21:58 ET; rerun clean.
+- **Live**, deployed v718 (commit `d9a0c37`, live at 03:05 UTC): 19 of 19 at 390 px, the recompute on the live page's payloads 13,163
+  values 0 mismatches, no test view left in `stock_selector_views`.
 
 FULL SWEEP: app_v717 → app_v718, banner v718, package.json 7.1.8 + lock (both copies), build clean, preflight 0 failures 0 warnings,
 95 nav items.
