@@ -1540,6 +1540,7 @@ range ... I'm not sure what that means, that column that's there currently."
   Fri 20 Nov in gold, and its "Today" value (2.9309%) equals the normal run's "Previous day" for Monday.
 - Monday's large true ranges (NVDA 36.6%, SPY 5.5%) checked against the raw daily bars, adjusted and unadjusted: NVDA closed Friday at
   $125.53 and opened Monday at $167.03 (high $171.50); the gap is what true range counts and high − low (11.6%) misses.
+- **Live**, deployed v720 (commit `6ca5d8f`): 32 of 32 at 390 px; the recompute on the live page's payloads 15,043 values, 0 mismatches.
 
 FULL SWEEP: app_v719 → app_v720, banner v720, package.json 7.2.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
