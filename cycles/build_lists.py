@@ -8,6 +8,7 @@
    hours; close x volume when VWAP is missing). ADV20 = MEAN over the sessions the ticker traded inside the window.
 4. Eligible = traded on the snapshot date AND on at least 5 of the 20 sessions (drops delisted names and one-day prints).
 5. Lists (strictly greater than): over $500m, over $1bn, over $5bn, over $10bn of ADV20. A name over $10bn is on all four lists.
+6. Inverse ETFs are left out of the lists (AQA, 25 Nov 2026; exclusions.py: the app's adv_list_exclusions table + a name rule for funds).
 Writes to the universe folder: adv_snapshot_<snap>.parquet/.csv (all eligible names >= $10m/day) and adv_over_<500m|1bn|5bn|10bn>_<snap>.csv
 (analyst_snapshot.py later appends the analyst columns to the four list CSVs)."""
 import os, re, sys, datetime as dt, concurrent.futures as cf
@@ -98,9 +99,15 @@ if __name__ == '__main__':
     X['source'] = ('Polygon grouped daily (adjusted), notional = VWAP x volume per session, mean over sessions traded in the 20-session window; '
                    'universe = all US-listed CS/OS/ADRC/GDR/NYRS/ETF/ETN/ETV/ETS (Polygon reference), traded on the snapshot date and >= 5 sessions')
     X = X.reset_index().rename(columns={'T': 'ticker', 'index': 'ticker'})
+    # AQA, 25 Nov 2026: inverse ETFs are left out of the four lists (Albert's standing rule; exclusions.py). The snapshot file keeps
+    # every eligible name and says which were left out and why.
+    import exclusions as EX
+    ex = EX.excluded(X[X.adv20_notional > LISTS[0][2]])
+    X['excluded'] = X.ticker.map(ex)
     X.to_parquet(f'{HERE}/adv_snapshot_{snap}.parquet'); X.to_csv(f'{HERE}/adv_snapshot_{snap}.csv', index=False)
+    print('left out (inverse ETFs):', ', '.join(f'{t} ({r})' for t, r in sorted(ex.items())) or 'none')
     for k, ln, th in LISTS:
-        L = X[X.adv20_notional > th].sort_values('adv20_notional', ascending=False).copy()
+        L = X[(X.adv20_notional > th) & X.excluded.isna()].sort_values('adv20_notional', ascending=False).copy()
         L.insert(0, 'snapshot_date', str(snap)); L.insert(1, 'list_name', ln); L.insert(2, 'threshold_usd', th); L.insert(3, 'rank_in_list', np.arange(1, len(L) + 1))
         L[['snapshot_date', 'list_name', 'threshold_usd', 'rank_in_list', 'ticker', 'name', 'asset_type', 'universes', 'adv20_notional', 'median20_notional',
            'avg20_trades', 'median20_trades', 'avg20_trade_size_usd', 'last_close', 'market_cap', 'window_start', 'window_end']].to_csv(f'{HERE}/adv_over_{k}_{snap}.csv', index=False)

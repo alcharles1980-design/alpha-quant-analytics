@@ -9,17 +9,29 @@ name: Cycles Returns Lists
 # The weekly run waits for Saturday morning because the lists need Friday's Polygon grouped daily bars, and this key's plan refuses
 # a day's bars before Polygon's "end of day" (message seen 1 Nov 2026; the hour they unlock was not measured).
 # build_lists.py now raises instead of caching an empty day.
+# Since 25 Nov 2026 (v725) the weekly / full run also publishes the four lists to adv_tier_lists (public.segmented_lists follows them)
+# through the Edge Function adv-lists-publish, which accepts only this workflow's GitHub OIDC token (permissions: id-token: write).
+# mode=lists publishes the latest lists already built (from the run-state cache); mode=backfill re-ranks the sessions in `day`
+# (comma-separated) on the current lists. lists=skip builds the lists without publishing them.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'nightly | weekly52 | full'
+        description: 'nightly | weekly52 | full | lists | backfill'
         required: false
         default: 'nightly'
       day:
-        description: 'Session to rank (YYYY-MM-DD); default = the latest completed session'
+        description: 'Session to rank (YYYY-MM-DD); default = the latest completed session. backfill: D1,D2,...'
         required: false
         default: ''
+      lists:
+        description: 'publish | skip (publish the lists to adv_tier_lists on weekly / full runs)'
+        required: false
+        default: 'publish'
+
+permissions:
+  contents: read
+  id-token: write          # the OIDC token adv-lists-publish checks; nothing else uses it
 
 concurrency:
   group: cycles
@@ -35,6 +47,7 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
       POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+      ADV_LISTS: ${{ inputs.lists || 'publish' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

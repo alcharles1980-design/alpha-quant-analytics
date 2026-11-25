@@ -4,11 +4,16 @@
                                                        builds one first if none is on disk)
   python3 run_cycles.py weekly52 [--end-week MONDAY]   lists for the last completed session, analyst snapshot, 52-week report
   python3 run_cycles.py full                            weekly52 then nightly (the Friday-night run)
+  python3 run_cycles.py backfill --day D1,D2,...        re-rank past sessions on the current lists and 52-week run, replacing their reports
+  python3 run_cycles.py lists                           publish the latest lists on disk to adv_tier_lists (GitHub Actions only: OIDC)
 
 Environment: SUPABASE_URL + SUPABASE_KEY (the app's project; also used as the analyst source), POLYGON_API_KEY, ADV_KIT_DATA.
 Alpaca keys are read from the app (rpc get_app_client_keys, AQA's Algo Trader Plus account) into this process's environment only;
 they are never printed or written anywhere. Reports are rendered by consist_report.write_outputs (the segmented list format, every name
-in every list) and upserted into public.cached_cycles_reports (kind = day | roll5 | roll22 | w52), newest KEEP per kind kept."""
+in every list) and upserted into public.cached_cycles_reports (kind = day | roll5 | roll22 | w52), newest KEEP per kind kept.
+The weekly run also publishes the four lists to the app's adv_tier_lists (Edge Function adv-lists-publish, authenticated by this job's
+GitHub OIDC token), so public.segmented_lists and every page and report that reads it follow the weekly lists (AQA, 25 Nov 2026).
+Inverse ETFs are left out of the lists and of every report (exclusions.py)."""
 import os, sys, glob, json, shutil, argparse, subprocess, datetime as dt
 import requests, pandas as pd
 
@@ -105,10 +110,32 @@ def newest_run():
     return runs[-1] if runs else None
 
 
+EXCL = None
+
+
+def drop_excluded(members, snap):
+    """Leave inverse ETFs out of a run's lists. Runs built before 25 Nov 2026 still have them in members.json; their names come from the
+    snapshot file of the same lists."""
+    global EXCL
+    import config as C, exclusions as EX
+    if EXCL is None: EXCL = EX.table()
+    p = f'{C.UNIVERSE}/adv_snapshot_{snap}.parquet'
+    allsyms = sorted(set().union(*members.values()))
+    F = pd.read_parquet(p, columns=['ticker', 'name', 'asset_type']) if os.path.exists(p) else pd.DataFrame(dict(ticker=allsyms, name=None, asset_type=None))
+    ex = set(EX.excluded(F[F.ticker.isin(allsyms)], EXCL)) | (set(allsyms) & EXCL)
+    if ex: print('left out of the reports (inverse ETFs):', ', '.join(sorted(ex)), flush=True)
+    return {k: v - ex for k, v in members.items()}
+
+
+def members_of(RUN):
+    m = json.load(open(f'{RUN}/meta.json'))
+    return drop_excluded({k: set(v) for k, v in json.load(open(f'{RUN}/members.json')).items()}, m['snap'])
+
+
 def load_run(RUN):
     import consist_report as CR
     R = pd.read_parquet(f'{RUN}/weekly_results.parquet'); ST = pd.read_parquet(f'{RUN}/stats.parquet')
-    members = {k: set(v) for k, v in json.load(open(f'{RUN}/members.json')).items()}
+    members = members_of(RUN)
     weeks = sorted(R.week.unique()); W = len(weeks)
     syms = sorted(set().union(*members.values()))
     cnt = pd.read_parquet(f'{RUN}/weeks_on_list.parquet'); cnt = cnt.reindex(sorted(set(cnt.index) | set(syms))).fillna(0).astype(int)
@@ -163,11 +190,72 @@ def list_returns(df, members):
     return out
 
 
+LIST_ERR = None
+LISTS_FN = 'adv-lists-publish'                                # Supabase Edge Function; checks this job's GitHub OIDC token
+OIDC_AUD = 'aqa-adv-lists'
+LIST_COLS = ['list_name', 'threshold_usd', 'rank_in_list', 'ticker', 'name', 'asset_type', 'adv20_notional', 'median20_notional', 'avg20_trades',
+             'median20_trades', 'avg20_trade_size_usd', 'last_close', 'market_cap', 'window_start', 'window_end']
+
+
+def oidc_token(aud):
+    """GitHub Actions OIDC token for this run (needs permissions: id-token: write). Never printed."""
+    u, t = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL'), os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN')
+    if not u or not t: raise RuntimeError('no GitHub OIDC token: lists are published only from the cycles workflow (permissions: id-token: write)')
+    r = requests.get(u, params={'audience': aud}, headers={'Authorization': f'bearer {t}'}, timeout=30); r.raise_for_status()
+    return r.json()['value']
+
+
+def list_payload(snap):
+    import config as C, numpy as np
+    rows = []
+    for k in ('10bn', '5bn', '1bn', '500m'):
+        L = pd.read_csv(f'{C.UNIVERSE}/adv_over_{k}_{snap}.csv')[LIST_COLS]
+        L = L.astype(object).where(L.notna(), None)
+        rows += [dict(r, universes=['US_ALL']) for r in L.to_dict('records')]
+    for r in rows:
+        for c in ('rank_in_list',): r[c] = int(r[c])
+    return dict(snapshot_date=snap, rows=rows)
+
+
+def publish_lists(snap, dry_run=False):
+    """Publish the four lists of this snapshot to adv_tier_lists (added once; a re-run with identical names changes nothing, different
+    names for a stored date are refused), then read segmented_lists back with the app's key: it must show this snapshot with these names."""
+    url = os.environ['SUPABASE_URL']; body = dict(list_payload(snap), dry_run=dry_run)
+    h = dict(sb_headers(), **{'x-github-oidc': oidc_token(OIDC_AUD)})
+    r = requests.post(f'{url}/functions/v1/{LISTS_FN}', headers=h, json=body, timeout=120)
+    if not r.ok: raise RuntimeError(f'HTTP {r.status_code} {r.text[:300]}')
+    res = r.json(); print('lists published:', json.dumps(res), flush=True)
+    if dry_run: return res
+    want = {}
+    for x in body['rows']: want.setdefault(x['list_name'], set()).add(x['ticker'])
+    got = {}; off = 0
+    while True:                                                # Range pages: the REST cap is 1,000 rows (CLAUDE.md 5.1b)
+        g = requests.get(f'{url}/rest/v1/segmented_lists', headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}),
+                         params={'select': 'list,ticker,snapshot_date'}, timeout=60)
+        g.raise_for_status(); page = g.json()
+        for x in page:
+            if x['snapshot_date'] != snap: raise RuntimeError(f'segmented_lists shows snapshot {x["snapshot_date"]}, not {snap}')
+            got.setdefault(x['list'], set()).add(x['ticker'])
+        if len(page) < 1000: break
+        off += 1000
+    LN = {'ADV_OVER_10BN': '$10bn', 'ADV_OVER_5BN': '$5bn', 'ADV_OVER_1BN': '$1bn', 'ADV_OVER_500M': '$500m'}
+    for k, v in want.items():
+        if got.get(LN[k]) != v: raise RuntimeError(f'segmented_lists {LN[k]}: {len(got.get(LN[k], ()))} names read back, {len(v)} published')
+    print('segmented_lists read back:', {k: len(v) for k, v in got.items()}, flush=True)
+    return res
+
+
 def weekly52(end_week=None):
+    global LIST_ERR
     import config as C
     day, prev, done = last_done()
     status('running', f'52-week run: lists for {day}', 5)
     run(['build_lists.py', day])
+    try:
+        if os.environ.get('ADV_LISTS', 'publish') == 'skip': print('lists not published (ADV_LISTS=skip)', flush=True)
+        else: publish_lists(day)
+    except Exception as e:                                     # the reports still run; the job ends in error (main) so it is seen
+        LIST_ERR = f'lists {day} not published to adv_tier_lists: {e}'; print(LIST_ERR, flush=True)
     run(['analyst_snapshot.py', '--snap', day])
     syms = sorted(set(pd.read_csv(f'{C.UNIVERSE}/adv_over_500m_{day}.csv').ticker))
     import scan_orig as S
@@ -193,7 +281,7 @@ def weekly52(end_week=None):
     print('pruned bar files before', keep_from, ':', n, flush=True)
 
 
-def nightly(day_arg=None):
+def nightly(day_arg=None, refresh=True, final=True):
     import config as C
     RUN = newest_run()
     if RUN is None:
@@ -204,12 +292,12 @@ def nightly(day_arg=None):
     syms = sorted(set(pd.read_csv(f'{C.UNIVERSE}/adv_over_500m_{snap}.csv').ticker))
     sess = done[-(ROLL_N + 1):]                                # prior session + the 5-session window
     status('running', f'nightly {day}: bars', 10)
-    refresh_overnight(sess[1:], syms)                          # older nights are complete; roll_rank fills any gap via the manifest
+    if refresh: refresh_overnight(sess[1:], syms)              # older nights are complete; roll_rank fills any gap via the manifest
     run(['day_rank.py', day, prev, snap])
     import consist_report as CR
     D = pd.read_parquet(f'{C.REPORTS}/day_rank/day_rank_{day}.parquet')
     chat, out, m, weeks = render(RUN, 'day', dict(df=D, date=day, prev=prev))
-    publish('day', chat, m, weeks, day, day, dict(lists=list_returns(D, json.load(open(f'{RUN}/members.json')))))
+    publish('day', chat, m, weeks, day, day, dict(lists=list_returns(D, members_of(RUN))))
     for i, (n, kind) in enumerate(ROLLS):
         status('running', f'nightly {day}: rolling {n} sessions', 40 + 25 * i)
         run(['roll_rank.py', day, snap, str(n)])
@@ -218,13 +306,13 @@ def nightly(day_arg=None):
         if not a.get('days') or len(a['days']) != n or a['days'][-1] != day:
             raise RuntimeError(f'roll{n} parquet for {day} has days {a.get("days")}')
         chat, out, m, weeks = render(RUN, kind, dict(df=Rr, kind='roll', start=a['days'][0], date=day, prev=a['prev'], n=n))
-        publish(kind, chat, m, weeks, a['days'][0], day, dict(lists=list_returns(Rr, json.load(open(f'{RUN}/members.json')))))
-    status('complete', f'nightly {day}: day + rolling {"/".join(str(n) for n, _ in ROLLS)} sessions published '
+        publish(kind, chat, m, weeks, a['days'][0], day, dict(lists=list_returns(Rr, members_of(RUN))))
+    if final: status('complete', f'nightly {day}: day + rolling {"/".join(str(n) for n, _ in ROLLS)} sessions published '
                        f'(lists {snap}, 52-week run {m["tag"]})', 100)
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['nightly', 'weekly52', 'full'])
+    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['nightly', 'weekly52', 'full', 'backfill', 'lists'])
     ap.add_argument('--day'); ap.add_argument('--end-week'); a = ap.parse_args()
     load_keys()
     import config as C
@@ -233,6 +321,19 @@ if __name__ == '__main__':
         if a.mode in ('weekly52', 'full'): weekly52(a.end_week)
         if a.mode in ('nightly', 'full'): nightly(a.day)
         if a.mode == 'weekly52': status('complete', '52-week run published', 100)
+        if a.mode == 'backfill':
+            days = [d.strip() for d in (a.day or '').split(',') if d.strip()]
+            if not days: raise RuntimeError('backfill needs --day D1,D2,...')
+            for i, d in enumerate(days):
+                status('running', f'backfill {d} ({i + 1} of {len(days)})', int(100 * i / len(days)))
+                nightly(d, refresh=False, final=False)
+            status('complete', f'backfill: {len(days)} sessions re-ranked on the current lists ({days[0]} .. {days[-1]})', 100)
+        if a.mode == 'lists':
+            snap = sorted(glob.glob(f'{C.UNIVERSE}/adv_over_500m_*.csv'))[-1].split('_')[-1][:-4]
+            status('running', f'publishing the lists of {snap}', 50)
+            publish_lists(snap)
+            status('complete', f'lists {snap} published to adv_tier_lists', 100)
+        if LIST_ERR: raise RuntimeError(LIST_ERR)
     except Exception as e:
         status('error', f'{a.mode} failed: {e}', 0)
         raise

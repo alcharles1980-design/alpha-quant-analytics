@@ -13728,6 +13728,8 @@ function CyclesReturnsListPage(p){
   // changes a cell. The report's own order (its ranking) is the default and comes back with "Report order".
   // v703: regime columns from cached_regime_labels (the research lab's vol_d label) are inserted after "Stock"; sorting is by
   // header text so the inserted columns cannot move a sort onto another column.
+  // v725: the kit leaves inverse ETFs out of its lists, and prices its Peak / Now / From peak / 4-mo return on closes adjusted for
+  // splits and spin-offs (not dividends). Rows of inverse ETFs in reports published earlier are hidden here, with a note.
   var KINDS=[{k:'day',label:'Previous day'},{k:'roll5',label:'Last 5 sessions'},{k:'roll22',label:'Last 22 sessions'},{k:'w52',label:'52 weeks'}];   // roll22 = last 4 weeks (v702)
   var LIST_ORDER=['$10bn','$5bn','$1bn','$500m'];
   var s1=useState('day'),kind=s1[0],setKind=s1[1];
@@ -13742,7 +13744,16 @@ function CyclesReturnsListPage(p){
   var s10=useState(null),reg=s10[0],setReg=s10[1];           // v703: {rows:{ticker:row}, meta, n} from cached_regime_labels, or {err}
   var s11=useState(false),showRegNotes=s11[0],setShowRegNotes=s11[1];
   var s12=useState(false),showExplain=s12[0],setShowExplain=s12[1];   // v704: "Content and data explained" box, closed by default
+  // v725: inverse ETFs are left out of the lists and every report (Albert's standing rule). Reports published before 25 Nov 2026 still
+  // carry them, so their rows are hidden here (adv_list_exclusions, plus the known ones while it loads) and the page says so.
+  var s13=useState({SOXS:1,SQQQ:1,RWM:1,PSQ:1,QID:1,NVD:1,SPDN:1}),excl=s13[0],setExcl=s13[1];
   var reqRef=React.useRef(0);
+  useEffect(function(){
+    fetch(SB_URL+'/rest/v1/adv_list_exclusions?select=ticker',{headers:getSbHeaders()})
+      .then(function(r){ if(!r.ok)throw new Error('HTTP '+r.status); return r.json(); })
+      .then(function(j){ setExcl(function(o){ var m=Object.assign({},o); j.forEach(function(x){ m[x.ticker]=1; }); return m; }); })
+      .catch(function(){});
+  },[]);
 
   // v703: the quant research lab's volatility regime label for every ADV-list name (cached_regime_labels + cached_regime_meta,
   // replaced each weeknight by the lab through regime_labels_publish). The latest label, whatever report is on screen. Read with
@@ -13797,8 +13808,15 @@ function CyclesReturnsListPage(p){
       if(ln.indexOf('| List |')===0&&!out.summary){ out.summary=readTable(); continue; }
       i++;
     }
+    // v725: drop inverse ETFs (reports published before 25 Nov 2026); renumber the "#" column so the ranking has no gaps
+    var hid={};
+    Object.keys(out.lists).forEach(function(k){ var t=out.lists[k], si=t.hdr.indexOf('Stock'); if(si<0)return;
+      var kept=t.rows.filter(function(r){ if(excl[r[si]]){ hid[r[si]]=1; return false; } return true; });
+      if(kept.length!==t.rows.length){ if(t.hdr[0]==='#')kept=kept.map(function(r,j){ return [String(j+1)].concat(r.slice(1)); });
+        t.rows=kept; t.sub=t.sub.replace(/^\d+ names/,kept.length+' names'); } });
+    out.hidden=Object.keys(hid).sort();
     return out;
-  },[rep]);
+  },[rep,excl]);
 
   // number at the start of a cell for sorting: "$1,368.80" 1368.8, "-$619.58 (-45.3%)" -619.58, "5.7% (2)" 5.7, "n/a" null
   var cellNum=function(s){ if(s==null)return null; var t=String(s).replace(/,/g,'');
@@ -13970,12 +13988,12 @@ function CyclesReturnsListPage(p){
       means:'What a typical week earned per dollar tied up.',use:'The steady benchmark for the stock. The 52-week view is ranked by it.'},
     'Worst weekly return (cycles)':{what:'The stock’s lowest weekly return in the 52 weeks.',
       means:'Never below zero, because lots are never sold at a loss; losses sit in Open P&L instead.',use:'How thin a bad week gets.'},
-    'Peak (date)':{what:'The highest close in the last 52 weeks, and its date (day/month/year).',use:'With Now and From peak: how far the stock has come off its high.'},
+    'Peak (date)':{what:'The highest close in the last 52 weeks, and its date (day/month/year). Closes as traded, adjusted for splits and spin-offs (reports from 25 Nov 2026; earlier ones for splits only, so a spin-off read as a crash).',use:'With Now and From peak: how far the stock has come off its high.'},
     'Now':{what:'The latest regular-session close (the price-check date is in the footer).'},
     'From peak':{what:'Now ÷ Peak − 1.',means:'How far below its 52-week high the stock is. Lots bought near the high are underwater by about this much.',use:'Gauging how much capital could be stuck.'},
     'Price difference vs 100-day moving average':{what:'Latest close ÷ the average of the last 100 closes − 1.',means:'Positive = above its medium-term trend; negative = below.',use:'Medium-term trend context.'},
     'Price difference vs 200-day moving average':{what:'Latest close ÷ the average of the last 200 closes − 1.',means:'Positive = above its long-term trend; negative = below.',use:'Long-term trend context.'},
-    '4-mo return':{what:'Latest close ÷ the close 84 sessions earlier − 1 (about four months).',means:'Recent momentum, up or down.',use:'Momentum context.'},
+    '4-mo return':{what:'Latest close ÷ the close 84 sessions earlier − 1 (about four months), on the same closes as Peak; dividends are not added back.',means:'Recent momentum, up or down.',use:'Momentum context.'},
     'Price range':{what:'The lowest and highest prices over the continuous 52-week run (4 am–8 pm), and how far apart they are (high ÷ low − 1).',
       means:'How wide the year was: the span a ladder had to cover.',use:'Wide ranges tie up more capital when the price falls.'},
     'Capital now':{what:'From '+CONT+': the cost of the lots still unsold at the end.',means:'Capital still tied up after a year of trading the stock at $1 per level.',use:'Sizing the cash it would lock up: multiply by your $ per level.'},
@@ -14055,6 +14073,8 @@ function CyclesReturnsListPage(p){
 
     {parsed&&<div>
       <div style={{color:C.txtBright,fontSize:10.5,fontFamily:F,fontWeight:700,lineHeight:1.55,marginBottom:6,maxWidth:1100}}>{parsed.title}</div>
+      {parsed.hidden&&parsed.hidden.length>0&&<div data-testid="cyc-inv-hidden" style={{color:C.warn,fontSize:10,fontFamily:F,lineHeight:1.5,marginBottom:6,maxWidth:1100}}>
+        {'Published before inverse ETFs were left out of the lists (25 Nov 2026): '+parsed.hidden.join(', ')+' hidden from the tables below. The summary table still counts them in each list’s totals.'}</div>}
       <div style={{marginBottom:8}}>
         <span onClick={function(){setShowNotes(!showNotes);}} style={{cursor:'pointer',fontSize:9,fontFamily:F,color:C.accent,fontWeight:700}}>
           {(showNotes?'▾':'▸')+' Notes'}</span>
@@ -16749,10 +16769,11 @@ function CompoundTrackerPage(p){
   </div>;
 }
 // ===== Stock Selection & Opportunities (v718, Nov 24 2026) =====
-// The four ADV segmented lists ($10bn, $5bn, $1bn, $500m; public.segmented_lists, snapshot 30 Oct 2026, inverse ETFs already left
-// out by the view and again here) with columns the user picks, orders and renames, saved as named views (stock_selector_views, with a
+// The four ADV segmented lists ($10bn, $5bn, $1bn, $500m; public.segmented_lists = the latest snapshot, rebuilt each Saturday by the
+// cycles workflow since v725 (it was frozen at 30 Oct 2026 before); inverse ETFs already left out by the lists and the view, and again here) with columns the user picks, orders and renames, saved as named views (stock_selector_views, with a
 // localStorage copy so a view survives the database being unreachable). Data, all read-only:
-//  - daily bars: Alpaca SIP, adjustment=all (spin-offs, CLAUDE.md 5.1h), finished sessions only (a session is finished at 8 pm ET,
+//  - daily bars: Alpaca SIP, adjustment=split,spin-off (v725: prices as traded, splits and spin-offs adjusted, dividends not; it was
+//    adjustment=all, which moved every close before an ex-date by the dividend; CLAUDE.md 5.1h), finished sessions only (finished at 8 pm ET,
 //    as on Chart Export); ATR = simple mean of daily true ranges (the lists' format), % = ATR $ / the last finished close.
 //  - live: SIP snapshots + Blue Ocean (overnight) latest trade and quote, the newer of each, every 30 s while the page is visible.
 //  - regime: cached_regime_labels (the research lab). Analysts: the app's own yahoo_ratings and tipranks_cache snapshots, read the
@@ -16764,7 +16785,7 @@ function CompoundTrackerPage(p){
 // highest list); the lists themselves stay nested in the database and in the reports ($10bn names are also on $5bn, $1bn, $500m).
 // o = the band's list_order; 5 = All (every name, ranked by that ADV).
 var SS_LISTS=[{o:1,label:'$10bn+'},{o:2,label:'$5bn–10bn'},{o:3,label:'$1bn–5bn'},{o:4,label:'$500m–1bn'},{o:5,label:'All'}];
-var SS_INV_T={SOXS:1,SQQQ:1,RWM:1,PSQ:1,QID:1};
+var SS_INV_T={SOXS:1,SQQQ:1,RWM:1,PSQ:1,QID:1,NVD:1,SPDN:1};   // v725: NVD, SPDN (found on the weekly lists; also in adv_list_exclusions)
 var SS_INV=/(^|[^a-z])(bear|inverse|ultrashort|proshares short|ultrapro short|\d+x short|short (qqq|s&p|russell|dow))([^a-z]|$)/i;
 var SS_YKEY={strong_buy:'Strong Buy',buy:'Buy',hold:'Hold',underperform:'Underperform',sell:'Sell',strong_sell:'Strong Sell'};
 var SS_TRKEY={5:'Strong Buy',4:'Moderate Buy',3:'Hold',2:'Moderate Sell',1:'Strong Sell'};
@@ -16783,7 +16804,7 @@ var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
   {k:'toplist',h:'Band',g:'List',f:'toplist',d:'The name’s band: its 20-day average daily $ volume at the lists’ snapshot, $10bn+, $5bn–10bn, $1bn–5bn or $500m–1bn (the highest list it is on). Useful on the All tab.'},
   {k:'typeL',h:'Type',g:'List',f:'txt',d:'Security type from the lists: Stock, ADR, ETF or ETV (exchange-traded vehicle, e.g. a commodity trust).'},
-  {k:'adv20l',h:'ADV20 (list snapshot)',g:'List',f:'big',d:'20-day average daily $ volume at the lists’ snapshot (30 Oct 2026, window 5–30 Oct): the figure the lists are built on.'},
+  {k:'adv20l',h:'ADV20 (list snapshot)',g:'List',f:'big',d:'20-day average daily $ volume at the lists’ snapshot (its date and window are in the line under the tabs): the figure the lists are built on.'},
   {k:'trades20l',h:'Avg daily trades (list snapshot)',g:'List',f:'int',d:'20-day average number of trades a day at the lists’ snapshot.'},
   {k:'last',h:'Last',g:'Live price and day move',f:'last',d:'The latest trade: the newer of the consolidated tape (4 am–8 pm ET) and Blue Ocean (overnight, 8 pm–4 am). Greyed when older than 5 minutes. Refreshed every 30 s.'},
   {k:'lastt',h:'Last trade time',g:'Live price and day move',f:'lastt',d:'When the latest trade printed (ET), with "overnight" for a Blue Ocean print.'},
@@ -16811,12 +16832,12 @@ var SS_COLS=[
   {k:'trprevd',h:'Previous day true range $',g:'Volatility',f:'usd',dk:'trprevDate',d:'The previous day’s true range, in dollars.'},
   {k:'trd',h:'Today’s true range $',g:'Volatility',f:'usd',dk:'trDate',d:'Today’s true range, in dollars.'},
   {k:'atrx',h:'ATR5 vs ATR14',g:'Volatility',f:'x2',d:'ATR5 ÷ ATR14. Above 1 = the last week moved more than the last three weeks (volatility expanding).'},
-  {k:'r5',h:'1-week return',g:'Volatility',f:'sp1',d:'Last vs the close 5 sessions before the current session.'},
-  {k:'r21',h:'1-month return',g:'Volatility',f:'sp1',d:'Last vs the close 21 sessions before the current session.'},
-  {k:'r63',h:'3-month return',g:'Volatility',f:'sp1',d:'Last vs the close 63 sessions before the current session.'},
-  {k:'r84',h:'4-mo return',g:'Volatility',f:'sp1',d:'Last vs the close 84 sessions before the current session (the lists’ momentum score).'},
-  {k:'r126',h:'6-month return',g:'Volatility',f:'sp1',d:'Last vs the close 126 sessions before the current session.'},
-  {k:'r252',h:'1-year return',g:'Volatility',f:'sp1',d:'Last vs the close 252 sessions before the current session.'},
+  {k:'r5',h:'1-week return',g:'Volatility',f:'sp1',d:'Last vs the close 5 sessions before the current session. A price change: dividends are not added back.'},
+  {k:'r21',h:'1-month return',g:'Volatility',f:'sp1',d:'Last vs the close 21 sessions before the current session. A price change: dividends are not added back.'},
+  {k:'r63',h:'3-month return',g:'Volatility',f:'sp1',d:'Last vs the close 63 sessions before the current session. A price change: dividends are not added back.'},
+  {k:'r84',h:'4-mo return',g:'Volatility',f:'sp1',d:'Last vs the close 84 sessions before the current session (the lists’ momentum score). A price change: dividends are not added back.'},
+  {k:'r126',h:'6-month return',g:'Volatility',f:'sp1',d:'Last vs the close 126 sessions before the current session. A price change: dividends are not added back.'},
+  {k:'r252',h:'1-year return',g:'Volatility',f:'sp1',d:'Last vs the close 252 sessions before the current session. A price change: dividends are not added back.'},
   {k:'reg',h:'Regime',g:'Volatility regime',f:'reg',d:'The research lab’s volatility regime (compression, normal, elevated, extreme), set each weeknight. Hover for the four odds.'},
   {k:'regd',h:'Days in regime',g:'Volatility regime',f:'int',d:'Sessions since the label last changed.'},
   {k:'regs',h:'Shift',g:'Volatility regime',f:'shift',d:'The lab’s expected direction of the next change (up, down, steady); published only where its tests passed.'},
@@ -16830,7 +16851,7 @@ var SS_COLS=[
   {k:'ma100',h:'100-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 100 finished closes.'},
   {k:'ma200',h:'200-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 200 finished closes.'},
   {k:'above',h:'Above moving averages (of 4)',g:'Trend and position',f:'int',d:'How many of the 20-, 50-, 100- and 200-day averages Last is above.'},
-  {k:'peak',h:'Peak (date)',g:'Trend and position',f:'peak',d:'Highest close of the last 252 finished sessions (52 weeks), and its date (day/month/year).'},
+  {k:'peak',h:'Peak (date)',g:'Trend and position',f:'peak',d:'Highest close of the last 252 finished sessions (52 weeks), and its date (day/month/year). Closes as traded, adjusted for splits and spin-offs only.'},
   {k:'frompeak',h:'From peak',g:'Trend and position',f:'sp1',d:'Last ÷ Peak − 1.'},
   {k:'prange',h:'Price range',g:'Trend and position',f:'prange',d:'Lowest and highest close of the last 52 weeks, and the high as % above the low.'},
   {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
@@ -17042,7 +17063,7 @@ function StockSelectionPage(p){
       for(var b0=0;b0<tickers.length;b0+=50)chunks.push(tickers.slice(b0,b0+50));
       var next=0,done=0;
       var worker=async function(){while(next<chunks.length){var ch=chunks[next++];
-        var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Day&start='+start+'T00:00:00Z&end='+encodeURIComponent(endIso)+'&limit=10000&adjustment=all&feed=sip';
+        var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Day&start='+start+'T00:00:00Z&end='+encodeURIComponent(endIso)+'&limit=10000&adjustment=split%2Cspin-off&feed=sip';
         var path=base,guard=0;
         while(path){if(my!==reqRef.current)return;
           var jj=await alp(path);guard++;
@@ -17288,6 +17309,8 @@ function StockSelectionPage(p){
     minWidth:58,maxWidth:110,whiteSpace:'normal',lineHeight:1.25,boxShadow:'inset 0 -1px 0 '+C.border,cursor:'pointer'};
   var lefts=[0,30],stockW=100;   // v722: room for the ticker plus three 14 px squares (GOOGL needs 93.5 px)
   var lsMeta=lists&&lists.meta||{},hm=hist&&hist.__meta;
+  // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
+  var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
   var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
   var statusLines=['lists','bars','live','mcap','cal','anl'].map(function(k){return stat[k];}).filter(Boolean);
 
@@ -17297,8 +17320,8 @@ function StockSelectionPage(p){
       <div style={{color:C.gold,fontSize:14,fontFamily:F,fontWeight:700,letterSpacing:1}}>Stock Selection &amp; Opportunities</div>
     </div>
     <div style={{color:C.txtDim,fontSize:10,fontFamily:F,marginBottom:8,lineHeight:1.6,maxWidth:980}}>
-      The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn, $1bn–5bn, $500m–1bn), or All,
-      with the columns you choose. Pick columns, put them in order and rename their headers under
+      The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn,
+      $1bn–5bn, $500m–1bn), or All, with the columns you choose. Pick columns, put them in order and rename their headers under
       <b> Columns</b>; save the set as a view. Prices refresh every 30 s; the daily figures, regime labels and analyst ratings load when the
       page opens and again by themselves after each session finishes (8 pm ET).
     </div>
@@ -17398,8 +17421,9 @@ function StockSelectionPage(p){
     {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{q?'No name on this list matches “'+q+'”.':'No names.'}</div>}
 
     <div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:8,lineHeight:1.7}}>
-      {'Lists: snapshot '+(lsMeta.snap||'–')+' (20-day average daily $ volume, window '+(lsMeta.ws||'?')+' to '+(lsMeta.we||'?')+'); each tab shows one band, so a name appears only in its own (the lists themselves are nested), All shows every name; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
-      {'Daily bars: Alpaca, adjusted for splits, spin-offs and dividends, finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
+      {lsOld&&<div data-testid="ss-lists-old" style={{color:C.warn,fontWeight:700}}>{'The lists are the '+lsMeta.snap+' snapshot, over a week old: the Saturday rebuild has not published newer ones.'}</div>}
+      {'Lists: snapshot '+(lsMeta.snap||'–')+(lsOld?'':', rebuilt every Saturday')+' (20-day average daily $ volume, window '+(lsMeta.ws||'?')+' to '+(lsMeta.we||'?')+'); each tab shows one band, so a name appears only in its own (the lists themselves are nested), All shows every name; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
+      {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>

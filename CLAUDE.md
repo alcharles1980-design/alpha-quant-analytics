@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v724 · Nov 25 2026
+**Status at last update:** v725 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1194,6 +1194,14 @@ not a bug to "fix".
 with the public anon key; it refuses any call whose token does not hash to `app_config.regime_writer_sha256` (app_config is
 RLS-forced and not anon-readable, and `get_app_client_keys` returns only its three keys). Proven: wrong or missing token 401.
 
+**A GitHub job that must write a protected table: OIDC + an INVOKER function, no secret** (v725, `adv-lists-publish`). The workflows'
+`SUPABASE_KEY` is the anon key, so it cannot write an RLS table. Do not add a token or the service key to the repo: give the job
+`permissions: id-token: write`, send its OIDC token (fixed audience) to an Edge Function that verifies it against GitHub's JWKS and checks
+`repository`, `workflow_ref` and `ref`, and let that function call the writer with the service role. Make the writer **SECURITY INVOKER**
+on a table whose RLS allows reads only: the service role passes, every other key gets "violates row-level security", and no REVOKE is
+needed. Make it **additive** (no DELETE): through this session's connector, statements that delete need a confirmation that the client
+cancels by itself.
+
 **A `security_invoker` view filters with the READER's rights** (v718, Nov 24 2026). `segmented_lists` drops the inverse ETFs with
 `not exists (select 1 from adv_list_exclusions ...)`. That table had RLS on and no read policy, so for the anon key it was empty, the
 `not exists` was always true, and the five inverse ETFs came through: 512 rows instead of 505, no error, while the same query through
@@ -1477,7 +1485,10 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
+**Current: v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
+traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
+See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
 skipped a session when left open overnight), knows early closes, keeps views saved during an outage, reports a failed share-count read,
 and its volume definitions say 4 am–8 pm. Three decisions are open in §10. See the v724 entry. **v723** (Nov 25 2026): Stock Selection's Standard view adds **Avg daily $ volume (5 days)**, **(3 days)** and **Previous day $ volume** (dated) after the 20-day average, and every $ volume shows **1 decimal** ($46.5bn). See the v723 entry. **v722** (Nov 25 2026): Stock Selection's quick links after the ticker are **14 px squares** (Y, ↗, ⇩) and **Market cap shows 1 decimal** ($5.1tn, $987.6bn). See the v722 entry. **v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
 **All** (314), so a name appears only in its own band. See the v721 entry. **v720** (Nov 25 2026): Stock Selection's Standard view carries the **ATR ladder ATR14 / ATR5 / ATR3 / Previous day /
@@ -1535,6 +1546,53 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v725 — Weekly lists, prices as traded, no inverse ETFs: the three v724 decisions (Nov 25 2026)
+
+**User request** (25 Nov, 01:13 ET): "1. Yes 2. Yes 3. Yes" to the three decisions left open by the v724 audit (§10): move the stored lists
+to the weekly rebuild, switch both pages to prices as traded, take inverse ETFs out of the cycles reports.
+
+**1. The four lists follow the weekly rebuild.** The cycles workflow already builds the lists each Saturday (`cycles/build_lists.py`, the
+lists' own rule); `adv_tier_lists` held only 26 and 30 Oct, so `segmented_lists` (Stock Selection, the lab's list reports, sector-refresh's
+list funds) was frozen at 30 Oct.
+- `run_cycles.weekly52` publishes the new lists right after building them (`publish_lists`), then reads `segmented_lists` back with the
+  app's key and fails the run if the snapshot or any list's names differ. A publish failure does not stop the reports; the job ends in
+  `error` at the end so it is seen. New modes: `lists` (publish the latest lists on disk) and `backfill --day D1,D2,...` (re-rank past
+  sessions on the current lists). Workflow input `lists=skip` builds without publishing.
+- **The write path, no secret anywhere:** the job sends its GitHub Actions **OIDC token** (`permissions: id-token: write`, audience
+  `aqa-adv-lists`) to the new Edge Function **`adv-lists-publish`**, which verifies it against GitHub's keys and requires repository, workflow
+  `cycles.yml@refs/heads/main` and ref main, then calls **`adv_lists_publish(p_payload, p_dry_run)`** with the service-role key. That function
+  is **SECURITY INVOKER**: `adv_tier_lists` is RLS read-only, so only the service role can write through it and no REVOKE is needed. It
+  checks rows (thresholds, ADV over threshold, ticker shape, window ends on the snapshot), ranks 1..n in ADV order, nesting, no
+  `adv_list_exclusions` ticker, list sizes, snapshot weekday / not future / not older than the latest; it is **additive** (a stored date is
+  accepted again only with identical names, then left alone). SQL: `docs/sql/2026-11-25-adv-lists-publish.sql`. Lesson in §8.
+- Tested: Edge Function locally (Deno 2.9, `deno check` clean) and live: no token / garbage / a forged RS256 token signed by another key all
+  401; anon REST call to the function's RPC refused by RLS. The SQL function in rolled-back transactions: anon refused by RLS; dry run counts;
+  write 160 rows; same again `unchanged`; different names refused; SOXS refused; rank gap refused; nesting broken refused;
+  `adv_tier_lists` unchanged afterwards (979 rows). The payload built from a local 24 Nov run passes the same rules in Python (15 / 25 /
+  164 / 350, 251 KB).
+
+**2. Prices as traded** (Alpaca `adjustment=split,spin-off`: splits and spin-offs adjusted, dividends not; §5.1h).
+- Stock Selection: daily bars `split%2Cspin-off` (was `all`); footer, header comment, Peak and the six return definitions say so ("a price
+  change: dividends are not added back"). Volatility Rankings and Chart Export keep `all` (not asked).
+- Cycles kit: `consist_report.PRICE_ADJ` for the price check and the 4-mo return (was `split`; HON read −57% from peak); the momentum
+  cache now records its basis. The simulator's split factors (raw vs `split`) are unchanged: they put minute bars on one share basis.
+- Verified: browser suite 28 of 28 at 1280 and 390 px; recompute with `split,spin-off` **16,299 values, 0 mismatches**; the same
+  recompute on the old basis (`all`) finds 3,486 mismatches (positive control).
+
+**3. No inverse ETFs in the cycles lists or reports.** `cycles/exclusions.py`: `adv_list_exclusions` (read with the app's key; the run stops
+if it cannot be read) plus the name rule of Stock Selection's `SS_INV`, for funds only (it would catch Build-A-Bear otherwise). Applied in
+`build_lists` (the snapshot file keeps every name with an `excluded` column) and in `run_cycles.members_of` (runs built earlier). Local
+build for 24 Nov left out NVD, PSQ, QID, RWM, SOXS, SPDN, SQQQ. NVD and SPDN added to `adv_list_exclusions` (the other five were there).
+The cycles page hides inverse rows in reports published earlier, renumbers `#`, and says so above the tables (the summary row still counts
+them in those reports). Probe: all four views × four lists of the latest reports, 0 inverse rows, `#` = 1..n, pill counts = rows, note names
+all seven, control = the stored markdown has them.
+
+**On the way:** the first migration (a DEFINER writer with delete + insert) asked for a confirmation that went unanswered, then was
+cancelled by the client in 0.5 s on "Apply it"; the additive INVOKER design needs no prompt and is simpler. A temp-table version failed when
+called twice in one transaction (`_adv_in already exists`); rows now come through `adv_lists_rows()`.
+
+FULL SWEEP: app_v724 → app_v725, banner v725, package.json 7.2.5 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v724 — Stock Selection audit: history reloads after each session, early closes, offline views, silent errors (Nov 25 2026)
 
@@ -4853,7 +4911,8 @@ check the code, not the market.
 
 ## 10. Known open items
 
-> **NEW (Nov 25 2026) — three decisions from the Stock Selection audit (v724), waiting for the user:**
+> **RESOLVED (Nov 25 2026, v725; the user said yes to all three) — three decisions from the Stock Selection audit (v724).** Kept for
+> the measurements; what was done is in the v725 entry.
 > 1. **The four lists are frozen at the 30 Oct snapshot.** `segmented_lists` = `adv_tier_lists` at its latest `snapshot_date`, and only
 >    2026-10-30 exists: nothing refreshes it. The cycles page builds its own lists each Saturday (latest 20 Nov): $10bn swaps INTC for
 >    AVGO, $5bn has 26 names (30 Oct: 21), $500m 358 (314; 63 new, 19 gone). On Stock Selection 69 of 314 names are outside their band by
@@ -4863,7 +4922,7 @@ check the code, not the market.
 >    as −57%). `split,spin-off` (§5.1h) would give both pages traded prices with spin-offs handled.
 > 3. **The cycles reports include inverse ETFs** (SOXS, SQQQ, PSQ, QID, RWM, NVD in the day / 5- / 22-session / 52-week reports of
 >    20–24 Nov), against the standing rule. Their list builder does not apply `adv_list_exclusions`.
-> Also to check: during pre-market (4–9:30 am ET), whether the snapshot's `dailyBar` is still the previous session or a new day's.
+> Still to check: during pre-market (4–9:30 am ET), whether the snapshot's `dailyBar` is still the previous session or a new day's.
 
 > **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706, full-screen zoom v712) is phase 1 of 3.** Phase 1b, Export PDF
 > of the page as drawn (vector, in the browser), shipped in v716. Still to build: (2) a server job that runs the lab's `engine/flow.py` per ticker and stores

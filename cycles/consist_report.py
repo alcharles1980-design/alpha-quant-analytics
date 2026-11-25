@@ -8,7 +8,8 @@ Look-back = N complete Mon-Fri weeks ending with --end-week (default: the latest
 2. Names on a list in every week of the look-back are simulated week by week (fresh each week; base test settings: whole cents,
    step max(1c, 0.1%), PT 5 steps, $1/level (was $10 until 1 Nov 2026), 1-min SIP 04:00-20:00 raw + overnight BOATS; fees $0.005/share sold).
    Weekly return = week profit / average daily capital exposed.
-3. Price dimension (split-adjusted daily closes): peak close inside the look-back (from its first Monday to the latest close) and its
+3. Price dimension (daily closes as traded: adjusted for splits and spin-offs, not for dividends; Alpaca adjustment=split,spin-off since
+   25 Nov 2026, split only before, which read a spin-off as a crash): peak close inside the look-back (from its first Monday to the latest close) and its
    date; current price = latest completed close; drawdown from peak = current / peak - 1; 100- and 200-day simple moving averages of the
    closes and the current price's distance from each.
 Outputs (in <reports>/out_<start>_to_<end>_<mode>/): workbook, chat markdown, parquet results."""
@@ -22,6 +23,7 @@ HERE = C.REPORTS; M1 = C.M1; BOATS = C.BOATS
 UNIV = os.environ.get('ADV_WEEKLY_UNIVERSE')   # optional ticker file for the point-in-time weekly lists; default = every name on the latest snapshot lists
 LISTS = (('500m', 5e8), ('1bn', 1e9), ('5bn', 5e9), ('10bn', 1e10))
 LAB = {'500m': '$500m', '1bn': '$1bn', '5bn': '$5bn', '10bn': '$10bn'}
+PRICE_ADJ = 'split,spin-off'   # price check + 4-mo return (AQA, 25 Nov 2026; Albert: prices as traded). Not the simulator's split factors.
 LOT = 1.0          # $ per level (range); Albert 1 Nov 2026: $1 so results scale to any amount (was $10). Min capital for a return = LOT / 2
 
 
@@ -204,13 +206,13 @@ MOM_LONG, MOM_SKIP = 84, 21     # 4 months / 1 month in sessions (Strategy A's 4
 
 
 def momentum(syms, last_date, OUT=None):
-    """4-month return excluding the last month = close 21 sessions ago / close 84 sessions ago - 1 (split-adjusted closes, as of last_date);
+    """4-month return excluding the last month = close 21 sessions ago / close 84 sessions ago - 1 (closes adjusted for splits and spin-offs, as of last_date);
     also the plain 4-month return (Strategy A's score: latest close / close 84 sessions ago - 1) and the last month's return."""
     f = f'{OUT}/momentum.parquet' if OUT else None
     if f and os.path.exists(f):
         M = pd.read_parquet(f)
-        if M.attrs.get('last_date') == str(last_date) and set(syms) <= set(M.index): return M
-    b = daily_bars(syms, (pd.Timestamp(str(last_date)) - pd.Timedelta(days=200)).strftime('%Y-%m-%d'), str(last_date), adjustment='split')
+        if M.attrs.get('last_date') == str(last_date) and M.attrs.get('adj') == PRICE_ADJ and set(syms) <= set(M.index): return M
+    b = daily_bars(syms, (pd.Timestamp(str(last_date)) - pd.Timedelta(days=200)).strftime('%Y-%m-%d'), str(last_date), adjustment=PRICE_ADJ)
     C = b[b.date <= str(last_date)].pivot_table(index='date', columns='sym', values='c').sort_index()
     rows = {}
     for s_ in syms:
@@ -219,14 +221,14 @@ def momentum(syms, last_date, OUT=None):
         rows[s_] = dict(mom_4x1=c.iloc[-1 - MOM_SKIP] / c.iloc[-1 - MOM_LONG] - 1 if ok else np.nan,
                         mom_4=c.iloc[-1] / c.iloc[-1 - MOM_LONG] - 1 if ok else np.nan,
                         mom_1=c.iloc[-1] / c.iloc[-1 - MOM_SKIP] - 1 if len(c) > MOM_SKIP else np.nan)
-    M = pd.DataFrame(rows).T; M.attrs['last_date'] = str(last_date)
+    M = pd.DataFrame(rows).T; M.attrs['last_date'] = str(last_date); M.attrs['adj'] = PRICE_ADJ
     if f: M.to_parquet(f)
     return M
 
 
 def price_dimension(syms, look_start):
     today = pd.Timestamp.now(tz='America/New_York').date().isoformat()   # exchange date, not the server's UTC date
-    b = daily_bars(syms, (pd.Timestamp(look_start) - pd.Timedelta(days=330)).strftime('%Y-%m-%d'), today, adjustment='split')
+    b = daily_bars(syms, (pd.Timestamp(look_start) - pd.Timedelta(days=330)).strftime('%Y-%m-%d'), today, adjustment=PRICE_ADJ)
     C = b.pivot_table(index='date', columns='sym', values='c').sort_index()
     last_date = C.index[-1]
     win = C.loc[C.index >= look_start]
@@ -457,9 +459,9 @@ def write_outputs(OUT, tag, weeks, W, cnt, R, ST, last_date, cont, members, mode
              'incl. extended hours) to the prior session, over $500m / $1bn / $5bn / $10bn, from all US-listed stocks and ETFs.',
              f'Weekly simulation (fresh each week): whole-cent ladder, step max(1 cent, 0.1% of the week\'s first price), profit taker 5 steps (~0.5%), ${LOT:g}/level,',
              '1-minute SIP 04:00-20:00 ET (raw) + overnight (Alpaca BOATS); fees $0.005/share sold. Weekly return = profit / average daily capital exposed.',
-             'Price check (split-adjusted daily closes): Peak = highest close from the look-back\'s first Monday to the latest close; From peak = price / peak - 1;',
+             'Price check (daily closes as traded: adjusted for splits and spin-offs, not dividends): Peak = highest close from the look-back\'s first Monday to the latest close; From peak = price / peak - 1;',
              '100-day / 200-day moving average price = simple average of the last 100 / 200 closes; price difference vs the moving average = price / average - 1 (negative = below it).',
-             '4-mo return (momentum, Strategy A\'s selection score) = latest close / close 84 sessions earlier - 1 (split-adjusted daily closes).',
+             '4-mo return (momentum, Strategy A\'s selection score) = latest close / close 84 sessions earlier - 1 (closes adjusted for splits and spin-offs).',
              f'Capital check: ONE continuous run per stock over {cont} (lots carried, as the bot does; ${LOT:g}/level; grid: {cg_txt}). Range = lowest low to',
              'highest high (04:00-20:00 ET) over that period. Capital now = cost of the lots still held at the end; Open P&L = their market value at the last',
              'price minus that cost (a drawdown when negative); Realized $ = profit from completed cycles; Return on capital now = realized / capital now;',
