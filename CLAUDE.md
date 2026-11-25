@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v722 · Nov 25 2026
+**Status at last update:** v723 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1453,7 +1453,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v722** (Nov 25 2026): Stock Selection's quick links after the ticker are **14 px squares** (Y, ↗, ⇩) and **Market cap shows 1 decimal** ($5.1tn, $987.6bn). See the v722 entry. **v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
+**Current: v723** (Nov 25 2026): Stock Selection's Standard view adds **Avg daily $ volume (5 days)**, **(3 days)** and **Previous day $ volume** (dated) after the 20-day average, and every $ volume shows **1 decimal** ($46.5bn). See the v723 entry. **v722** (Nov 25 2026): Stock Selection's quick links after the ticker are **14 px squares** (Y, ↗, ⇩) and **Market cap shows 1 decimal** ($5.1tn, $987.6bn). See the v722 entry. **v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
 **All** (314), so a name appears only in its own band. See the v721 entry. **v720** (Nov 25 2026): Stock Selection's Standard view carries the **ATR ladder ATR14 / ATR5 / ATR3 / Previous day /
 Today's true range**, the last two with their **day and date under the header**; "Previous day" now means the session before
 Today's (it used to be the last finished session, i.e. today itself after 8 pm). See the v720 entry. **v719** (Nov 25 2026): Stock Selection & Opportunities opens with **Market cap** (shares × the live Last) and the
@@ -1509,6 +1509,37 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v723 — Stock Selection: $ volume ladder 20 / 5 / 3 days and previous day; $ volumes to 1 decimal (Nov 25 2026)
+
+**User request** (25 Nov, 00:29 ET): "Trim the average daily volume column also to 1 decimal. Add 5 days average daily volume. Add 3
+days and previous day."
+
+**Changes (`StockSelectionPage` only).**
+- **New columns** (group "Size and liquidity"), in the Standard view right after Avg daily $ volume (20 days):
+  **Avg daily $ volume (5 days)** (`adv5`) and **(3 days)** (`adv3`) = mean of shares × VWAP over the last 5 / 3 finished sessions
+  (the same sessions as the 20-day one), and **Previous day $ volume** (`dvprev`, `dk:'dvprevDate'`) = shares × VWAP of the session
+  before Today's, i.e. the same day as Previous day true range (the v720 rule, §5.6), with its day and date under the header and a gold
+  date in any cell whose session differs. So the volume ladder reads like the ATR ladder: 20 / 5 / 3-session averages, then the
+  dated previous day. No saved views existed (checked), so only Standard changed.
+- **Every $ volume to 1 decimal** (`ssBig` now uses the market-cap rule `ssCap`): Avg daily $ volume (20, 5, 3 days), Previous day
+  $ volume, $ volume (latest session) and ADV20 (list snapshot): $46.5bn, $123.4m (was $46.54bn, $123m).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0; 00:40 ET, Today = Tue 24 Nov):
+- **Independent recompute** (`ss_check723.py`, Alpaca daily bars fetched separately through pandas; Previous day $ volume found as
+  "the last finished bar dated before Today's session"): all 314 names, **16,299 values incl. the three dates, 0 mismatches**, worst
+  relative difference 5e-13. Positive control: a 3-day value in the 5-day slot, today's $ volume as "previous day" and a 1e-7 nudge
+  were all three reported.
+- Browser at 1280 and 390 px, **29 of 29 each**: Standard order `mcap, adv20, adv5, adv3, dvprev, last`; the four headers; on all five
+  tabs Previous day $ volume dated "Mon 23 Nov" = Previous day true range's date = the most common date, the same session as Previous day
+  true range on 314 of 314; Market cap and the four $ volume columns equal an independent 1-decimal formatter on 1,570 cells (the old
+  "$46.54bn" rejected as a control), $ volume (latest session) and ADV20 (list snapshot) too; sort desc / asc on the three new columns;
+  definitions shown; no sideways scroll. Date control (AAPL's snapshot daily bar replaced by its previous one): AAPL's Previous day
+  $ volume cell, and only that row, shows its own date (Fri 20 Nov) in gold.
+- Regression: v722 suite 0 failures at 390; v721 suite all pass except its hard-coded Standard order, which now includes the three new
+  columns by design.
+
+FULL SWEEP: app_v722 → app_v723, banner v723, package.json 7.2.3 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v722 — Stock Selection: quick links as squares; market cap to 1 decimal (Nov 25 2026)
 

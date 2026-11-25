@@ -16837,6 +16837,9 @@ var SS_COLS=[
   {k:'fromlow',h:'From 52-week low',g:'Trend and position',f:'sp1',d:'Last ÷ the lowest close of the last 52 weeks − 1.'},
   {k:'mcap',h:'Market cap',g:'Size and liquidity',f:'cap',d:'Shares outstanding × Last, so it moves with the price. Companies: every share class (Polygon’s whole-company count, read each night). Funds: the fund’s shares × Last, i.e. the fund’s size (about its net assets). Greyed when the share count is more than 10 days old; a dash when Polygon has none (SNXX).'},
   {k:'adv20',h:'Avg daily $ volume (20 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP) over the last 20 finished sessions (a session is finished at 8 pm ET): the lists’ ADV20 rule, current rather than at the snapshot.'},
+  {k:'adv5',h:'Avg daily $ volume (5 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP) over the last 5 finished sessions.'},
+  {k:'adv3',h:'Avg daily $ volume (3 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP) over the last 3 finished sessions.'},
+  {k:'dvprev',h:'Previous day $ volume',g:'Size and liquidity',f:'big',dk:'dvprevDate',d:'$ traded (shares × VWAP) in the session before today’s (its day and date are under the header): the same day as Previous day true range.'},
   {k:'tr20',h:'20-day avg trades',g:'Size and liquidity',f:'int',d:'Average trades a day over the same 20 finished sessions.'},
   {k:'vol',h:'Volume (latest session)',g:'Size and liquidity',f:'int',d:'Shares traded in the latest regular session (so far, while it trades).'},
   {k:'dvol',h:'$ volume (latest session)',g:'Size and liquidity',f:'big',d:'Shares × VWAP for the latest regular session.'},
@@ -16851,7 +16854,7 @@ var SS_COLS=[
 ];
 var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // True range, in plain words (shown above the column definitions whenever a true-range or ATR column is on screen)
@@ -16867,7 +16870,7 @@ function ssMed(xs){xs=xs.filter(function(x){return x!=null&&isFinite(x);}).sort(
 function ssPx(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(v),dp=a<1?4:2;return (v<0?'-':'')+'$'+a.toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp});}
 function ssSp(v,dp){if(v==null||!isFinite(v))return '–';dp=dp==null?1:dp;var t=Math.abs(v).toFixed(dp);if(+t===0)return (0).toFixed(dp)+'%';return (v>0?'+':'−')+t+'%';}
 function ssPc(v,dp){return v==null||!isFinite(v)?'–':v.toFixed(dp)+'%';}
-function ssBig(v){if(v==null||!isFinite(v))return '–';if(v>=1e9)return '$'+(v/1e9).toFixed(2)+'bn';if(v>=1e7)return '$'+Math.round(v/1e6)+'m';if(v>=1e6)return '$'+(v/1e6).toFixed(1)+'m';if(v>=1e3)return '$'+Math.round(v/1e3)+'k';return '$'+Math.round(v);}
+function ssBig(v){return ssCap(v);}   // v723: $ volumes to 1 decimal at every scale, the market-cap rule ($46.5bn, $123.4m)
 // v722: market cap to 1 decimal at every scale ($5.1tn, $85.8bn, $650.3m); a value that rounds up to 1,000 takes the next unit
 function ssCap(v){if(v==null||!isFinite(v))return '–';var u=[[1e12,'tn'],[1e9,'bn'],[1e6,'m'],[1e3,'k']];
   for(var i=0;i<u.length;i++){if(v>=u[i][0]*0.99995)return '$'+(v/u[i][0]).toFixed(1)+u[i][1];}return '$'+Math.round(v);}
@@ -16943,6 +16946,10 @@ function ssRow(base,H,L,Y,T,G,M){
   // liquidity: the last 20 finished sessions (H holds finished sessions only). Relative $ volume keeps its own baseline, the 20
   // sessions before the latest session, so a finished session is never compared with an average that contains it.
   if(nH>=20){row.adv20=ssMean(H.dv.slice(nH-20));row.tr20=ssMean(H.n.slice(nH-20));}
+  // v723: 5- and 3-session averages over the same finished sessions; Previous day $ volume = the session before Today (kP, the
+  // same day as Previous day true range), dated under its header
+  if(nH>=5)row.adv5=ssMean(H.dv.slice(nH-5));if(nH>=3)row.adv3=ssMean(H.dv.slice(nH-3));
+  if(kP>=0&&kP<nH){row.dvprev=H.dv[kP];row.dvprevDate=H.d[kP];}
   var cut=H.d.length;if(dDate)while(cut>0&&H.d[cut-1]>=dDate)cut--;
   row.adv20b=cut>=20?ssMean(H.dv.slice(cut-20,cut)):null;
   row.rvol=row.dvol!=null&&row.adv20b>0?row.dvol/row.adv20b:null;
