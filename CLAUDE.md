@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v717 · Nov 24 2026
+**Status at last update:** v718 · Nov 24 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1145,6 +1145,12 @@ not a bug to "fix".
 with the public anon key; it refuses any call whose token does not hash to `app_config.regime_writer_sha256` (app_config is
 RLS-forced and not anon-readable, and `get_app_client_keys` returns only its three keys). Proven: wrong or missing token 401.
 
+**A `security_invoker` view filters with the READER's rights** (v718, Nov 24 2026). `segmented_lists` drops the inverse ETFs with
+`not exists (select 1 from adv_list_exclusions ...)`. That table had RLS on and no read policy, so for the anon key it was empty, the
+`not exists` was always true, and the five inverse ETFs came through: 512 rows instead of 505, no error, while the same query through
+the connector (as `postgres`) returned 505. Fixed with a read policy (`adv_list_exclusions_read`). **Test any view a page reads with the
+public key, not only through the connector**, and give every table such a view joins the same read policy as the view's main table.
+
 **But SECURITY DEFINER *writers* must not be anon-executable.** This includes functions that
 write only incidentally — `data_integrity_check(true)` inserts into `integrity_log`, so it was
 locked to `service_role` too. The cron job still works because it runs as the job owner, not anon.
@@ -1412,7 +1418,8 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v717** (Nov 24 2026): Chart Export's grey next-session range box **sits right of the last candle** instead of over the
+**Current: v718** (Nov 24 2026): new page **Stock Selection & Opportunities**: the four ADV segmented lists as tabs, with columns the
+user picks, orders and renames, saved as named views (`stock_selector_views`). See the v718 entry. **v717** (Nov 24 2026): Chart Export's grey next-session range box **sits right of the last candle** instead of over the
 last few, and **up candles are filled green**. See the v717 entry. **v716** (Nov 24 2026): Chart Export gains an **Export PDF** button: the chart as drawn, at laptop width, as one vector page
 (text you can select, JetBrains Mono embedded), made in the browser. See the v716 entry. **v715** (Nov 24 2026): Chart Export's grey next-session range box carries **price tags for its top and bottom**, right of
 the box. See the v715 entry. **v714** (Nov 24 2026): Chart Export's ATR boxes show the **date under "Prev day"**, and a new box gives the **previous
@@ -1462,6 +1469,59 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v718 — Stock Selection & Opportunities: the four ADV lists with columns you choose (Nov 24 2026)
+
+**User request** (24 Nov, 21:21 ET): "a new menu item ... stock selection and opportunities ... make my own custom headers but using
+these 4 lists as segmented different lists to view". Asked and answered: name **Stock Selection & Opportunities**; headers **picked in
+the app** (tick, reorder, rename, saved views); data groups **live price and day move, volatility, regime, trend and position,
+liquidity, analysts** (not the cycles-bot returns or extended-hours activity).
+
+**The page** (`StockSelectionPage`, route `stockselection`, Essential Tools after Stocks By Cycles Returns % List):
+- **Tabs** $10bn (15) / $5bn (21) / $1bn (155) / $500m (314) from `segmented_lists` (snapshot 30 Oct 2026), every name, `#` and
+  `Stock` frozen first (Stock carries Y / Multi View / Chart Export links). A summary line per list (names, median daily return with up
+  and down counts, median ATR14, median true range, how many are above their 200-day average). Inverse ETFs: dropped by the view and
+  again by a second guard on the page (`SS_INV_T` + name pattern).
+- **65 columns in 7 groups** (`SS_COLS`; each with a one-line definition shown in the chooser, as header tooltips and in the
+  "What the columns on screen mean" box). Default headers use the segmented-lists format's exact names where one exists (Daily return,
+  True range, ATR14, Close, Last, Day high/low, Peak (date), From peak, Price range, 4-mo return, the moving-average differences,
+  Analyst rating (#), Avg target, Upside, TipRanks (#), TipRanks target). Formats follow that doc (signed % 1 decimal with a true minus,
+  true range/ATR 2 decimals, money with cents, a dash when missing).
+- **Chooser:** shown columns with up/down and a rename box (empty = default name), an "add" list by group; sort by any header (desc,
+  asc, then back to list order; text columns A-Z first). **Views:** a built-in Standard view; Save, Save as new, Rename, Delete (inline
+  confirm), Undo changes. Stored in the new table **`stock_selector_views`** (RLS on, anon read/write policy, layout only) with a
+  localStorage copy, so views still work on the device while the database is unreachable. The last view and list tab are remembered.
+- **Definitions** (in the code header and on the page): daily bars Alpaca SIP `adjustment=all`, finished sessions only (finished at
+  8 pm ET, as Chart Export); **ATR = simple mean of daily true ranges (the lists' rule), % = ATR $ / the last finished close** (Chart
+  Export's boxes use Wilder, so its ATR14 can differ slightly); Last = the newer of the SIP and Blue Ocean latest trade, every 30 s while
+  visible; Close = the latest official 4 pm close before the last trade; N-session returns = Last vs the close N sessions before the
+  current session; Peak and Price range over the last 252 finished closes; 20-day liquidity over the 20 sessions before the latest one;
+  relative $ volume not time-adjusted (said in its definition). Analysts are the app's own snapshots read the way
+  `cycles/analyst_snapshot.py` reads them (Yahoo `yahoo_ratings`; TipRanks `tipranks_cache` 20 at a time with split-on-5xx, rows over 14
+  days left out), cached on the device for 6 hours because the TipRanks JSON is heavy on this instance; Refresh re-reads.
+
+**Found and fixed on the way: the public key saw the inverse ETFs** (lesson in §8). `segmented_lists` returned 512 rows (319 on $500m,
+157 on $1bn) to the anon key; policy `adv_list_exclusions_read` added; now 505 (15/21/155/314) with the public key. The quant lab's
+note "a read with AQA's public key returns the inverse ETFs too" is now out of date. SQL: `docs/sql/2026-11-25-stock-selector-views.sql`.
+
+**Verified** (new build at the live origin, real data, other writes blocked, view writes allowed and counted):
+- **Python recompute, independent** (pandas, Alpaca daily bars fetched separately with the same parameters, the page's own captured
+  snapshot / Blue Ocean payloads for the live inputs): **13,163 values across all 314 names, 0 mismatches**, worst relative difference
+  5e-13 (Last, Close, Change since close, Daily return, Gap, Day's range, True range, ATR14/5/3 % and $, previous-day TR, ATR5 vs ATR14,
+  six returns, four moving averages and differences, Above (of 4), Peak, From peak, Price range, range position, From 52-week low,
+  20-day $ volume and trades, latest-session volume / $ volume / trades, relative $ volume, Bid, Ask, Spread).
+- The highest ATR14 values (SNXX 52%, SOXL 36%, MUU 30%) checked day by day: real moves (SOXL −31.8%, +39.9%, −24.6% on 20, 23, 24 Nov),
+  and the 20 Nov SNDK 8-for-1 and 19 Nov BITO 1-for-2 splits adjusted with no fake move.
+- Browser, 1280 and 390 px, **19 of 19 each**: tab counts and row counts 15/21/155/314, no inverse ETF, `#` and `Stock` first, ATR14
+  sort desc (blanks last) / asc / back to list order, chooser add / remove / move / rename reflected in the table, "unsaved changes",
+  Save as new → reload → the view comes back from the database selected with the renamed header and the list tab remembered, Rename,
+  Delete (back to Standard, no test view left), definitions box = shown columns, no sideways page scroll, 0 page errors, 0 other writes.
+  Phone screenshots read cleanly (table and chooser).
+- Analyst coverage of the 314: Yahoo 243 of 244 stocks (snapshot 24 Nov), TipRanks 128 names (127 under 14 days old).
+- The first 390 px run timed out because every database call returned 503 during the user's restart at ~21:58 ET; rerun clean.
+
+FULL SWEEP: app_v717 → app_v718, banner v718, package.json 7.1.8 + lock (both copies), build clean, preflight 0 failures 0 warnings,
+95 nav items.
 
 ### v717 — Chart Export: the range box clear of the candles; up candles filled green (Nov 24 2026)
 
@@ -4897,6 +4957,8 @@ Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in 
 | 53 | `40 * * * *` | `ops.chop_scan_integrity_check(true)` |
 | 69 | `*/10 * * * *` | `ops.workflow_dispatch_check()`: alerts on any non-204 dispatch |
 | 26 | `20 */6 * * *` | db size guard |
+
+**Written from the browser (v718): `stock_selector_views`**, the Stock Selection page's saved column views (a few rows, layout only).
 
 **Outside the database: the `db-watchdog` Cloudflare Worker** (Nov 24 2026; `db-watchdog-worker.js`, `wrangler-dbwatch.toml`,
 KV namespace `aqa-db-watchdog` `35c8732ac55e441b947c60bec18dfff0`, Worker cron `*/5 * * * *`, deployed by `deploy.yml`). It

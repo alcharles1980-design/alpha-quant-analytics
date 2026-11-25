@@ -16748,6 +16748,566 @@ function CompoundTrackerPage(p){
     </div>}
   </div>;
 }
+// ===== Stock Selection & Opportunities (v718, Nov 24 2026) =====
+// The four ADV segmented lists ($10bn, $5bn, $1bn, $500m; public.segmented_lists, snapshot 30 Oct 2026, inverse ETFs already left
+// out by the view and again here) with columns the user picks, orders and renames, saved as named views (stock_selector_views, with a
+// localStorage copy so a view survives the database being unreachable). Data, all read-only:
+//  - daily bars: Alpaca SIP, adjustment=all (spin-offs, CLAUDE.md 5.1h), finished sessions only (a session is finished at 8 pm ET,
+//    as on Chart Export); ATR = simple mean of daily true ranges (the lists' format), % = ATR $ / the last finished close.
+//  - live: SIP snapshots + Blue Ocean (overnight) latest trade and quote, the newer of each, every 30 s while the page is visible.
+//  - regime: cached_regime_labels (the research lab). Analysts: the app's own yahoo_ratings and tipranks_cache snapshots, read the
+//    way cycles/analyst_snapshot.py reads them (TipRanks rows older than 14 days left out); never Yahoo or TipRanks directly.
+var SS_LISTS=[{o:1,label:'$10bn'},{o:2,label:'$5bn'},{o:3,label:'$1bn'},{o:4,label:'$500m'}];
+var SS_INV_T={SOXS:1,SQQQ:1,RWM:1,PSQ:1,QID:1};
+var SS_INV=/(^|[^a-z])(bear|inverse|ultrashort|proshares short|ultrapro short|\d+x short|short (qqq|s&p|russell|dow))([^a-z]|$)/i;
+var SS_YKEY={strong_buy:'Strong Buy',buy:'Buy',hold:'Hold',underperform:'Underperform',sell:'Sell',strong_sell:'Strong Sell'};
+var SS_TRKEY={5:'Strong Buy',4:'Moderate Buy',3:'Hold',2:'Moderate Sell',1:'Strong Sell'};
+var SS_RATE={'Strong Buy':5,'Buy':4,'Moderate Buy':4,'Hold':3,'Underperform':2,'Moderate Sell':2,'Sell':1,'Strong Sell':0};
+var SS_REG={compression:0,normal:1,elevated:2,extreme:3};
+var SS_FUND={ETF:1,ETV:1,ETN:1,ETS:1};
+var SS_STALE_S=300;
+var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
+// Column catalogue. k = row key, h = default header, g = group, f = format, d = what it is. Default headers follow the
+// segmented-lists format's exact column names where one exists (Daily return, True range, ATR14, Close, Last, Day low, Day high,
+// Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
+// TipRanks target); the user renames any of them in the chooser.
+var SS_GROUPS=['List','Live price and day move','Volatility','Volatility regime','Trend and position','Liquidity','Analysts'];
+var SS_COLS=[
+  {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
+  {k:'toplist',h:'Top list',g:'List',f:'toplist',d:'The highest list the name is on. The lists are nested, so a $5bn name is also on $1bn and $500m.'},
+  {k:'typeL',h:'Type',g:'List',f:'txt',d:'Security type from the lists: Stock, ADR, ETF or ETV (exchange-traded vehicle, e.g. a commodity trust).'},
+  {k:'adv20l',h:'ADV20 (list snapshot)',g:'List',f:'big',d:'20-day average daily $ volume at the lists’ snapshot (30 Oct 2026, window 5–30 Oct): the figure the lists are built on.'},
+  {k:'trades20l',h:'Avg daily trades (list snapshot)',g:'List',f:'int',d:'20-day average number of trades a day at the lists’ snapshot.'},
+  {k:'last',h:'Last',g:'Live price and day move',f:'last',d:'The latest trade: the newer of the consolidated tape (4 am–8 pm ET) and Blue Ocean (overnight, 8 pm–4 am). Greyed when older than 5 minutes. Refreshed every 30 s.'},
+  {k:'lastt',h:'Last trade time',g:'Live price and day move',f:'lastt',d:'When the latest trade printed (ET), with "overnight" for a Blue Ocean print.'},
+  {k:'close',h:'Close',g:'Live price and day move',f:'px',d:'The latest official 4 pm close before the last trade (today’s after 4 pm, otherwise the previous session’s).'},
+  {k:'since',h:'Change since close',g:'Live price and day move',f:'sp1',d:'Last vs Close, in %. During regular hours this is the day’s move; after 4 pm it is the after-hours and overnight move.'},
+  {k:'sinced',h:'Change since close $',g:'Live price and day move',f:'susd',d:'Last minus Close, in dollars.'},
+  {k:'dayret',h:'Daily return',g:'Live price and day move',f:'sp1',d:'The latest regular session’s close (live while it trades) vs the session before.'},
+  {k:'open',h:'Open',g:'Live price and day move',f:'px',d:'Opening price of the latest regular session.'},
+  {k:'hi',h:'Day high',g:'Live price and day move',f:'px',d:'High of the latest regular session (9:30 am–4 pm).'},
+  {k:'lo',h:'Day low',g:'Live price and day move',f:'px',d:'Low of the latest regular session (9:30 am–4 pm).'},
+  {k:'gap',h:'Gap',g:'Live price and day move',f:'sp1',d:'The latest session’s open vs the previous close.'},
+  {k:'drange',h:'Day’s range',g:'Live price and day move',f:'p2',d:'(Day high − Day low) ÷ the previous close.'},
+  {k:'tr',h:'True range',g:'Live price and day move',f:'p2',d:'The latest session’s true range: max(high, previous close) − min(low, previous close), ÷ the previous close. Overnight gaps count.'},
+  {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid: the newer of the consolidated and Blue Ocean quotes. Greyed when older than 5 minutes.'},
+  {k:'ask',h:'Ask',g:'Live price and day move',f:'quote',d:'Best ask, from the same quote as Bid.'},
+  {k:'spread',h:'Spread',g:'Live price and day move',f:'spread',d:'(Ask − Bid) ÷ the midpoint, in %.'},
+  {k:'atr14',h:'ATR14',g:'Volatility',f:'p2',d:'Average true range of the last 14 finished sessions ÷ the last finished close (simple average, the lists’ rule).'},
+  {k:'atr5',h:'ATR5',g:'Volatility',f:'p2',d:'The same over the last 5 finished sessions.'},
+  {k:'atr3',h:'ATR3',g:'Volatility',f:'p2',d:'The same over the last 3 finished sessions.'},
+  {k:'trprev',h:'Previous day true range',g:'Volatility',f:'p2',d:'True range of the last finished session ÷ the close before it.'},
+  {k:'atr14d',h:'ATR14 $',g:'Volatility',f:'usd',d:'Average true range of the last 14 finished sessions, in dollars.'},
+  {k:'atr5d',h:'ATR5 $',g:'Volatility',f:'usd',d:'The same over 5 sessions, in dollars.'},
+  {k:'atr3d',h:'ATR3 $',g:'Volatility',f:'usd',d:'The same over 3 sessions, in dollars.'},
+  {k:'trprevd',h:'Previous day true range $',g:'Volatility',f:'usd',d:'True range of the last finished session, in dollars.'},
+  {k:'atrx',h:'ATR5 vs ATR14',g:'Volatility',f:'x2',d:'ATR5 ÷ ATR14. Above 1 = the last week moved more than the last three weeks (volatility expanding).'},
+  {k:'r5',h:'1-week return',g:'Volatility',f:'sp1',d:'Last vs the close 5 sessions before the current session.'},
+  {k:'r21',h:'1-month return',g:'Volatility',f:'sp1',d:'Last vs the close 21 sessions before the current session.'},
+  {k:'r63',h:'3-month return',g:'Volatility',f:'sp1',d:'Last vs the close 63 sessions before the current session.'},
+  {k:'r84',h:'4-mo return',g:'Volatility',f:'sp1',d:'Last vs the close 84 sessions before the current session (the lists’ momentum score).'},
+  {k:'r126',h:'6-month return',g:'Volatility',f:'sp1',d:'Last vs the close 126 sessions before the current session.'},
+  {k:'r252',h:'1-year return',g:'Volatility',f:'sp1',d:'Last vs the close 252 sessions before the current session.'},
+  {k:'reg',h:'Regime',g:'Volatility regime',f:'reg',d:'The research lab’s volatility regime (compression, normal, elevated, extreme), set each weeknight. Hover for the four odds.'},
+  {k:'regd',h:'Days in regime',g:'Volatility regime',f:'int',d:'Sessions since the label last changed.'},
+  {k:'regs',h:'Shift',g:'Volatility regime',f:'shift',d:'The lab’s expected direction of the next change (up, down, steady); published only where its tests passed.'},
+  {k:'rego',h:'Odds lower in 5 sessions',g:'Volatility regime',f:'p0',d:'The lab’s odds that the label is lower within 5 sessions; published only where its tests passed.'},
+  {k:'vs20',h:'Price difference vs 20-day moving average',g:'Trend and position',f:'sp1',d:'Last ÷ the simple average of the last 20 finished closes − 1.'},
+  {k:'vs50',h:'Price difference vs 50-day moving average',g:'Trend and position',f:'sp1',d:'The same against the 50-day average.'},
+  {k:'vs100',h:'Price difference vs 100-day moving average',g:'Trend and position',f:'sp1',d:'The same against the 100-day average.'},
+  {k:'vs200',h:'Price difference vs 200-day moving average',g:'Trend and position',f:'sp1',d:'The same against the 200-day average.'},
+  {k:'ma20',h:'20-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 20 finished closes.'},
+  {k:'ma50',h:'50-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 50 finished closes.'},
+  {k:'ma100',h:'100-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 100 finished closes.'},
+  {k:'ma200',h:'200-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 200 finished closes.'},
+  {k:'above',h:'Above moving averages (of 4)',g:'Trend and position',f:'int',d:'How many of the 20-, 50-, 100- and 200-day averages Last is above.'},
+  {k:'peak',h:'Peak (date)',g:'Trend and position',f:'peak',d:'Highest close of the last 252 finished sessions (52 weeks), and its date (day/month/year).'},
+  {k:'frompeak',h:'From peak',g:'Trend and position',f:'sp1',d:'Last ÷ Peak − 1.'},
+  {k:'prange',h:'Price range',g:'Trend and position',f:'prange',d:'Lowest and highest close of the last 52 weeks, and the high as % above the low.'},
+  {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
+  {k:'fromlow',h:'From 52-week low',g:'Trend and position',f:'sp1',d:'Last ÷ the lowest close of the last 52 weeks − 1.'},
+  {k:'adv20',h:'20-day avg $ volume',g:'Liquidity',f:'big',d:'Average daily $ volume (shares × VWAP) of the 20 sessions before the latest one: current, unlike the list snapshot.'},
+  {k:'tr20',h:'20-day avg trades',g:'Liquidity',f:'int',d:'Average trades a day over the same 20 sessions.'},
+  {k:'vol',h:'Volume (latest session)',g:'Liquidity',f:'int',d:'Shares traded in the latest regular session (so far, while it trades).'},
+  {k:'dvol',h:'$ volume (latest session)',g:'Liquidity',f:'big',d:'Shares × VWAP for the latest regular session.'},
+  {k:'ntr',h:'Trades (latest session)',g:'Liquidity',f:'int',d:'Number of trades in the latest regular session.'},
+  {k:'rvol',h:'Relative $ volume',g:'Liquidity',f:'x2',d:'$ volume (latest session) ÷ 20-day avg $ volume. Not adjusted for the time of day: during the session it is the share done so far.'},
+  {k:'yr',h:'Analyst rating (#)',g:'Analysts',f:'rating',d:'Yahoo consensus rating and number of ratings, from the app’s periodic snapshot; "fund" for funds.'},
+  {k:'ytg',h:'Avg target',g:'Analysts',f:'px',d:'Yahoo average price target.'},
+  {k:'yup',h:'Upside',g:'Analysts',f:'sp1',d:'Avg target ÷ Close − 1.'},
+  {k:'trr',h:'TipRanks (#)',g:'Analysts',f:'rating',d:'TipRanks 3-month consensus and number of ratings, from the app’s cache (rows older than 14 days left out, as in the reports).'},
+  {k:'trt',h:'TipRanks target',g:'Analysts',f:'px',d:'TipRanks average price target.'},
+  {k:'trup',h:'TipRanks upside',g:'Analysts',f:'sp1',d:'TipRanks target ÷ Close − 1.'}
+];
+var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
+var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
+  cols:['last','dayret','since','tr','atr14','atr5','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
+
+function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
+function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
+  var hx='';for(var i=0;i<32;i++)hx+=Math.floor(Math.random()*16).toString(16);
+  return hx.slice(0,8)+'-'+hx.slice(8,12)+'-4'+hx.slice(13,16)+'-a'+hx.slice(17,20)+'-'+hx.slice(20);}
+function ssMean(xs){if(!xs.length)return null;var t=0;for(var i=0;i<xs.length;i++)t+=xs[i];return t/xs.length;}
+function ssMed(xs){xs=xs.filter(function(x){return x!=null&&isFinite(x);}).sort(function(a,b){return a-b;});if(!xs.length)return null;var m=xs.length>>1;return xs.length%2?xs[m]:(xs[m-1]+xs[m])/2;}
+// formats (the segmented-lists format: returns and signed % to 1 decimal with a true minus, true range and ATR to 2, money with cents, a dash when missing)
+function ssPx(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(v),dp=a<1?4:2;return (v<0?'-':'')+'$'+a.toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp});}
+function ssSp(v,dp){if(v==null||!isFinite(v))return '–';dp=dp==null?1:dp;var t=Math.abs(v).toFixed(dp);if(+t===0)return (0).toFixed(dp)+'%';return (v>0?'+':'−')+t+'%';}
+function ssPc(v,dp){return v==null||!isFinite(v)?'–':v.toFixed(dp)+'%';}
+function ssBig(v){if(v==null||!isFinite(v))return '–';if(v>=1e9)return '$'+(v/1e9).toFixed(2)+'bn';if(v>=1e7)return '$'+Math.round(v/1e6)+'m';if(v>=1e6)return '$'+(v/1e6).toFixed(1)+'m';if(v>=1e3)return '$'+Math.round(v/1e3)+'k';return '$'+Math.round(v);}
+function ssInt(v){return v==null||!isFinite(v)?'–':Math.round(v).toLocaleString('en-US');}
+function ssDmy(ds){return ds?(+ds.slice(8,10))+'/'+(+ds.slice(5,7))+'/'+ds.slice(2,4):'';}
+function ssEtClock(ms){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ms));}catch(e){return '';}}
+
+// One ticker's finished daily bars (ascending) -> compact arrays. Leading bars under 5% of the median volume are dropped
+// (when-issued prints before a listing: HONA, v696).
+function ssHist(bars){
+  var vs=bars.map(function(b){return +b.v||0;}).sort(function(a,b){return a-b;}),med=vs.length?vs[vs.length>>1]:0,k0=0;
+  while(k0<bars.length&&med>0&&(+bars[k0].v||0)<0.05*med)k0++;
+  bars=bars.slice(k0);
+  var H={d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};
+  bars.forEach(function(b){H.d.push(cxEt(Date.parse(b.t)).date);H.o.push(+b.o);H.h.push(+b.h);H.l.push(+b.l);H.c.push(+b.c);
+    H.v.push(+b.v||0);H.dv.push((+b.v||0)*(+b.vw||+b.c));H.n.push(+b.n||0);});
+  return H;
+}
+
+// Every column value for one list name. H = ssHist output, L = live {trade, quote, snap}, Y/T = analyst rows, G = regime row.
+function ssRow(base,H,L,Y,T,G){
+  var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};
+  var nH=H.c.length,lastH=nH?H.c[nH-1]:null,sn=L.snap||null,dB=sn&&sn.dailyBar,pB=sn&&sn.prevDailyBar;
+  var dDate=dB&&dB.t?cxEt(Date.parse(dB.t)).date:null;
+  // closes by date: the finished history plus the latest session's bar when it is newer (live while it trades)
+  var dates=H.d.slice(),cl=H.c.slice();
+  if(dB&&dDate&&(!dates.length||dDate>dates[dates.length-1])){dates.push(dDate);cl.push(+dB.c);}
+  var iD=dDate?dates.lastIndexOf(dDate):dates.length-1;
+  // previous close: from the adjusted history when it has that session (a split on the day stays right), else the snapshot's
+  var prevC=iD>0?cl[iD-1]:(pB?+pB.c:null);
+  var tr=L.trade||null,last=tr?tr.p:(cl.length?cl[cl.length-1]:null);
+  row.last=last;row.lastMs=tr?tr.t:null;row.lastFeed=tr?tr.feed:null;
+  // Close = the latest official 4 pm close before the last trade
+  // (no live trade: Last is the latest close, treated as inside its own session, so the returns count back from the one before)
+  var iRef=null;
+  if(tr&&dDate&&iD>=0){iRef=tr.t>=Date.parse(etIso(dDate,16,0,0))?iD:iD-1;}
+  else if(cl.length){iRef=cl.length-2;}
+  var close=tr?(iRef!=null&&iRef>=0?cl[iRef]:null):(cl.length?cl[cl.length-1]:null);row.close=close;
+  row.since=tr&&close?(last/close-1)*100:null;row.sinced=tr&&close?last-close:null;
+  if(dB&&prevC>0){row.dayret=(+dB.c/prevC-1)*100;row.open=+dB.o;row.hi=+dB.h;row.lo=+dB.l;row.gap=(+dB.o/prevC-1)*100;
+    row.drange=(+dB.h-+dB.l)/prevC*100;row.tr=(Math.max(+dB.h,prevC)-Math.min(+dB.l,prevC))/prevC*100;
+    row.vol=+dB.v||0;row.dvol=(+dB.v||0)*(+dB.vw||+dB.c);row.ntr=+dB.n||0;}
+  var q=L.quote||null;
+  if(q){row.bid=q.bp>0?q.bp:null;row.ask=q.ap>0?q.ap:null;row.quoteMs=q.t;
+    if(q.bp>0&&q.ap>0)row.spread=(q.ap-q.bp)/((q.ap+q.bp)/2)*100;}
+  // true ranges over the finished sessions
+  var trs=[];for(var i=1;i<nH;i++){var pc=H.c[i-1];if(pc>0)trs.push(Math.max(H.h[i],pc)-Math.min(H.l[i],pc));}
+  var atr=function(nn){return trs.length>=nn?ssMean(trs.slice(trs.length-nn)):null;};
+  [[14,'atr14'],[5,'atr5'],[3,'atr3'],[1,'trprev']].forEach(function(x){var a=atr(x[0]);row[x[1]+'d']=a;row[x[1]]=a!=null&&lastH>0?a/lastH*100:null;});
+  if(trs.length&&nH>1)row.trprev=trs[trs.length-1]/H.c[nH-2]*100;
+  row.atrx=row.atr5!=null&&row.atr14>0?row.atr5/row.atr14:null;
+  // returns: Last vs the close N sessions before the current session (N = 1 is Change since close)
+  [[5,'r5'],[21,'r21'],[63,'r63'],[84,'r84'],[126,'r126'],[252,'r252']].forEach(function(x){var j=iRef!=null?iRef-(x[0]-1):-1;
+    row[x[1]]=j>=0&&cl[j]>0&&last!=null?(last/cl[j]-1)*100:null;});
+  // moving averages of finished closes
+  var ab=0,nab=0;[20,50,100,200].forEach(function(nn){var m=nH>=nn?ssMean(H.c.slice(nH-nn)):null;row['ma'+nn]=m;
+    row['vs'+nn]=m>0&&last!=null?(last/m-1)*100:null;if(m>0&&last!=null){nab++;if(last>m)ab++;}});
+  row.above=nab===4?ab:null;
+  // 52 weeks of finished closes
+  if(nH){var w0=Math.max(0,nH-252),hiC=-Infinity,hiD=null,loC=Infinity;
+    for(var j2=w0;j2<nH;j2++){if(H.c[j2]>hiC){hiC=H.c[j2];hiD=H.d[j2];}if(H.c[j2]<loC)loC=H.c[j2];}
+    row.peak=hiC;row.peakDate=hiD;row.plo=loC;row.phi=hiC;row.prange=loC>0?(hiC/loC-1)*100:null;
+    if(last!=null){row.frompeak=(last/hiC-1)*100;row.fromlow=loC>0?(last/loC-1)*100:null;row.rpos=hiC>loC?(last-loC)/(hiC-loC)*100:null;}}
+  // liquidity: the 20 sessions before the latest one
+  var cut=H.d.length;if(dDate)while(cut>0&&H.d[cut-1]>=dDate)cut--;
+  if(cut>=20){row.adv20=ssMean(H.dv.slice(cut-20,cut));row.tr20=ssMean(H.n.slice(cut-20,cut));}
+  row.rvol=row.dvol!=null&&row.adv20>0?row.dvol/row.adv20:null;
+  // regime
+  if(G&&G.label){row.reg=G.label;row.regd=G.days_in_label!=null?+G.days_in_label:null;row.regs=G.shift||null;row.rego=G.p_down5!=null?100*G.p_down5:null;row.regRow=G;}
+  else if(G){row.regRow=G;}
+  // analysts (upside against Close, as in cycles/analyst_snapshot.py against the latest official close)
+  var fund=!!SS_FUND[base.type];
+  if(Y){row.yr=Y.rating;row.yrn=Y.n;row.ytg=Y.target;row.yAt=Y.fetched;}
+  if(T){row.trr=T.rating;row.trrn=T.n;row.trt=T.target;row.trAt=T.fetched;}
+  if(fund&&!row.yr)row.yr='fund';if(fund&&!row.trr)row.trr='fund';
+  row.yup=row.ytg>0&&close>0?(row.ytg/close-1)*100:null;row.trup=row.trt>0&&close>0?(row.trt/close-1)*100:null;
+  return row;
+}
+function ssSortVal(row,k){
+  if(k==='reg')return SS_REG.hasOwnProperty(row.reg)?SS_REG[row.reg]:null;
+  if(k==='regs')return row.regs==='up'?2:row.regs==='steady'?1:row.regs==='down'?0:null;
+  if(k==='yr'||k==='trr'){var v=row[k];return SS_RATE.hasOwnProperty(v)?SS_RATE[v]*1000+(+row[k+'n']||0):null;}
+  if(k==='toplist')return row.toplistO;
+  if(k==='lastt')return row.lastMs;
+  return row[k];
+}
+
+function StockSelectionPage(p){
+  var PROXY='https://alpaca-proxy.alcharles1980.workers.dev';
+  var s1=useState(null),lists=s1[0],setLists=s1[1];            // {rows:[segmented_lists rows], meta}
+  var s2=useState(null),hist=s2[0],setHist=s2[1];              // {ticker: ssHist}
+  var s3=useState({}),live=s3[0],setLive=s3[1];               // {ticker: {trade, quote, snap}}
+  var s4=useState(null),regm=s4[0],setRegm=s4[1];              // {rows:{ticker:row}, meta} or {err}
+  var s5=useState(null),anl=s5[0],setAnl=s5[1];                // {y:{}, t:{}, note} or {err}
+  var s6=useState({}),stat=s6[0],setStat=s6[1];                // per-source status text
+  var s7=useState(ssLs('ss_list')||1),listO=s7[0],setListO=s7[1];
+  var s8=useState(''),q=s8[0],setQ=s8[1];
+  var s9=useState(null),views=s9[0],setViews=s9[1];            // saved views (array)
+  var s10=useState(null),work=s10[0],setWork=s10[1];           // the view being edited (a copy)
+  var s11=useState(false),showCols=s11[0],setShowCols=s11[1];
+  var s12=useState(null),nameBox=s12[0],setNameBox=s12[1];     // {mode:'new'|'rename', text}
+  var s13=useState(null),viewMsg=s13[0],setViewMsg=s13[1];
+  var s14=useState(false),confirmDel=s14[0],setConfirmDel=s14[1];
+  var s15=useState(false),showDefs=s15[0],setShowDefs=s15[1];
+  var s16=useState(0),reload=s16[0],setReload=s16[1];
+  var s17=useState(false),viewsLocal=s17[0],setViewsLocal=s17[1]; // true = the database was unreachable, views kept on this device
+  var s18=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s18[0],setWinW=s18[1];
+  var reqRef=useRef(0);
+  var phone=winW<760;
+  useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
+  var setSt=function(k,v){setStat(function(o){var n2=Object.assign({},o);n2[k]=v;return n2;});};
+  var sbH=function(extra){return Object.assign({apikey:SB_KEY,Authorization:'Bearer '+SB_KEY},extra||{});};
+  // REST read, Range pages until a short page (CLAUDE.md 5.1b), capped at 10 pages
+  var sbAll=async function(path){var out=[];for(var off=0;off<10000;off+=1000){
+    var rs=await fetch(SB_URL+'/rest/v1/'+path,{headers:sbH({'Range-Unit':'items','Range':off+'-'+(off+999)})});
+    if(!rs.ok)throw new Error('HTTP '+rs.status);var jj=await rs.json();out=out.concat(jj);if(jj.length<1000)return out;}
+    throw new Error('more than 10,000 rows');};
+  var alp=function(path){return fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':path,'X-Alpaca-Base':'data'}})
+    .then(function(rs){if(!rs.ok)throw new Error('Alpaca '+rs.status);return rs.json();});};
+
+  // ---- the lists ----
+  useEffect(function(){var dead=false;setSt('lists','Loading the lists…');
+    sbAll('segmented_lists?select=list,list_order,rank_in_list,ticker,name,asset_type,adv20_notional,avg20_trades,last_close,snapshot_date,window_start,window_end&order=list_order,rank_in_list')
+      .then(function(rows){if(dead)return;
+        // the standing rule: inverse ETFs never appear (the view leaves them out; this is the second guard)
+        var dropped=[];rows=rows.filter(function(x){var bad=SS_INV_T[x.ticker]||SS_INV.test(x.name||'');if(bad&&dropped.indexOf(x.ticker)<0)dropped.push(x.ticker);return !bad;});
+        var m0=rows[0]||{};setLists({rows:rows,meta:{snap:m0.snapshot_date,ws:m0.window_start,we:m0.window_end,dropped:dropped}});setSt('lists','');})
+      .catch(function(ex){if(!dead){setLists({rows:[],meta:{}});setSt('lists','The lists could not be loaded ('+ex.message+').');}});
+    return function(){dead=true;};},[reload]);
+  var tickers=React.useMemo(function(){if(!lists)return [];var seen={},out=[];lists.rows.forEach(function(x){if(!seen[x.ticker]){seen[x.ticker]=1;out.push(x.ticker);}});return out;},[lists]);
+
+  // ---- daily bars (finished sessions; a session is finished at 8 pm ET) ----
+  useEffect(function(){if(!tickers.length)return;if(!p.alpKey||!p.alpSecret){setSt('bars','Waiting for the Alpaca keys…');return;}
+    var my=++reqRef.current;setHist(null);
+    (async function(){try{
+      var nowEt=cxEt(Date.now()),END=nowEt.min>=1200?cxAddDays(nowEt.date,1):nowEt.date,start=cxAddDays(END,-430);
+      var endIso=new Date(Date.parse(etIso(END,0,0,0))-60000).toISOString(),chunks=[],bySym={},nBars=0;
+      for(var b0=0;b0<tickers.length;b0+=50)chunks.push(tickers.slice(b0,b0+50));
+      var next=0,done=0;
+      var worker=async function(){while(next<chunks.length){var ch=chunks[next++];
+        var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Day&start='+start+'T00:00:00Z&end='+encodeURIComponent(endIso)+'&limit=10000&adjustment=all&feed=sip';
+        var path=base,guard=0;
+        while(path){if(my!==reqRef.current)return;
+          var jj=await alp(path);guard++;
+          if(jj.bars)for(var sy in jj.bars){var arr=jj.bars[sy]||[];nBars+=arr.length;bySym[sy]=(bySym[sy]||[]).concat(arr);}
+          if(jj.next_page_token&&guard>=60)throw new Error('pagination guard hit: the bars would be truncated');
+          path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}
+        done++;setSt('bars','Daily bars: '+done+' of '+chunks.length+' batches ('+nBars.toLocaleString()+' bars)');}};
+      await Promise.all([worker(),worker(),worker()]);
+      if(my!==reqRef.current)return;
+      var H={},noBars=[];tickers.forEach(function(tk){var arr=(bySym[tk]||[]).filter(function(bb){return cxEt(Date.parse(bb.t)).date<END;})
+        .sort(function(a,c){return a.t<c.t?-1:(a.t>c.t?1:0);});if(!arr.length)noBars.push(tk);H[tk]=ssHist(arr);});
+      var lastD=null;tickers.forEach(function(tk){var dd=H[tk].d;if(dd.length&&(!lastD||dd[dd.length-1]>lastD))lastD=dd[dd.length-1];});
+      H.__meta={lastD:lastD,bars:nBars,noBars:noBars,stale:tickers.filter(function(tk){var dd=H[tk].d;return dd.length&&dd[dd.length-1]<lastD;})};
+      try{window.__ssHist=H;}catch(e1){}
+      setHist(H);setSt('bars','');
+    }catch(ex){if(my===reqRef.current)setSt('bars','Daily bars could not be loaded ('+ex.message+').');}})();
+  },[tickers,p.alpKey,p.alpSecret,reload]);
+
+  // ---- live: SIP snapshots + Blue Ocean latest trade and quote; the newer of each. Every 30 s while visible. ----
+  useEffect(function(){if(!tickers.length||!p.alpKey||!p.alpSecret)return;var dead=false;
+    var pull=async function(){if(typeof document!=='undefined'&&document.hidden)return;
+      var groups=[];for(var g0=0;g0<tickers.length;g0+=100)groups.push(tickers.slice(g0,g0+100));
+      var snaps={},btr={},bq={},fails=0;
+      await Promise.all(groups.map(function(gr){var sy=encodeURIComponent(gr.join(','));
+        return Promise.all([
+          alp('/v2/stocks/snapshots?symbols='+sy+'&feed=sip').then(function(jj){var src=jj&&jj.snapshots?jj.snapshots:jj;for(var k in src)snaps[k]=src[k];}).catch(function(){fails++;}),
+          alp('/v2/stocks/trades/latest?feed=boats&symbols='+sy).then(function(jj){var src=(jj&&jj.trades)||{};for(var k in src)btr[k]=src[k];}).catch(function(){fails++;}),
+          alp('/v2/stocks/quotes/latest?feed=boats&symbols='+sy).then(function(jj){var src=(jj&&jj.quotes)||{};for(var k in src)bq[k]=src[k];}).catch(function(){fails++;})]);}));
+      if(dead)return;
+      setLive(function(old){var out={};tickers.forEach(function(tk){var sn=snaps[tk]||null,o=old[tk]||{};
+        var cands=[];if(sn&&sn.latestTrade&&+sn.latestTrade.p>0)cands.push({p:+sn.latestTrade.p,t:Date.parse(sn.latestTrade.t),feed:'sip'});
+        if(btr[tk]&&+btr[tk].p>0)cands.push({p:+btr[tk].p,t:Date.parse(btr[tk].t),feed:'boats'});
+        var trd=null;cands.forEach(function(c){if(isFinite(c.t)&&(!trd||c.t>trd.t))trd=c;});
+        var qc=[];if(sn&&sn.latestQuote)qc.push({bp:+sn.latestQuote.bp,ap:+sn.latestQuote.ap,t:Date.parse(sn.latestQuote.t),feed:'sip'});
+        if(bq[tk])qc.push({bp:+bq[tk].bp,ap:+bq[tk].ap,t:Date.parse(bq[tk].t),feed:'boats'});
+        var qt=null;qc.forEach(function(c){if(isFinite(c.t)&&(c.bp>0||c.ap>0)&&(!qt||c.t>qt.t))qt=c;});
+        // a failed pull keeps what was shown
+        out[tk]={snap:sn||o.snap||null,trade:trd||o.trade||null,quote:qt||o.quote||null};});
+        return out;});
+      setSt('live',fails?('Live prices: '+fails+' request'+(fails>1?'s':'')+' failed at '+ssEtClock(Date.now())+' ET; the last good values are shown.'):'');
+      try{window.__ssLiveAt=Date.now();}catch(e2){}};
+    var onVis=function(){if(!document.hidden)pull();};pull();var iv=setInterval(pull,30000);document.addEventListener('visibilitychange',onVis);
+    return function(){dead=true;clearInterval(iv);document.removeEventListener('visibilitychange',onVis);};},[tickers,p.alpKey,p.alpSecret,reload]);
+
+  // ---- regime labels ----
+  useEffect(function(){var dead=false;
+    Promise.all([sbAll('cached_regime_labels?select=*&order=ticker'),fetch(SB_URL+'/rest/v1/cached_regime_meta?id=eq.1&select=*',{headers:sbH()}).then(function(rs){return rs.ok?rs.json():[];})])
+      .then(function(x){if(dead)return;var m={};x[0].forEach(function(r0){m[r0.ticker]=r0;});setRegm({rows:m,meta:x[1][0]||null});})
+      .catch(function(ex){if(!dead)setRegm({err:ex.message});});
+    return function(){dead=true;};},[reload]);
+
+  // ---- analysts: the app's own Yahoo and TipRanks snapshots. They change once a day at most, and the TipRanks JSON is heavy
+  // (~55 KB a row) on this small database, so the result is kept on the device for 6 hours; Refresh reads them again. ----
+  var anlForce=useRef(false);
+  useEffect(function(){if(!tickers.length)return;var dead=false;
+    var cached=ssLs('ss_anl');
+    if(cached&&!anlForce.current&&Date.now()-cached.at<6*3600000&&tickers.every(function(tk){return cached.asked&&cached.asked[tk];})){setAnl(cached);return;}
+    anlForce.current=false;
+    (async function(){
+      var qs=[];tickers.forEach(function(tk){qs.push(tk);if(tk.indexOf('.')>=0)qs.push(tk.replace(/\./g,'-'));});
+      var inList=function(arr){return encodeURIComponent('('+arr.map(function(x){return '"'+x+'"';}).join(',')+')');};
+      var Y={},T={},stale=0,errs=[];
+      try{for(var i=0;i<qs.length;i+=100){var rows=await sbAll('yahoo_ratings?select=ticker,reco_key,reco_mean,strong_buy,buy,hold,sell,strong_sell,num_analysts,target_mean,fetched_at&ticker=in.'+inList(qs.slice(i,i+100)));
+        rows.forEach(function(r0){var tk=String(r0.ticker).replace(/-/g,'.');var nn=['strong_buy','buy','hold','sell','strong_sell'].reduce(function(a,k){return a+(+r0[k]||0);},0);
+          Y[tk]={rating:SS_YKEY[r0.reco_key]||null,n:nn||null,target:r0.target_mean!=null?+r0.target_mean:null,fetched:r0.fetched_at};});}}
+      catch(ex){errs.push('Yahoo ('+ex.message+')');}
+      // 20 at a time under the anon 3 s timeout; a batch that fails with a server error is split and retried down to one ticker
+      // (cycles/analyst_snapshot.py, v703). A ticker that still fails is counted, not fatal.
+      var trFail=0;
+      var getTr=async function(batch){var rs=await fetch(SB_URL+'/rest/v1/tipranks_cache?select=ticker,fetched_at,cons:data->consensuses,pt:data->ptConsensus&ticker=in.'+inList(batch),{headers:sbH()});
+        if(rs.status>=500&&batch.length>1){var hf=batch.length>>1;return (await getTr(batch.slice(0,hf))).concat(await getTr(batch.slice(hf)));}
+        if(!rs.ok){trFail+=batch.length;return [];}return rs.json();};
+      var now=Date.now();
+      try{for(var j=0;j<qs.length;j+=20){if(dead)return;var tr=await getTr(qs.slice(j,j+20));
+        tr.forEach(function(r0){var c=(r0.cons||[]).filter(function(x){return x&&x.bench===1&&x.period===3;}).sort(function(a,b){return (b.isLatest||0)-(a.isLatest||0);})[0]||{};
+          var pt=(r0.pt||[]).filter(function(x){return x&&x.bench===1&&x.period===3;})[0]||{};
+          if((now-Date.parse(r0.fetched_at))/86400000>14){stale++;return;}
+          var nn=(+c.nB||0)+(+c.nH||0)+(+c.nS||0);
+          T[String(r0.ticker).replace(/-/g,'.')]={rating:SS_TRKEY[c.rating]||null,n:nn||null,target:pt.priceTarget!=null?+pt.priceTarget:null,fetched:r0.fetched_at};});
+        setSt('anl','Analysts: TipRanks '+Math.min(j+20,qs.length)+' of '+qs.length+'…');}}
+      catch(ex){errs.push('TipRanks ('+ex.message+')');}
+      if(trFail)errs.push('TipRanks: '+trFail+' tickers not read');
+      if(dead)return;
+      var yd=Object.keys(Y).map(function(k){return Y[k].fetched;}).filter(Boolean).sort(),asked={};tickers.forEach(function(tk){asked[tk]=1;});
+      var res={y:Y,t:T,stale:stale,yFrom:yd[0],yTo:yd[yd.length-1],at:Date.now(),asked:asked,err:errs.length?errs.join('; '):null};
+      setAnl(res);if(!errs.length)ssLs('ss_anl',res);
+      setSt('anl',errs.length?'Analyst data: could not read '+errs.join('; ')+'.':'');
+    })();
+    return function(){dead=true;};},[tickers,reload]);
+
+  // ---- saved views: the database first, a localStorage copy as the fallback ----
+  var applyViews=function(arr,selId){setViews(arr);var pick=null;arr.forEach(function(v){if(v.id===selId)pick=v;});
+    setWork(JSON.parse(JSON.stringify(pick||SS_STD)));};
+  useEffect(function(){var sel=ssLs('ss_view');
+    sbAll('stock_selector_views?select=id,name,cols,sort,updated_at&order=created_at').then(function(rows){ssLs('ss_views',rows);setViewsLocal(false);applyViews(rows,sel);})
+      .catch(function(){setViewsLocal(true);applyViews(ssLs('ss_views')||[],sel);});},[]);
+  var saved=React.useMemo(function(){if(!work||work.builtin)return SS_STD;var f=null;(views||[]).forEach(function(v){if(v.id===work.id)f=v;});return f;},[views,work]);
+  var dirty=!!(work&&saved&&JSON.stringify({c:work.cols,s:work.sort||null})!==JSON.stringify({c:saved.cols,s:saved.sort||null}));
+  var putView=async function(v){var body={id:v.id,name:v.name,cols:v.cols,sort:v.sort||null,updated_at:new Date().toISOString()};
+    var arr=(views||[]).filter(function(x){return x.id!==v.id;}).concat([body]);
+    try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?on_conflict=id',{method:'POST',
+        headers:sbH({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),body:JSON.stringify(body)});
+      if(!rs.ok)throw new Error('HTTP '+rs.status);var back=await rs.json();if(!back||!back.length)throw new Error('nothing saved');
+      setViewsLocal(false);setViewMsg('Saved “'+v.name+'”.');}
+    catch(ex){setViewsLocal(true);setViewMsg('Saved “'+v.name+'” on this device only: the database did not answer ('+ex.message+').');}
+    // keep the saved order (by creation) stable: replace in place when it existed
+    var ord=(views||[]).map(function(x){return x.id;}),out=arr.sort(function(a,b){var ia=ord.indexOf(a.id),ib=ord.indexOf(b.id);return (ia<0?1e9:ia)-(ib<0?1e9:ib);});
+    setViews(out);ssLs('ss_views',out);ssLs('ss_view',v.id);setWork(JSON.parse(JSON.stringify(body)));};
+  var delView=async function(){if(!work||work.builtin)return;var id=work.id,nm=work.name;
+    try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:sbH()});if(!rs.ok)throw new Error('HTTP '+rs.status);setViewMsg('Deleted “'+nm+'”.');}
+    catch(ex){setViewsLocal(true);setViewMsg('Deleted “'+nm+'” on this device; the database did not answer ('+ex.message+').');}
+    var out=(views||[]).filter(function(x){return x.id!==id;});setViews(out);ssLs('ss_views',out);ssLs('ss_view','std');setWork(JSON.parse(JSON.stringify(SS_STD)));setConfirmDel(false);};
+  var pickView=function(id){var v=id==='std'?SS_STD:null;(views||[]).forEach(function(x){if(x.id===id)v=x;});if(!v)return;
+    setWork(JSON.parse(JSON.stringify(v)));ssLs('ss_view',id);setNameBox(null);setConfirmDel(false);setViewMsg(null);};
+  var editCols=function(fn){setWork(function(w){var w2=JSON.parse(JSON.stringify(w));fn(w2);return w2;});setViewMsg(null);};
+
+  // ---- rows ----
+  var allRows=React.useMemo(function(){if(!lists)return {};var top={},base={};
+    lists.rows.forEach(function(x){if(top[x.ticker]==null||x.list_order<top[x.ticker])top[x.ticker]=x.list_order;
+      if(!base[x.ticker])base[x.ticker]={ticker:x.ticker,name:x.name,type:x.asset_type,typeL:SS_TYPE[x.asset_type]||x.asset_type,adv20l:x.adv20_notional!=null?+x.adv20_notional:null,trades20l:x.avg20_trades!=null?+x.avg20_trades:null};});
+    var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
+      out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk]);});
+    try{window.__ssRows=out;}catch(e3){}
+    return out;},[lists,hist,live,anl,regm]);
+  var members=React.useMemo(function(){if(!lists)return [];return lists.rows.filter(function(x){return x.list_order===listO;})
+    .map(function(x){return Object.assign({},allRows[x.ticker],{rank:x.rank_in_list});});},[lists,allRows,listO]);
+  var view=members;
+  if(q.trim()){var Q=q.trim().toUpperCase();view=view.filter(function(r0){return r0.ticker.indexOf(Q)===0||(r0.name||'').toUpperCase().indexOf(Q)>=0;});}
+  var srt=work&&work.sort;
+  if(srt&&srt.k){view=view.slice().sort(function(a,b){var x=ssSortVal(a,srt.k),y=ssSortVal(b,srt.k);
+    if(x==null&&y==null)return a.rank-b.rank;if(x==null)return 1;if(y==null)return -1;
+    if(typeof x==='string')return srt.dir==='asc'?x.localeCompare(y):y.localeCompare(x);
+    return srt.dir==='asc'?x-y:y-x;});}
+  var cols=work?work.cols.filter(function(c){return SS_BYK[c.k];}):[];
+  var hdr=function(c){return (c.h&&c.h.trim())||SS_BYK[c.k].h;};
+  var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
+    if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
+    else w.sort={k:k,dir:txt?'asc':'desc'};});};
+
+  // ---- summary line for the list on screen (all its names, not the filtered view) ----
+  var sumLine=(function(){if(!members.length)return '';var up=0,dn=0;members.forEach(function(r0){if(r0.dayret>0)up++;else if(r0.dayret<0)dn++;});
+    var a200=members.filter(function(r0){return r0.vs200!=null;}),ab=a200.filter(function(r0){return r0.vs200>0;}).length;
+    var parts=[members.length+' names'];
+    var md=ssMed(members.map(function(r0){return r0.dayret;}));if(md!=null)parts.push('daily return: median '+ssSp(md)+' (up '+up+', down '+dn+')');
+    var ma=ssMed(members.map(function(r0){return r0.atr14;}));if(ma!=null)parts.push('median ATR14 '+ssPc(ma,2));
+    var mt=ssMed(members.map(function(r0){return r0.tr;}));if(mt!=null)parts.push('median true range '+ssPc(mt,2));
+    if(a200.length)parts.push(ab+' of '+a200.length+' above their 200-day moving average');
+    return parts.join(' · ');})();
+
+  // ---- cells ----
+  var sgnCol=function(v){return v==null?C.txtDim:(v>0?C.accent:(v<0?C.red:C.txtDim));};
+  var REGC={compression:C.blue,normal:C.txt,elevated:C.gold,extreme:C.red};
+  var cell=function(r0,c){var col=SS_BYK[c.k],v=r0[c.k],now=Date.now();
+    var st={padding:'4px 7px',borderBottom:'1px solid '+C.border+'44',whiteSpace:'nowrap',textAlign:'right',color:C.txt};
+    var txt;
+    switch(col.f){
+      case 'txt':case 'toplist':txt=v||'–';st.textAlign='left';if(c.k==='name'){st.maxWidth=180;st.overflow='hidden';st.textOverflow='ellipsis';}break;
+      case 'px':case 'usd':txt=ssPx(v);break;
+      case 'susd':txt=v==null||!isFinite(v)?'–':((v>0?'+':(v<0?'-':''))+ssPx(Math.abs(v)));st.color=sgnCol(v);break;
+      case 'sp1':txt=ssSp(v,1);st.color=sgnCol(v);break;
+      case 'p2':txt=ssPc(v,2);break;
+      case 'p0':txt=v==null||!isFinite(v)?'–':Math.round(v)+'%';break;
+      case 'big':txt=ssBig(v);break;
+      case 'int':txt=ssInt(v);break;
+      case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&c.k==='rvol'&&v>=1.5)st.color=C.gold;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
+      case 'last':txt=ssPx(v);st.color=C.txtBright;st.fontWeight=700;
+        if(r0.lastMs){var ag=(now-r0.lastMs)/1000;if(ag>SS_STALE_S)st.opacity=0.55;
+          st.title='Last trade '+ssEtClock(r0.lastMs)+' ET'+(r0.lastFeed==='boats'?' (overnight, Blue Ocean)':'')+(ag>SS_STALE_S?' · '+Math.round(ag/60)+' min ago':'');}break;
+      case 'lastt':txt=r0.lastMs?(ssEtClock(r0.lastMs)+(r0.lastFeed==='boats'?' overnight':'')):'–';st.color=C.txtDim;break;
+      case 'quote':txt=ssPx(v);if(r0.quoteMs&&(now-r0.quoteMs)/1000>SS_STALE_S)st.opacity=0.55;break;
+      case 'spread':txt=v==null||!isFinite(v)?'–':v.toFixed(Math.abs(v)<0.1?3:2)+'%';st.color=v==null?C.txtDim:(v<0?C.gold:(v<0.05?C.accent:(v<0.5?C.txt:C.red)));if(r0.quoteMs&&(now-r0.quoteMs)/1000>SS_STALE_S)st.opacity=0.55;break;
+      case 'reg':txt=v||'–';st.textAlign='left';st.color=REGC[v]||C.txtDim;st.fontWeight=REGC[v]?700:400;
+        var G=r0.regRow;st.title=G&&G.label?(['compression','normal','elevated','extreme'].map(function(k){return k+' '+Math.round(100*(Number(G['p_'+k])||0))+'%';}).join(' · ')+' · '+(G.source||'')+' · as of '+G.asof):((G&&G.note)||'no label');break;
+      case 'shift':txt=v==='up'?'↑ up':v==='down'?'↓ down':v==='steady'?'steady':'–';st.textAlign='left';st.color=v==='up'?C.warn:(v==='down'?C.blue:C.txtDim);break;
+      case 'rating':txt=v?(v+(r0[c.k+'n']&&v!=='fund'?' ('+r0[c.k+'n']+')':'')):'–';st.textAlign='left';
+        st.color=SS_RATE[v]>=4?C.accent:(SS_RATE[v]<=2&&SS_RATE[v]!=null?C.red:(v?C.txt:C.txtDim));
+        var at=c.k==='yr'?r0.yAt:r0.trAt;if(at)st.title='snapshot '+String(at).slice(0,10);break;
+      case 'peak':if(v==null||!isFinite(v)){txt='–';break;}
+        return <td key={c.k} style={st}>{ssPx(v)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{ssDmy(r0.peakDate)}</span></td>;
+      case 'prange':if(r0.plo==null||!isFinite(r0.plo)){txt='–';break;}
+        return <td key={c.k} style={st}>{ssPx(r0.plo)+'–'+ssPx(r0.phi)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{'('+Math.round(v)+'%)'}</span></td>;
+      default:txt=v==null?'–':String(v);}
+    if(txt==='–'&&col.f!=='last')st.color=C.txtDim;
+    return <td key={c.k} style={st} title={st.title}>{txt}</td>;};
+
+  var pill=function(on){return {cursor:on?'default':'pointer',padding:'4px 11px',borderRadius:5,fontSize:10,fontFamily:F,fontWeight:700,
+    background:on?C.accent+'22':'transparent',border:'1px solid '+(on?C.accent+'66':C.border),color:on?C.accent:C.txtDim,whiteSpace:'nowrap'};};
+  var btn={cursor:'pointer',padding:'4px 10px',borderRadius:5,fontSize:9.5,fontFamily:F,fontWeight:700,border:'1px solid '+C.border,color:C.txtDim,background:'transparent',whiteSpace:'nowrap'};
+  var thBase={padding:'5px 7px',fontSize:7.5,fontWeight:700,color:C.txtDim,textAlign:'right',verticalAlign:'bottom',position:'sticky',top:0,background:C.bg,zIndex:2,
+    minWidth:58,maxWidth:110,whiteSpace:'normal',lineHeight:1.25,boxShadow:'inset 0 -1px 0 '+C.border,cursor:'pointer'};
+  var lefts=[0,30],stockW=phone?78:96;
+  var lsMeta=lists&&lists.meta||{},hm=hist&&hist.__meta;
+  var counts={};if(lists)lists.rows.forEach(function(x){counts[x.list_order]=(counts[x.list_order]||0)+1;});
+  var statusLines=['lists','bars','live','anl'].map(function(k){return stat[k];}).filter(Boolean);
+
+  return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
+    <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
+      <button onClick={p.onBack} style={{background:'transparent',border:'1px solid '+C.border,color:C.txtDim,borderRadius:5,padding:'4px 11px',cursor:'pointer',fontFamily:F,fontSize:9}}>{'‹ Back'}</button>
+      <div style={{color:C.gold,fontSize:14,fontFamily:F,fontWeight:700,letterSpacing:1}}>Stock Selection &amp; Opportunities</div>
+    </div>
+    <div style={{color:C.txtDim,fontSize:10,fontFamily:F,marginBottom:8,lineHeight:1.6,maxWidth:980}}>
+      The four ADV segmented lists, with the columns you choose. Pick columns, put them in order and rename their headers under
+      <b> Columns</b>; save the set as a view. Prices refresh every 30 s; everything else loads when the page opens.
+    </div>
+
+    <div data-testid="ss-views" style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:8,padding:'8px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8}}>
+      <span style={{fontSize:8,color:C.txtDim,fontFamily:F}}>VIEW</span>
+      <select data-testid="ss-view-pick" value={work?work.id:'std'} onChange={function(ev){pickView(ev.target.value);}}
+        style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'4px 6px',fontSize:10,fontFamily:F,maxWidth:200}}>
+        <option value="std">Standard (built in)</option>
+        {(views||[]).map(function(v){return <option key={v.id} value={v.id}>{v.name}</option>;})}
+      </select>
+      {dirty&&<span style={{fontSize:9,color:C.gold,fontFamily:F}}>unsaved changes</span>}
+      <div data-testid="ss-cols-btn" style={Object.assign({},btn,showCols?{color:C.accent,borderColor:C.accent+'66'}:{})} onClick={function(){setShowCols(!showCols);}}>{showCols?'▾ Columns':'▸ Columns'}</div>
+      {work&&!work.builtin&&dirty&&<div data-testid="ss-save" style={Object.assign({},btn,{color:C.accent})} onClick={function(){putView(work);}}>Save</div>}
+      <div data-testid="ss-saveas" style={btn} onClick={function(){setNameBox({mode:'new',text:work&&!work.builtin?work.name+' copy':'My view'});setConfirmDel(false);}}>Save as new</div>
+      {work&&!work.builtin&&<div data-testid="ss-rename" style={btn} onClick={function(){setNameBox({mode:'rename',text:work.name});setConfirmDel(false);}}>Rename</div>}
+      {work&&!work.builtin&&!confirmDel&&<div data-testid="ss-del" style={btn} onClick={function(){setConfirmDel(true);setNameBox(null);}}>Delete</div>}
+      {confirmDel&&<span style={{fontSize:9.5,fontFamily:F,color:C.red}}>{'Delete “'+work.name+'”? '}
+        <span data-testid="ss-del-yes" style={Object.assign({},btn,{color:C.red,borderColor:C.red+'66'})} onClick={delView}>Delete</span>{' '}
+        <span style={btn} onClick={function(){setConfirmDel(false);}}>Keep</span></span>}
+      {dirty&&<div style={btn} onClick={function(){pickView(work.builtin?'std':work.id);}}>Undo changes</div>}
+      {nameBox&&<span style={{display:'inline-flex',gap:6,alignItems:'center'}}>
+        <input data-testid="ss-name" autoFocus value={nameBox.text} maxLength={60} onChange={function(ev){setNameBox({mode:nameBox.mode,text:ev.target.value});}}
+          style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'4px 7px',fontSize:10,fontFamily:F,width:150}}/>
+        <span data-testid="ss-name-ok" style={Object.assign({},btn,{color:C.accent})} onClick={function(){var nm=nameBox.text.trim();if(!nm)return;
+          var v=nameBox.mode==='new'?{id:ssUuid(),name:nm,cols:work.cols,sort:work.sort||null}:Object.assign({},work,{name:nm});
+          if(nameBox.mode==='rename'&&saved&&!dirty){v=Object.assign({},saved,{name:nm});}
+          setNameBox(null);putView(v);}}>OK</span>
+        <span style={btn} onClick={function(){setNameBox(null);}}>Cancel</span></span>}
+      {viewMsg&&<span data-testid="ss-view-msg" style={{fontSize:9,fontFamily:F,color:/only|did not/.test(viewMsg)?C.gold:C.txtDim}}>{viewMsg}</span>}
+      {viewsLocal&&!viewMsg&&<span style={{fontSize:9,fontFamily:F,color:C.gold}}>views are kept on this device until the database answers</span>}
+    </div>
+
+    {showCols&&work&&<div data-testid="ss-chooser" style={{marginBottom:10,padding:'9px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8,fontFamily:F}}>
+      <div style={{display:'flex',flexWrap:'wrap',gap:14}}>
+        <div style={{flex:'1 1 300px',minWidth:260}}>
+          <div style={{fontSize:9,color:C.gold,fontWeight:700,marginBottom:5}}>{'SHOWN, IN ORDER ('+cols.length+')'}<span style={{color:C.txtDim,fontWeight:400}}>{' · # and Stock always come first'}</span></div>
+          {cols.map(function(c,ci){return <div key={c.k} data-cx-col={c.k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:4}}>
+            <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===0?0.3:1})} onClick={function(){if(ci>0)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci-1];a[ci-1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▲'}</span>
+            <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===cols.length-1?0.3:1})} onClick={function(){if(ci<cols.length-1)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci+1];a[ci+1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▼'}</span>
+            <input data-testid={'ss-hdr-'+c.k} value={c.h||''} placeholder={SS_BYK[c.k].h} maxLength={60} onChange={function(ev){var val=ev.target.value;editCols(function(w){w.cols.forEach(function(x){if(x.k===c.k){if(val)x.h=val;else delete x.h;}});});}}
+              title={SS_BYK[c.k].d} style={{flex:1,minWidth:0,background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:4,padding:'3px 6px',fontSize:10,fontFamily:F}}/>
+            <span data-testid={'ss-rm-'+c.k} style={Object.assign({},btn,{padding:'2px 7px',color:C.red})} onClick={function(){editCols(function(w){w.cols=w.cols.filter(function(x){return x.k!==c.k;});if(w.sort&&w.sort.k===c.k)w.sort=null;});}}>{'✕'}</span>
+          </div>;})}
+          {!cols.length&&<div style={{fontSize:9.5,color:C.txtDim}}>No columns yet: add some from the right.</div>}
+          <div style={{fontSize:8.5,color:C.txtDim,marginTop:4}}>Type in a box to rename its header; clear it to go back to the default name.</div>
+        </div>
+        <div style={{flex:'2 1 340px',minWidth:260}}>
+          <div style={{fontSize:9,color:C.gold,fontWeight:700,marginBottom:5}}>ADD A COLUMN</div>
+          {SS_GROUPS.map(function(g){var items=SS_COLS.filter(function(c){return c.g===g&&!cols.some(function(x){return x.k===c.k;});});
+            if(!items.length)return null;
+            return <div key={g} style={{marginBottom:7}}>
+              <div style={{fontSize:8.5,color:C.txtDim,fontWeight:700,marginBottom:3,textTransform:'uppercase',letterSpacing:0.5}}>{g}</div>
+              {items.map(function(c){return <div key={c.k} data-testid={'ss-add-'+c.k} onClick={function(){editCols(function(w){w.cols.push({k:c.k});});}}
+                style={{cursor:'pointer',display:'flex',gap:6,alignItems:'baseline',padding:'3px 2px',borderBottom:'1px solid '+C.border+'33'}}>
+                <span style={{color:C.accent,fontWeight:700,fontSize:11}}>+</span>
+                <span style={{fontSize:10,color:C.txtBright,whiteSpace:'nowrap'}}>{c.h}</span>
+                <span style={{fontSize:8.5,color:C.txtDim,lineHeight:1.35}}>{c.d}</span></div>;})}
+            </div>;})}
+        </div>
+      </div>
+    </div>}
+
+    <div style={{display:'flex',gap:7,flexWrap:'wrap',alignItems:'center',marginBottom:6}}>
+      {SS_LISTS.map(function(L0){var on=L0.o===listO;return <div key={L0.o} data-testid={'ss-list-'+L0.o} style={pill(on)}
+        onClick={function(){if(!on){setListO(L0.o);ssLs('ss_list',L0.o);}}}>{L0.label+(counts[L0.o]?' ('+counts[L0.o]+')':'')}</div>;})}
+      <input placeholder="filter ticker / name" value={q} onChange={function(ev){setQ(ev.target.value);}}
+        style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'5px 8px',fontSize:10,fontFamily:F,width:130}}/>
+      <div style={btn} onClick={function(){anlForce.current=true;setReload(reload+1);}}>{'↻ Refresh'}</div>
+    </div>
+
+    <div data-testid="ss-summary" style={{fontSize:10,fontFamily:F,color:C.txt,marginBottom:6,lineHeight:1.5}}>
+      <b style={{color:C.txtBright}}>{(SS_LISTS[listO-1]||{}).label+' list'}</b>{sumLine?' · '+sumLine:''}</div>
+    {statusLines.map(function(sl,i){return <div key={i} style={{fontSize:9,fontFamily:F,color:/could not|failed/.test(sl)?C.red:C.txtDim,marginBottom:3}}>{sl}</div>;})}
+
+    {lists&&work&&<div style={{overflowX:'auto',overflowY:'auto',maxHeight:'72vh',border:'1px solid '+C.border+'55',borderRadius:6}}>
+      <table data-testid="ss-table" style={{borderCollapse:'collapse',fontFamily:F,fontSize:9.5}}>
+        <thead><tr>
+          <th style={Object.assign({},thBase,{left:0,zIndex:3,minWidth:30,maxWidth:30,width:30,padding:'5px 4px',boxSizing:'border-box',textAlign:'left',cursor:'default'})}>#</th>
+          <th style={Object.assign({},thBase,{left:lefts[1],zIndex:3,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',textAlign:'left',color:srt&&srt.k==='ticker'?C.gold:C.txtDim})}
+            onClick={function(){clickHdr('ticker');}}>{'Stock'+(srt&&srt.k==='ticker'?(srt.dir==='desc'?' ▾':' ▴'):'')}</th>
+          {cols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating';
+            return <th key={c.k} data-ss-h={c.k} title={SS_BYK[c.k].d} onClick={function(){clickHdr(c.k);}}
+              style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right'})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}</th>;})}
+        </tr></thead>
+        <tbody>{view.map(function(r0,ri){return <tr key={r0.ticker} data-ss-row={r0.ticker}>
+          <td style={{position:'sticky',left:0,background:C.bg,zIndex:1,minWidth:30,maxWidth:30,width:30,padding:'4px 4px',boxSizing:'border-box',color:C.txtDim,borderBottom:'1px solid '+C.border+'44'}}>{ri+1}</td>
+          <td style={{position:'sticky',left:lefts[1],background:C.bg,zIndex:1,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',padding:'4px 6px',whiteSpace:'nowrap',borderBottom:'1px solid '+C.border+'44'}}>
+            <span style={{color:C.txtBright,fontWeight:700}} title={r0.name||''}>{r0.ticker}</span>
+            <a href={'https://finance.yahoo.com/quote/'+r0.ticker.replace(/\./g,'-')} target="_blank" rel="noopener noreferrer" title="Yahoo Finance" style={{marginLeft:5,color:C.blue,textDecoration:'none',fontSize:8.5}}>Y</a>
+            <a href={'#multiviewcharts:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Multi View Charts" style={{marginLeft:4,color:C.accent,textDecoration:'none',fontSize:8.5}}>{'↗'}</a>
+            <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Chart Export" style={{marginLeft:4,color:C.gold,textDecoration:'none',fontSize:8.5}}>{'⇩'}</a></td>
+          {cols.map(function(c){return cell(r0,c);})}
+        </tr>;})}</tbody>
+      </table></div>}
+    {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{q?'No name on this list matches “'+q+'”.':'No names.'}</div>}
+
+    <div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:8,lineHeight:1.7}}>
+      {'Lists: snapshot '+(lsMeta.snap||'–')+' (20-day average daily $ volume, window '+(lsMeta.ws||'?')+' to '+(lsMeta.we||'?')+'), nested; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
+      {'Daily bars: Alpaca, adjusted for splits, spin-offs and dividends, finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
+      {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
+      {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
+    </div>
+
+    <div style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
+      <div data-testid="ss-defs-btn" onClick={function(){setShowDefs(!showDefs);}} style={{cursor:'pointer',padding:'8px 10px',fontSize:10,fontFamily:F,fontWeight:700,color:C.gold}}>{(showDefs?'▾ ':'▸ ')+'What the columns on screen mean'}</div>
+      {showDefs&&<div data-testid="ss-defs" style={{padding:'0 10px 10px',fontFamily:F}}>
+        {cols.map(function(c){return <div key={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
+          <b style={{color:C.txtBright}}>{hdr(c)}</b>{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}
+          <span style={{color:C.txtDim}}>{': '+SS_BYK[c.k].d}</span></div>;})}
+      </div>}
+    </div>
+  </div>;
+}
+
 function MostActivesPage(p){
   // Frozen left columns (#, Symbol, Links, Type, Price) on tablet/laptop only — phone unchanged.
   var freeze=(p.devView==='tablet'||p.devView==='laptop');
@@ -40595,7 +41155,7 @@ function App(){
       setProg('');
     }catch(e){setErr(e.message);setProg('');}finally{setLd(false);}
   };
-  var menuItems=[{key:'home',label:'Home',icon:'\u2302'},{key:'ethdr',label:'Essential Tools',type:'header'},{key:'stocksatglance',label:'Stocks At Glance',icon:'\u25A6'},{key:'violentchop',label:'Holy Grail Screener',icon:'\u2928'},{key:'cyclesreturns',label:'Stocks By Cycles Returns % List',icon:'\u21BB'},{key:'narrowrange',label:'Narrow Range Screener',icon:'\u2261'},{key:'bandprediction',label:'Band Prediction',icon:'\u2195'},{key:'eveningswing',label:'Evening Swing Screen',icon:'\u263D'},{key:'volrankings',label:'Volatility Rankings',icon:'\u25A5'},{key:'mostactives',label:'Most Actives',icon:'\u2191'},{key:'compound',label:'Compounding Tracker',icon:'\u25F7'},{key:'hiddenlevels',label:'Hidden Liquidity Levels',icon:'\u25C9'},{key:'multiviewcharts',label:'Multi View Charts',icon:'\u25A6'},{key:'chartexport',label:'Chart Export',icon:'\u21E9'},{key:'sectoroverview',label:'US Market Sector Overview',icon:'\u25F4'},{key:'dailylowswing',label:'Daily Low To Swing High Screener',icon:'\u2922'},{key:'swingscreener',label:'Hourly Low To Swing High Screener',icon:'\u2922'},{key:'minuteswingscreener',label:'Minute Low To Swing High Screener',icon:'\u22CF'},{key:'volumeprofile',label:'Volume Profile (Multi-TF)',icon:'\u2637'},{key:'alpaca24atr',label:'24 Hour Stock Trade Profile',icon:'\u2261'},{key:'atrscreener',label:'ATR Stock Screener',icon:'\u25A4'},{key:'companyfundamentals',label:'Company Fundamentals',icon:'\u25F0'},{key:'optionschain',label:'Options Chain Viewer',icon:'\u25C7'},{key:'gexprofile',label:'GEX & Options Profile',icon:'\u0393'},{key:'hedgecalc',label:'Config Calculator & Hedging',icon:'\u2637'},{key:'nextdayrange',label:'Next Day Range Tool',icon:'\u2194'},{key:'fullmarketscan',label:'Full Market Scan',icon:'\u2316'},{key:'overnighthourly',label:'Overnight Hourly Activity',icon:'\u263E'},{key:'tradingzones',label:'World Trading Time Zones',icon:'\u25D1'},{key:'dktracker',label:'Leverage DK Tracker',icon:'\u2A4D'},{key:'s1h',label:'Stage 1: Measurement',type:'header'},{key:'objectives',label:'Objectives',icon:'\u25C9',indent:true},{key:'theproblem',label:'The Problem',icon:'\u26A0',indent:true},{key:'logic',label:'Core Logic',icon:'\u2261',indent:true},{key:'tradefinder',label:'Polygon Trade Finder',icon:'\u2315',indent:true},{key:'alpacafinder',label:'Alpaca Trade Finder',icon:'\u2726',indent:true},{key:'upload',label:'Verify Logic Data Upload',icon:'\u21E7',indent:true},{key:'main',label:'Cycles Analysis',icon:'\u2941',indent:true},{key:'optimal',label:'Daily Optimal TP% Finder',icon:'\u2605',indent:true},{key:'s1div',type:'divider'},{key:'s2h',label:'Stage 2: Optimization',type:'header'},{key:'adaptive',label:'Adaptive Optimization Logic',icon:'\u2699',indent:true},{key:'hourlyopt',label:'Hourly Optimal TP% Finder',icon:'\u2606',indent:true},{key:'s2div',type:'divider'},{key:'s3h',label:'Stage 3: Correlation',type:'header'},{key:'corrlogic',label:'Correlation Analysis Logic',icon:'\u2263',indent:true},{key:'features',label:'Features List',icon:'\u2630',indent:true},{key:'builddata',label:'Build Data Set',icon:'\u25B7',indent:true},{key:'corrfinder',label:'Correlation Finder',icon:'\u2726',indent:true},{key:'s3div',type:'divider'},{key:'s4h',label:'Stage 4: Prediction',type:'header'},{key:'predictlogic',label:'Prediction Logic',icon:'\u2263',indent:true},{key:'modelfinder',label:'ML Model Finder',icon:'\u2726',indent:true},{key:'predict',label:'Hourly TP% Predictor',icon:'\u2605',indent:true},{key:'s4div',type:'divider'},{key:'s5h',label:'Stage 5: Reinforcement Learning & AI Agents',type:'header'},{key:'aiagents',label:'Overview',icon:'\u2726',indent:true},{key:'s5div',type:'divider'},{key:'s6h',label:'Stage 6: Screening',type:'header'},{key:'oscscreener',label:'Stock Oscillation Screener',icon:'\u25CE',indent:true},{key:'closehighscreener',label:'Close To Swing High Screener',icon:'\u2934',indent:true},{key:'dailyswingscreener',label:'Daily Close To High Screener',icon:'\u2935',indent:true},{key:'dirbias',label:'Directional Bias & Streaks',icon:'\u2195',indent:true},{key:'recovery',label:'Recovery After Drop',icon:'\u21A9',indent:true},{key:'pullback',label:'Pullback After Rally',icon:'\u21AA',indent:true},{key:'zscore',label:'Mean Reversion Z-Score',icon:'\u2124',indent:true},{key:'squeeze',label:'Volatility Squeeze Detector',icon:'\u2B25',indent:true},{key:'rangepos',label:'52-Week Range Position',icon:'\u2195',indent:true},{key:'confluence',label:'Multi-Signal Confluence',icon:'\u2726',indent:true},{key:'volregime',label:'Volatility Regime Classification',icon:'\u25A3',indent:true},{key:'hourlyregime',label:'Hourly Volatility Regimes',icon:'\u2591',indent:true},{key:'cyclesim',label:'Cycle Simulator',icon:'\u21BB',indent:true},{key:'mfetracker',label:'MFE Tracker',icon:'\u2197',indent:true},{key:'overlapscreener',label:'Overlap Ratio Screener',icon:'\u2588',indent:true},{key:'extvol',label:'Extended Hours Activity',icon:'\u23F0',indent:true},{key:'ahprofile',label:'After-Hours Profile',icon:'\u223F',indent:true},{key:'unimembership',label:'Universe Membership',icon:'\u25CE',indent:true},{key:'hourlydata',label:'Hourly Data',icon:'\u23F2',indent:true},{key:'tradeanalysis',label:'Trade Analysis',icon:'\u25A3',indent:true},{key:'atranalysis',label:'Highest ATR %',icon:'\u25B2',indent:true},{key:'s6div',type:'divider'},{key:'s7h',label:'Stage 7: Live Analytics',type:'header'},{key:'mfedash',label:'MFE Dashboard',icon:'\u2605',indent:true},{key:'trueswing',label:'True Swing Analyzer',icon:'\u223F',indent:true},{key:'gridscanner',label:'Oscillation Candidate Scanner',icon:'\u25A6',indent:true},{key:'s7div',type:'divider'},{key:'s8h',label:'Stage 8: Forecasting',type:'header'},{key:'rangepredictor',label:'Range Predictor',icon:'\u2194',indent:true},{key:'volconcentration',label:'Volume Concentration',icon:'\u2585',indent:true},{key:'cycledensity',label:'Cycle Density Scanner',icon:'\u21BB',indent:true},{key:'cyclespeed',label:'Cycle Speed Analyzer',icon:'\u23F1',indent:true},{key:'gridplanner',label:'Oscillation Deployment Planner',icon:'\u25A8',indent:true},{key:'hourlyreturns',label:'Hourly Returns Heatmap',icon:'\u2600',indent:true},{key:'volstability',label:'Vol Stability Ranking',icon:'\u2261',indent:true},{key:'s8div',type:'divider'},{key:'s9h',label:'Stage 9: Dollar Volume Time',type:'header'},{key:'dvtlogic',label:'Dollar Volume Time Logic',icon:'\u2263',indent:true},{key:'dvtcalibrate',label:'Calibrate Thresholds',icon:'\u2699',indent:true},{key:'dvtbuilder',label:'Dollar Bar Builder',icon:'\u25A6',indent:true},{key:'dvtcompare',label:'Dollar vs Clock Comparison',icon:'\u2A4D',indent:true},{key:'dvtfeatures',label:'Dollar Features List',icon:'\u2630',indent:true},{key:'dvtbuild',label:'Build Dollar Data Set',icon:'\u25B7',indent:true},{key:'dvtcorr',label:'Dollar Correlation Finder',icon:'\u2726',indent:true},{key:'s9div',type:'divider'},{key:'s10h',label:'Stage 10: Chart Patterns',type:'header'},{key:'chartpatterns',label:'Chart Pattern Detection',icon:'\u25E2',indent:true},{key:'s10div',type:'divider'},{key:'sAh',label:'Stage A: Stock Classification',type:'header'},{key:'stockclass',label:'Vol \u00D7 Trend Regime Grid',icon:'\u25A6',indent:true},{key:'sAdiv',type:'divider'},{key:'sBh',label:'Stage B: Live Oscillation',type:'header'},{key:'opttpmin',label:'Optimal TP% · Minute Bars',icon:'\u25C9',indent:true},{key:'sBdiv',type:'divider'},{key:'batch',label:'Import Stock Data',icon:'\u25B6'},{key:'dbmanage',label:'Database Management',icon:'\u2630',indent:true},{key:'rawdata',label:'Download Raw Data',icon:'\u21E9',indent:true},{key:'source',label:'Source Code',icon:'\u2039\u203A'},{key:'alerting',label:'Alerting System',icon:'\u2709'},{key:'settings',label:'Settings',icon:'\u2699'},{key:'logout',label:'Logout',icon:'\u2192'}];
+  var menuItems=[{key:'home',label:'Home',icon:'\u2302'},{key:'ethdr',label:'Essential Tools',type:'header'},{key:'stocksatglance',label:'Stocks At Glance',icon:'\u25A6'},{key:'violentchop',label:'Holy Grail Screener',icon:'\u2928'},{key:'cyclesreturns',label:'Stocks By Cycles Returns % List',icon:'\u21BB'},{key:'stockselection',label:'Stock Selection & Opportunities',icon:'\u25C8'},{key:'narrowrange',label:'Narrow Range Screener',icon:'\u2261'},{key:'bandprediction',label:'Band Prediction',icon:'\u2195'},{key:'eveningswing',label:'Evening Swing Screen',icon:'\u263D'},{key:'volrankings',label:'Volatility Rankings',icon:'\u25A5'},{key:'mostactives',label:'Most Actives',icon:'\u2191'},{key:'compound',label:'Compounding Tracker',icon:'\u25F7'},{key:'hiddenlevels',label:'Hidden Liquidity Levels',icon:'\u25C9'},{key:'multiviewcharts',label:'Multi View Charts',icon:'\u25A6'},{key:'chartexport',label:'Chart Export',icon:'\u21E9'},{key:'sectoroverview',label:'US Market Sector Overview',icon:'\u25F4'},{key:'dailylowswing',label:'Daily Low To Swing High Screener',icon:'\u2922'},{key:'swingscreener',label:'Hourly Low To Swing High Screener',icon:'\u2922'},{key:'minuteswingscreener',label:'Minute Low To Swing High Screener',icon:'\u22CF'},{key:'volumeprofile',label:'Volume Profile (Multi-TF)',icon:'\u2637'},{key:'alpaca24atr',label:'24 Hour Stock Trade Profile',icon:'\u2261'},{key:'atrscreener',label:'ATR Stock Screener',icon:'\u25A4'},{key:'companyfundamentals',label:'Company Fundamentals',icon:'\u25F0'},{key:'optionschain',label:'Options Chain Viewer',icon:'\u25C7'},{key:'gexprofile',label:'GEX & Options Profile',icon:'\u0393'},{key:'hedgecalc',label:'Config Calculator & Hedging',icon:'\u2637'},{key:'nextdayrange',label:'Next Day Range Tool',icon:'\u2194'},{key:'fullmarketscan',label:'Full Market Scan',icon:'\u2316'},{key:'overnighthourly',label:'Overnight Hourly Activity',icon:'\u263E'},{key:'tradingzones',label:'World Trading Time Zones',icon:'\u25D1'},{key:'dktracker',label:'Leverage DK Tracker',icon:'\u2A4D'},{key:'s1h',label:'Stage 1: Measurement',type:'header'},{key:'objectives',label:'Objectives',icon:'\u25C9',indent:true},{key:'theproblem',label:'The Problem',icon:'\u26A0',indent:true},{key:'logic',label:'Core Logic',icon:'\u2261',indent:true},{key:'tradefinder',label:'Polygon Trade Finder',icon:'\u2315',indent:true},{key:'alpacafinder',label:'Alpaca Trade Finder',icon:'\u2726',indent:true},{key:'upload',label:'Verify Logic Data Upload',icon:'\u21E7',indent:true},{key:'main',label:'Cycles Analysis',icon:'\u2941',indent:true},{key:'optimal',label:'Daily Optimal TP% Finder',icon:'\u2605',indent:true},{key:'s1div',type:'divider'},{key:'s2h',label:'Stage 2: Optimization',type:'header'},{key:'adaptive',label:'Adaptive Optimization Logic',icon:'\u2699',indent:true},{key:'hourlyopt',label:'Hourly Optimal TP% Finder',icon:'\u2606',indent:true},{key:'s2div',type:'divider'},{key:'s3h',label:'Stage 3: Correlation',type:'header'},{key:'corrlogic',label:'Correlation Analysis Logic',icon:'\u2263',indent:true},{key:'features',label:'Features List',icon:'\u2630',indent:true},{key:'builddata',label:'Build Data Set',icon:'\u25B7',indent:true},{key:'corrfinder',label:'Correlation Finder',icon:'\u2726',indent:true},{key:'s3div',type:'divider'},{key:'s4h',label:'Stage 4: Prediction',type:'header'},{key:'predictlogic',label:'Prediction Logic',icon:'\u2263',indent:true},{key:'modelfinder',label:'ML Model Finder',icon:'\u2726',indent:true},{key:'predict',label:'Hourly TP% Predictor',icon:'\u2605',indent:true},{key:'s4div',type:'divider'},{key:'s5h',label:'Stage 5: Reinforcement Learning & AI Agents',type:'header'},{key:'aiagents',label:'Overview',icon:'\u2726',indent:true},{key:'s5div',type:'divider'},{key:'s6h',label:'Stage 6: Screening',type:'header'},{key:'oscscreener',label:'Stock Oscillation Screener',icon:'\u25CE',indent:true},{key:'closehighscreener',label:'Close To Swing High Screener',icon:'\u2934',indent:true},{key:'dailyswingscreener',label:'Daily Close To High Screener',icon:'\u2935',indent:true},{key:'dirbias',label:'Directional Bias & Streaks',icon:'\u2195',indent:true},{key:'recovery',label:'Recovery After Drop',icon:'\u21A9',indent:true},{key:'pullback',label:'Pullback After Rally',icon:'\u21AA',indent:true},{key:'zscore',label:'Mean Reversion Z-Score',icon:'\u2124',indent:true},{key:'squeeze',label:'Volatility Squeeze Detector',icon:'\u2B25',indent:true},{key:'rangepos',label:'52-Week Range Position',icon:'\u2195',indent:true},{key:'confluence',label:'Multi-Signal Confluence',icon:'\u2726',indent:true},{key:'volregime',label:'Volatility Regime Classification',icon:'\u25A3',indent:true},{key:'hourlyregime',label:'Hourly Volatility Regimes',icon:'\u2591',indent:true},{key:'cyclesim',label:'Cycle Simulator',icon:'\u21BB',indent:true},{key:'mfetracker',label:'MFE Tracker',icon:'\u2197',indent:true},{key:'overlapscreener',label:'Overlap Ratio Screener',icon:'\u2588',indent:true},{key:'extvol',label:'Extended Hours Activity',icon:'\u23F0',indent:true},{key:'ahprofile',label:'After-Hours Profile',icon:'\u223F',indent:true},{key:'unimembership',label:'Universe Membership',icon:'\u25CE',indent:true},{key:'hourlydata',label:'Hourly Data',icon:'\u23F2',indent:true},{key:'tradeanalysis',label:'Trade Analysis',icon:'\u25A3',indent:true},{key:'atranalysis',label:'Highest ATR %',icon:'\u25B2',indent:true},{key:'s6div',type:'divider'},{key:'s7h',label:'Stage 7: Live Analytics',type:'header'},{key:'mfedash',label:'MFE Dashboard',icon:'\u2605',indent:true},{key:'trueswing',label:'True Swing Analyzer',icon:'\u223F',indent:true},{key:'gridscanner',label:'Oscillation Candidate Scanner',icon:'\u25A6',indent:true},{key:'s7div',type:'divider'},{key:'s8h',label:'Stage 8: Forecasting',type:'header'},{key:'rangepredictor',label:'Range Predictor',icon:'\u2194',indent:true},{key:'volconcentration',label:'Volume Concentration',icon:'\u2585',indent:true},{key:'cycledensity',label:'Cycle Density Scanner',icon:'\u21BB',indent:true},{key:'cyclespeed',label:'Cycle Speed Analyzer',icon:'\u23F1',indent:true},{key:'gridplanner',label:'Oscillation Deployment Planner',icon:'\u25A8',indent:true},{key:'hourlyreturns',label:'Hourly Returns Heatmap',icon:'\u2600',indent:true},{key:'volstability',label:'Vol Stability Ranking',icon:'\u2261',indent:true},{key:'s8div',type:'divider'},{key:'s9h',label:'Stage 9: Dollar Volume Time',type:'header'},{key:'dvtlogic',label:'Dollar Volume Time Logic',icon:'\u2263',indent:true},{key:'dvtcalibrate',label:'Calibrate Thresholds',icon:'\u2699',indent:true},{key:'dvtbuilder',label:'Dollar Bar Builder',icon:'\u25A6',indent:true},{key:'dvtcompare',label:'Dollar vs Clock Comparison',icon:'\u2A4D',indent:true},{key:'dvtfeatures',label:'Dollar Features List',icon:'\u2630',indent:true},{key:'dvtbuild',label:'Build Dollar Data Set',icon:'\u25B7',indent:true},{key:'dvtcorr',label:'Dollar Correlation Finder',icon:'\u2726',indent:true},{key:'s9div',type:'divider'},{key:'s10h',label:'Stage 10: Chart Patterns',type:'header'},{key:'chartpatterns',label:'Chart Pattern Detection',icon:'\u25E2',indent:true},{key:'s10div',type:'divider'},{key:'sAh',label:'Stage A: Stock Classification',type:'header'},{key:'stockclass',label:'Vol \u00D7 Trend Regime Grid',icon:'\u25A6',indent:true},{key:'sAdiv',type:'divider'},{key:'sBh',label:'Stage B: Live Oscillation',type:'header'},{key:'opttpmin',label:'Optimal TP% · Minute Bars',icon:'\u25C9',indent:true},{key:'sBdiv',type:'divider'},{key:'batch',label:'Import Stock Data',icon:'\u25B6'},{key:'dbmanage',label:'Database Management',icon:'\u2630',indent:true},{key:'rawdata',label:'Download Raw Data',icon:'\u21E9',indent:true},{key:'source',label:'Source Code',icon:'\u2039\u203A'},{key:'alerting',label:'Alerting System',icon:'\u2709'},{key:'settings',label:'Settings',icon:'\u2699'},{key:'logout',label:'Logout',icon:'\u2192'}];
   if(showSplash)return <Splash onDone={function(){setShowSplash(false);try{sessionStorage.setItem('aq_auth','1');}catch(e){}window.scrollTo(0,0);}}/>;
   return <div style={{background:C.bg,minHeight:'100vh',fontFamily:F,color:C.txt,padding:'12px 14px 80px',position:'relative',maxWidth:devMaxW,margin:'0 auto',transition:'background 0.3s, max-width 0.25s ease'}}>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}>
@@ -40702,6 +41262,7 @@ function App(){
     {page==='eveningswing'&&<EveningSwingPage onBack={function(){setPage('home');}}/>}
     {page==='bandprediction'&&<BandPredictionPage onBack={function(){setPage('home');}}/>}
     {page==='cyclesreturns'&&<CyclesReturnsListPage onBack={function(){setPage('home');}}/>}
+    {page==='stockselection'&&<StockSelectionPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
     {page==='volrankings'&&<VolatilityRankingsPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
     {page==='narrowrange'&&<NarrowRangePage onBack={function(){setPage('home');}}/>}
     {page==='hiddenlevels'&&<HiddenLevelsPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
