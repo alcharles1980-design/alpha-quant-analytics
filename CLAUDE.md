@@ -1534,6 +1534,7 @@ every report keeps that; **this changes the page's tabs only** (the doc, `segmen
   the $1bn–5bn band.
 - The v720 checks on all five tabs (dates, sorting on Previous day / Today, definitions, no sideways scroll): 41 of 41 at 1280 and
   390 px. Recompute (`ss_check721.py`) on this build's payloads: 15,043 values, 0 mismatches. Phone screenshot: the tabs wrap to two rows.
+- **Live**, deployed v721 (commit `761ee88`): 41 of 41 at 390 px, including the band check against `segmented_lists`.
 
 FULL SWEEP: app_v720 → app_v721, banner v721, package.json 7.2.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
