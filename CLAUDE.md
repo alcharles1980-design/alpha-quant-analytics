@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v723 · Nov 25 2026
+**Status at last update:** v724 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -795,6 +795,12 @@ spin-offs and dividends: 242.68 → 227.12 (−6.4%). Dividend factors move olde
 leaves ATR% untouched and moves ATR$ negligibly. **Any statistic over a window (returns, true range, ATR,
 drawdown) should use `adjustment=all`.** Positive control: HON across Jun 26 → Jun 29.
 
+**`adjustment` takes a comma list, and `split,spin-off` is "prices as traded"** (measured Nov 25 2026, v724 audit): HON 242.39 on Jun 26
+(spin-off adjusted), TMUS 167.30 on Nov 24 (= the official close; `all` gives 166.13 because TMUS went ex-dividend on Nov 25), SNDK
+split-adjusted. `all` also removes dividends, so on an ex-date the previous close moves by the dividend, and a year's peak sits under
+the traded peak (53 of the 314 list names by more than 1%, bond ETFs 3–4%, BITO 5.7%). `split` alone leaves spin-offs raw: the cycles
+reports (`consist_report`, split-adjusted) show **HON Peak $496.08, From peak −57.1%** on Nov 24, a spin-off read as a crash.
+
 ### 5.1i `nrs_bars_daily` is not a clean daily-bar history (measured Sep 25 2026)
 
 - **Whole sessions missing:** Aug 17–26 2026 (8 sessions) and Sep 18 have **0 rows for every ticker**;
@@ -806,6 +812,12 @@ drawdown) should use `adjustment=all`.** Positive control: HON across Jun 26 →
   that is not a market holiday should show ~2,400.
 
 ### 5.4 Silent write failures
+
+- **A device fallback for a failed write must be queued and replayed, or the next load erases it** (v724). Stock Selection saved a
+  view to localStorage when the database refused ("saved on this device only"), and the next page load replaced the device's copy with
+  the database's: the view was gone. Queue the failed save / delete (`ss_views_pend` / `ss_views_gone`), let the device's copy win on
+  load, and replay the queue. **And an error set into state but missing from the list the page renders is no error message:**
+  `setSt('mcap', 'Share counts could not be loaded')` was set and never shown, because `statusLines` listed four other keys.
 
 - **A bulk insert whose rows carry different keys is refused whole (PostgREST PGRST102), and a failure count nobody reads is
   no check** (Nov 25 2026). `runSectorRefresh` put fund rows (price + `market_cap`) and price-only rows in one list; every
@@ -846,6 +858,12 @@ drawdown) should use `adjustment=all`.** Positive control: HON across Jun 26 →
   coercion, `"9" > "100"` and bar scaling breaks (v539).
 
 ### 5.6 Ordering and scoping bugs
+
+- **A page keeps what it loaded at open: anything keyed to "the finished sessions" must reload when that boundary moves** (v724).
+  Stock Selection loaded its daily history once. Opened at 3 pm Tue and resumed at 10 am Wed (a phone tab), the snapshot moved to
+  Wednesday while the history still ended on Monday: Today = Wed, Previous day = Mon, Close = Monday's, Daily return a two-day move,
+  no error. Compute the boundary on every live pull (pulls also run on `visibilitychange`) and make it a dependency of the history,
+  regime and analyst effects (`endKey`). Reproduce with a fake clock (`addInitScript` patching `Date`) plus an intercepted snapshot.
 
 - **A "previous day" defined as "the last finished session" becomes today at the cut-over** (v720). Stock Selection's Previous day
   true range read the last finished session, and sessions finish at 8 pm ET, so every evening it showed today's range under a
@@ -1061,6 +1079,12 @@ live app and inspect it:
   Options `/v1beta1/options/trades` requires `start=`, no `end=`, no `feed=`.
   Exchange codes are letters. IEX ≈ 2.5% of volume, stops printing when its book is
   quiet (observed ~4h stale), and can return `ap:0`.
+- **Alpaca daily bars: `v`, `n` and `vw` cover 4 am–8 pm, `h` / `l` / `c` the regular session** (measured Nov 25 2026 on 8 names for
+  24 Nov: daily `v` = the sum of 1-minute bars 4:00–20:00 to 0–2%, 10–50% more than 9:30–16:00; v714 measured the high / low). Say
+  "4 am–8 pm" for volume and trades, "regular session" for high, low and close.
+- **Early closes need the calendar, not a 4 pm constant** (v724). `/v2/calendar` is on the trading API: through `alpaca-proxy` with no
+  `X-Alpaca-Base` header. It gives each session's close ('13:00' on 27 Nov and 24 Dec 2026; 26 Nov absent). With 4 pm hard-coded,
+  1–4 pm on those days took the previous session as "Close".
 - **Alpaca's 1Week / 1Month bars carry a `vw` that is not the true VWAP of their sessions** (measured Nov 23 2026,
   v706). Shares and trade counts equal the daily sums exactly, but `v * vw` is off by 0.1-1.7% (NVDA Aug -0.11%, SNXX Oct
   +0.36%); the sum of every 1-minute bar's dollars agrees with the sum of daily `v * vw` to 0.02-0.04%. **For dollar volume
@@ -1453,7 +1477,9 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v723** (Nov 25 2026): Stock Selection's Standard view adds **Avg daily $ volume (5 days)**, **(3 days)** and **Previous day $ volume** (dated) after the 20-day average, and every $ volume shows **1 decimal** ($46.5bn). See the v723 entry. **v722** (Nov 25 2026): Stock Selection's quick links after the ticker are **14 px squares** (Y, ↗, ⇩) and **Market cap shows 1 decimal** ($5.1tn, $987.6bn). See the v722 entry. **v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
+**Current: v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
+skipped a session when left open overnight), knows early closes, keeps views saved during an outage, reports a failed share-count read,
+and its volume definitions say 4 am–8 pm. Three decisions are open in §10. See the v724 entry. **v723** (Nov 25 2026): Stock Selection's Standard view adds **Avg daily $ volume (5 days)**, **(3 days)** and **Previous day $ volume** (dated) after the 20-day average, and every $ volume shows **1 decimal** ($46.5bn). See the v723 entry. **v722** (Nov 25 2026): Stock Selection's quick links after the ticker are **14 px squares** (Y, ↗, ⇩) and **Market cap shows 1 decimal** ($5.1tn, $987.6bn). See the v722 entry. **v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
 **All** (314), so a name appears only in its own band. See the v721 entry. **v720** (Nov 25 2026): Stock Selection's Standard view carries the **ATR ladder ATR14 / ATR5 / ATR3 / Previous day /
 Today's true range**, the last two with their **day and date under the header**; "Previous day" now means the session before
 Today's (it used to be the last finished session, i.e. today itself after 8 pm). See the v720 entry. **v719** (Nov 25 2026): Stock Selection & Opportunities opens with **Market cap** (shares × the live Last) and the
@@ -1509,6 +1535,50 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v724 — Stock Selection audit: history reloads after each session, early closes, offline views, silent errors (Nov 25 2026)
+
+**User request** (25 Nov, 00:38 ET): "everything so far on this page and look for any errors and bugs and flaws."
+
+**Method.** Every line of the page read against what each column claims; each suspected flaw then reproduced on the live v723 page
+before it was fixed, and the same probe rerun on the fix. Values checked independently: the 16,299-value recompute (`ss_check723.py`,
+now also after the fix) and, new, the analyst and regime columns against SQL (`yahoo_ratings`, `tipranks_cache` jsonb with the 14-day rule,
+`cached_regime_labels`): **3,301 values, 0 mismatches** (Yahoo 243, TipRanks 127, regime 307 names). ADR market caps checked by share
+count (TSM 5.19bn ADS, BABA 2.49bn, SHEL 2.82bn, PBR 6.44bn: right). Leading-bar drop rule: only HONA (when-issued prints), as intended.
+
+**Fixed (each reproduced on live v723 first):**
+- **A page left open skipped a session** (lesson §5.6). Loaded Tue 3 pm, resumed Wed 10 am (fake clock + Wednesday's snapshot):
+  Previous day = Mon 23 Nov, Close = Monday's $349.08 instead of Tuesday's $354.07, Daily return +2.44% instead of +1.00%. Now
+  `endKey` (`ssEnd()`: today until 8 pm ET, then tomorrow) is recomputed on every 30 s pull and on `visibilitychange`; the daily history,
+  regime labels and analysts reload when it moves. Same probe on v724: history reloaded (13 requests), Previous day Tue 24 Nov, Close
+  $354.07, Daily return +1.00%.
+- **Early closes** (Fri 27 Nov and Thu 24 Dec, 1 pm). "Close" assumed 4 pm, so from 1 to 4 pm it stayed on the previous session and Change
+  since close showed the whole day. Now the session's close time comes from Alpaca's market calendar (`/v2/calendar`, trading API through
+  the proxy, `cal` state, `ssRow(..., CAL)`); if the calendar cannot be read the page says so and keeps 4 pm. Probe (Fri 27 Nov 2:30 pm,
+  synthetic snapshot): live v723 Close = Wednesday's, Change +1.30%; v724 Close = Friday's 1 pm close, +0.30%; 12:30 pm: previous
+  session's in both; calendar refused: message shown, 4 pm fallback.
+- **A view saved during a database outage was lost on the next load** (lesson §5.4; the database freezes nightly, §10). Failed saves and
+  deletes are now queued on the device and replayed when the page opens; the device's copy wins meanwhile. Probe: save with writes
+  refused → reopen: v723 view gone; v724 view kept and written (1 POST); a delete made offline stays deleted (DELETE replayed). Test rows
+  removed; `stock_selector_views` empty after.
+- **A failed share-count read was silent** (`'mcap'` and the new `'cal'` were missing from `statusLines`). Probe with
+  `market_universe_full` refused: v723 no message; v724 "Share counts could not be loaded".
+- **Definitions corrected** (measured, §5.9): Volume / $ volume / Trades (latest session) and the $ volume averages cover **4 am–8 pm**,
+  not the regular session (daily `v` = 1-minute bars 4:00–20:00; 10–50% above 9:30–16:00). Close, Day high / low and Today's true range
+  say "the close" (1 pm on early-close days). The intro says the daily figures reload after each session.
+- **Band sort:** descending now puts the biggest band first (was $500m–1bn first).
+
+**Found, not changed (decisions in §10):** the lists are still the 30 Oct snapshot (69 of 314 names now outside their band; the cycles
+page has used weekly-rebuilt lists since); the page's dividend-adjusted prices (Close on an ex-date and Peak differ from traded prices);
+the cycles reports carry six inverse ETFs and HON's spin-off as a −57% drawdown. Not yet observed: what the snapshot's daily bar holds
+during pre-market.
+
+**Verified** (new build at the live origin, real data, other writes blocked 0, page errors 0): the four probes above (stale history,
+early close ×3, offline views + share-count message, band sort + definitions at 390 px: 9 of 9); v723 suite 29 of 29 at 1280 and 390;
+v722 suite 0 failures; v721 suite all pass except its hard-coded Standard order (changed by design in v723); recompute 16,299 values, 0
+mismatches.
+
+FULL SWEEP: app_v723 → app_v724, banner v724, package.json 7.2.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v723 — Stock Selection: $ volume ladder 20 / 5 / 3 days and previous day; $ volumes to 1 decimal (Nov 25 2026)
 
@@ -4779,6 +4849,18 @@ check the code, not the market.
 ---
 
 ## 10. Known open items
+
+> **NEW (Nov 25 2026) — three decisions from the Stock Selection audit (v724), waiting for the user:**
+> 1. **The four lists are frozen at the 30 Oct snapshot.** `segmented_lists` = `adv_tier_lists` at its latest `snapshot_date`, and only
+>    2026-10-30 exists: nothing refreshes it. The cycles page builds its own lists each Saturday (latest 20 Nov): $10bn swaps INTC for
+>    AVGO, $5bn has 26 names (30 Oct: 21), $500m 358 (314; 63 new, 19 gone). On Stock Selection 69 of 314 names are outside their band by
+>    current 20-day ADV, 24 now under $500m (MDT $0.82bn in the $1bn–5bn band; VOO $7.1bn in it too).
+> 2. **Price basis.** Stock Selection uses `adjustment=all` (dividends removed): Close on an ex-date is not the official close (TMUS,
+>    NEM, SPGI on 25 Nov) and Peak sits up to 3–6% under the traded peak for payers. The cycles reports use `split` (HON's spin-off reads
+>    as −57%). `split,spin-off` (§5.1h) would give both pages traded prices with spin-offs handled.
+> 3. **The cycles reports include inverse ETFs** (SOXS, SQQQ, PSQ, QID, RWM, NVD in the day / 5- / 22-session / 52-week reports of
+>    20–24 Nov), against the standing rule. Their list builder does not apply `adv_list_exclusions`.
+> Also to check: during pre-market (4–9:30 am ET), whether the snapshot's `dailyBar` is still the previous session or a new day's.
 
 > **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706, full-screen zoom v712) is phase 1 of 3.** Phase 1b, Export PDF
 > of the page as drawn (vector, in the browser), shipped in v716. Still to build: (2) a server job that runs the lab's `engine/flow.py` per ticker and stores

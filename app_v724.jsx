@@ -16787,13 +16787,13 @@ var SS_COLS=[
   {k:'trades20l',h:'Avg daily trades (list snapshot)',g:'List',f:'int',d:'20-day average number of trades a day at the lists’ snapshot.'},
   {k:'last',h:'Last',g:'Live price and day move',f:'last',d:'The latest trade: the newer of the consolidated tape (4 am–8 pm ET) and Blue Ocean (overnight, 8 pm–4 am). Greyed when older than 5 minutes. Refreshed every 30 s.'},
   {k:'lastt',h:'Last trade time',g:'Live price and day move',f:'lastt',d:'When the latest trade printed (ET), with "overnight" for a Blue Ocean print.'},
-  {k:'close',h:'Close',g:'Live price and day move',f:'px',d:'The latest official 4 pm close before the last trade (today’s after 4 pm, otherwise the previous session’s).'},
-  {k:'since',h:'Change since close',g:'Live price and day move',f:'sp1',d:'Last vs Close, in %. During regular hours this is the day’s move; after 4 pm it is the after-hours and overnight move.'},
+  {k:'close',h:'Close',g:'Live price and day move',f:'px',d:'The latest official close before the last trade (4 pm, or 1 pm on an early-close day such as the day after Thanksgiving): today’s once the market has closed, otherwise the previous session’s.'},
+  {k:'since',h:'Change since close',g:'Live price and day move',f:'sp1',d:'Last vs Close, in %. During regular hours this is the day’s move; after the close it is the after-hours and overnight move.'},
   {k:'sinced',h:'Change since close $',g:'Live price and day move',f:'susd',d:'Last minus Close, in dollars.'},
   {k:'dayret',h:'Daily return',g:'Live price and day move',f:'sp1',d:'The latest regular session’s close (live while it trades) vs the session before.'},
   {k:'open',h:'Open',g:'Live price and day move',f:'px',d:'Opening price of the latest regular session.'},
-  {k:'hi',h:'Day high',g:'Live price and day move',f:'px',d:'High of the latest regular session (9:30 am–4 pm).'},
-  {k:'lo',h:'Day low',g:'Live price and day move',f:'px',d:'Low of the latest regular session (9:30 am–4 pm).'},
+  {k:'hi',h:'Day high',g:'Live price and day move',f:'px',d:'High of the latest regular session (9:30 am to the close).'},
+  {k:'lo',h:'Day low',g:'Live price and day move',f:'px',d:'Low of the latest regular session (9:30 am to the close).'},
   {k:'gap',h:'Gap',g:'Live price and day move',f:'sp1',d:'The latest session’s open vs the previous close.'},
   {k:'drange',h:'Day’s range',g:'Live price and day move',f:'p2',d:'(Day high − Day low) ÷ the previous close. Unlike true range it leaves out a gap from the previous close.'},
   {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid: the newer of the consolidated and Blue Ocean quotes. Greyed when older than 5 minutes.'},
@@ -16804,7 +16804,7 @@ var SS_COLS=[
   {k:'atr5',h:'ATR5',g:'Volatility',f:'p2',d:'The same over the last 5 finished sessions (about a week).'},
   {k:'atr3',h:'ATR3',g:'Volatility',f:'p2',d:'The same over the last 3 finished sessions.'},
   {k:'trprev',h:'Previous day true range',g:'Volatility',f:'p2',dk:'trprevDate',d:'How far the price travelled in the session before today’s (its day and date are under the header): from the lower of that day’s low and the close before it to the higher of its high and that close, as % of that close.'},
-  {k:'tr',h:'Today’s true range',g:'Volatility',f:'p2',dk:'trDate',d:'How far the price has travelled in the latest session (today’s once it trades, live until 4 pm; its day and date are under the header): from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close, as % of the previous close. A gap from the previous close counts.'},
+  {k:'tr',h:'Today’s true range',g:'Volatility',f:'p2',dk:'trDate',d:'How far the price has travelled in the latest session (today’s once it trades, live until the close; its day and date are under the header): from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close, as % of the previous close. A gap from the previous close counts.'},
   {k:'atr14d',h:'ATR14 $',g:'Volatility',f:'usd',d:'Average true range of the last 14 finished sessions, in dollars.'},
   {k:'atr5d',h:'ATR5 $',g:'Volatility',f:'usd',d:'The same over 5 sessions, in dollars.'},
   {k:'atr3d',h:'ATR3 $',g:'Volatility',f:'usd',d:'The same over 3 sessions, in dollars.'},
@@ -16836,14 +16836,14 @@ var SS_COLS=[
   {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
   {k:'fromlow',h:'From 52-week low',g:'Trend and position',f:'sp1',d:'Last ÷ the lowest close of the last 52 weeks − 1.'},
   {k:'mcap',h:'Market cap',g:'Size and liquidity',f:'cap',d:'Shares outstanding × Last, so it moves with the price. Companies: every share class (Polygon’s whole-company count, read each night). Funds: the fund’s shares × Last, i.e. the fund’s size (about its net assets). Greyed when the share count is more than 10 days old; a dash when Polygon has none (SNXX).'},
-  {k:'adv20',h:'Avg daily $ volume (20 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP) over the last 20 finished sessions (a session is finished at 8 pm ET): the lists’ ADV20 rule, current rather than at the snapshot.'},
-  {k:'adv5',h:'Avg daily $ volume (5 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP) over the last 5 finished sessions.'},
-  {k:'adv3',h:'Avg daily $ volume (3 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP) over the last 3 finished sessions.'},
-  {k:'dvprev',h:'Previous day $ volume',g:'Size and liquidity',f:'big',dk:'dvprevDate',d:'$ traded (shares × VWAP) in the session before today’s (its day and date are under the header): the same day as Previous day true range.'},
-  {k:'tr20',h:'20-day avg trades',g:'Size and liquidity',f:'int',d:'Average trades a day over the same 20 finished sessions.'},
-  {k:'vol',h:'Volume (latest session)',g:'Size and liquidity',f:'int',d:'Shares traded in the latest regular session (so far, while it trades).'},
-  {k:'dvol',h:'$ volume (latest session)',g:'Size and liquidity',f:'big',d:'Shares × VWAP for the latest regular session.'},
-  {k:'ntr',h:'Trades (latest session)',g:'Size and liquidity',f:'int',d:'Number of trades in the latest regular session.'},
+  {k:'adv20',h:'Avg daily $ volume (20 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 20 finished sessions (a session is finished at 8 pm ET): the lists’ ADV20 rule, current rather than at the snapshot.'},
+  {k:'adv5',h:'Avg daily $ volume (5 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 5 finished sessions.'},
+  {k:'adv3',h:'Avg daily $ volume (3 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 3 finished sessions.'},
+  {k:'dvprev',h:'Previous day $ volume',g:'Size and liquidity',f:'big',dk:'dvprevDate',d:'$ traded (shares × VWAP, 4 am–8 pm ET) in the session before today’s (its day and date are under the header): the same day as Previous day true range.'},
+  {k:'tr20',h:'20-day avg trades',g:'Size and liquidity',f:'int',d:'Average trades a day (4 am–8 pm ET) over the same 20 finished sessions.'},
+  {k:'vol',h:'Volume (latest session)',g:'Size and liquidity',f:'int',d:'Shares traded in the latest session, 4 am–8 pm ET: pre-market, regular hours and after-hours (so far, while it trades). The overnight session is not included.'},
+  {k:'dvol',h:'$ volume (latest session)',g:'Size and liquidity',f:'big',d:'Shares × VWAP for the latest session, 4 am–8 pm ET.'},
+  {k:'ntr',h:'Trades (latest session)',g:'Size and liquidity',f:'int',d:'Number of trades in the latest session, 4 am–8 pm ET.'},
   {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',d:'$ volume (latest session) ÷ the average $ volume of the 20 sessions before it. Not adjusted for the time of day: during the session it is the share done so far.'},
   {k:'yr',h:'Analyst rating (#)',g:'Analysts',f:'rating',d:'Yahoo consensus rating and number of ratings, from the app’s periodic snapshot; "fund" for funds.'},
   {k:'ytg',h:'Avg target',g:'Analysts',f:'px',d:'Yahoo average price target.'},
@@ -16857,6 +16857,9 @@ var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
   cols:['mcap','adv20','adv5','adv3','dvprev','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
+// v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
+// history, regime labels and analysts reload, so a page left open overnight does not skip the session that finished.
+function ssEnd(){var n=cxEt(Date.now());return n.min>=1200?cxAddDays(n.date,1):n.date;}
 // True range, in plain words (shown above the column definitions whenever a true-range or ATR column is on screen)
 var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 14, 5 or 3 sessions: the size of a typical day.';
 
@@ -16895,7 +16898,7 @@ function ssHist(bars){
 }
 
 // Every column value for one list name. H = ssHist output, L = live {trade, quote, snap}, Y/T = analyst rows, G = regime row.
-function ssRow(base,H,L,Y,T,G,M){
+function ssRow(base,H,L,Y,T,G,M,CAL){
   var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};
   var nH=H.c.length,lastH=nH?H.c[nH-1]:null,sn=L.snap||null,dB=sn&&sn.dailyBar,pB=sn&&sn.prevDailyBar;
   var dDate=dB&&dB.t?cxEt(Date.parse(dB.t)).date:null;
@@ -16910,7 +16913,9 @@ function ssRow(base,H,L,Y,T,G,M){
   // Close = the latest official 4 pm close before the last trade
   // (no live trade: Last is the latest close, treated as inside its own session, so the returns count back from the one before)
   var iRef=null;
-  if(tr&&dDate&&iD>=0){iRef=tr.t>=Date.parse(etIso(dDate,16,0,0))?iD:iD-1;}
+  // v724: the session's real close time (13:00 on early-close days) from the market calendar, 4 pm when it is not known
+  var cc=(CAL&&CAL[dDate])||'16:00';
+  if(tr&&dDate&&iD>=0){iRef=tr.t>=Date.parse(etIso(dDate,+cc.slice(0,2),+cc.slice(3,5),0))?iD:iD-1;}
   else if(cl.length){iRef=cl.length-2;}
   var close=tr?(iRef!=null&&iRef>=0?cl[iRef]:null):(cl.length?cl[cl.length-1]:null);row.close=close;
   row.since=tr&&close?(last/close-1)*100:null;row.sinced=tr&&close?last-close:null;
@@ -16976,7 +16981,7 @@ function ssSortVal(row,k){
   if(k==='reg')return SS_REG.hasOwnProperty(row.reg)?SS_REG[row.reg]:null;
   if(k==='regs')return row.regs==='up'?2:row.regs==='steady'?1:row.regs==='down'?0:null;
   if(k==='yr'||k==='trr'){var v=row[k];return SS_RATE.hasOwnProperty(v)?SS_RATE[v]*1000+(+row[k+'n']||0):null;}
-  if(k==='toplist')return row.toplistO;
+  if(k==='toplist')return row.toplistO!=null?5-row.toplistO:null;   // v724: descending = the biggest band first
   if(k==='lastt')return row.lastMs;
   return row[k];
 }
@@ -17002,6 +17007,8 @@ function StockSelectionPage(p){
   var s17=useState(false),viewsLocal=s17[0],setViewsLocal=s17[1]; // true = the database was unreachable, views kept on this device
   var s18=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s18[0],setWinW=s18[1];
   var s19=useState(null),mu=s19[0],setMu=s19[1];                // {rows:{ticker: market_universe_full row}} or {err}
+  var s20=useState(ssEnd),endKey=s20[0],setEndKey=s20[1];       // v724: end of the finished history; moves at 8 pm ET
+  var s21=useState(null),cal=s21[0],setCal=s21[1];              // v724: {date: 'HH:MM' close} from Alpaca's market calendar
   var reqRef=useRef(0);
   var phone=winW<760;
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
@@ -17030,7 +17037,7 @@ function StockSelectionPage(p){
   useEffect(function(){if(!tickers.length)return;if(!p.alpKey||!p.alpSecret){setSt('bars','Waiting for the Alpaca keys…');return;}
     var my=++reqRef.current;setHist(null);
     (async function(){try{
-      var nowEt=cxEt(Date.now()),END=nowEt.min>=1200?cxAddDays(nowEt.date,1):nowEt.date,start=cxAddDays(END,-430);
+      var END=endKey,start=cxAddDays(END,-430);
       var endIso=new Date(Date.parse(etIso(END,0,0,0))-60000).toISOString(),chunks=[],bySym={},nBars=0;
       for(var b0=0;b0<tickers.length;b0+=50)chunks.push(tickers.slice(b0,b0+50));
       var next=0,done=0;
@@ -17048,15 +17055,16 @@ function StockSelectionPage(p){
       var H={},noBars=[];tickers.forEach(function(tk){var arr=(bySym[tk]||[]).filter(function(bb){return cxEt(Date.parse(bb.t)).date<END;})
         .sort(function(a,c){return a.t<c.t?-1:(a.t>c.t?1:0);});if(!arr.length)noBars.push(tk);H[tk]=ssHist(arr);});
       var lastD=null;tickers.forEach(function(tk){var dd=H[tk].d;if(dd.length&&(!lastD||dd[dd.length-1]>lastD))lastD=dd[dd.length-1];});
-      H.__meta={lastD:lastD,bars:nBars,noBars:noBars,stale:tickers.filter(function(tk){var dd=H[tk].d;return dd.length&&dd[dd.length-1]<lastD;})};
+      H.__meta={end:END,lastD:lastD,bars:nBars,noBars:noBars,stale:tickers.filter(function(tk){var dd=H[tk].d;return dd.length&&dd[dd.length-1]<lastD;})};
       try{window.__ssHist=H;}catch(e1){}
       setHist(H);setSt('bars','');
     }catch(ex){if(my===reqRef.current)setSt('bars','Daily bars could not be loaded ('+ex.message+').');}})();
-  },[tickers,p.alpKey,p.alpSecret,reload]);
+  },[tickers,p.alpKey,p.alpSecret,reload,endKey]);
 
   // ---- live: SIP snapshots + Blue Ocean latest trade and quote; the newer of each. Every 30 s while visible. ----
   useEffect(function(){if(!tickers.length||!p.alpKey||!p.alpSecret)return;var dead=false;
     var pull=async function(){if(typeof document!=='undefined'&&document.hidden)return;
+      setEndKey(ssEnd());
       var groups=[];for(var g0=0;g0<tickers.length;g0+=100)groups.push(tickers.slice(g0,g0+100));
       var snaps={},btr={},bq={},fails=0;
       await Promise.all(groups.map(function(gr){var sy=encodeURIComponent(gr.join(','));
@@ -17096,7 +17104,7 @@ function StockSelectionPage(p){
     Promise.all([sbAll('cached_regime_labels?select=*&order=ticker'),fetch(SB_URL+'/rest/v1/cached_regime_meta?id=eq.1&select=*',{headers:sbH()}).then(function(rs){return rs.ok?rs.json():[];})])
       .then(function(x){if(dead)return;var m={};x[0].forEach(function(r0){m[r0.ticker]=r0;});setRegm({rows:m,meta:x[1][0]||null});})
       .catch(function(ex){if(!dead)setRegm({err:ex.message});});
-    return function(){dead=true;};},[reload]);
+    return function(){dead=true;};},[reload,endKey]);
 
   // ---- analysts: the app's own Yahoo and TipRanks snapshots. They change once a day at most, and the TipRanks JSON is heavy
   // (~55 KB a row) on this small database, so the result is kept on the device for 6 hours; Refresh reads them again. ----
@@ -17135,29 +17143,56 @@ function StockSelectionPage(p){
       setAnl(res);if(!errs.length)ssLs('ss_anl',res);
       setSt('anl',errs.length?'Analyst data: could not read '+errs.join('; ')+'.':'');
     })();
-    return function(){dead=true;};},[tickers,reload]);
+    return function(){dead=true;};},[tickers,reload,endKey]);
+
+  // ---- v724: market calendar (Alpaca trading API through the proxy, no X-Alpaca-Base): early closes ----
+  useEffect(function(){if(!p.alpKey||!p.alpSecret)return;var dead=false;
+    fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':'/v2/calendar?start='+cxAddDays(endKey,-21)+'&end='+cxAddDays(endKey,7)}})
+      .then(function(rs){if(!rs.ok)throw new Error('HTTP '+rs.status);return rs.json();})
+      .then(function(arr){if(dead)return;var m={};(Array.isArray(arr)?arr:[]).forEach(function(x){if(x&&x.date&&/^\d\d:\d\d$/.test(x.close||''))m[x.date]=x.close;});
+        if(!Object.keys(m).length)throw new Error('empty answer');setCal(m);setSt('cal','');})
+      .catch(function(ex){if(!dead){setCal({});setSt('cal','Market calendar could not be loaded ('+ex.message+'): an early close (1 pm) is treated as 4 pm.');}});
+    return function(){dead=true;};},[endKey,p.alpKey,p.alpSecret,reload]);
 
   // ---- saved views: the database first, a localStorage copy as the fallback ----
   var applyViews=function(arr,selId){setViews(arr);var pick=null;arr.forEach(function(v){if(v.id===selId)pick=v;});
     setWork(JSON.parse(JSON.stringify(pick||SS_STD)));};
+  // v724: a save or delete the database refused is queued on this device (ss_views_pend / ss_views_gone) and done the next time the
+  // page opens; until then the device's copy wins. Before, the next load replaced the device's copy with the database's and a view
+  // saved during an outage was lost.
+  var viewPost=async function(v){try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?on_conflict=id',{method:'POST',
+      headers:sbH({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),
+      body:JSON.stringify({id:v.id,name:v.name,cols:v.cols,sort:v.sort||null,updated_at:v.updated_at||new Date().toISOString()})});
+      if(!rs.ok)return 'HTTP '+rs.status;var back=await rs.json();return back&&back.length?null:'nothing saved';}catch(ex){return ex.message||'no answer';}};
+  var viewDel=async function(id){try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:sbH()});
+      return rs.ok?null:'HTTP '+rs.status;}catch(ex){return ex.message||'no answer';}};
+  var qAdd=function(key,id){var a=ssLs(key)||[];if(a.indexOf(id)<0)a.push(id);ssLs(key,a);};
+  var qDel=function(key,id){ssLs(key,(ssLs(key)||[]).filter(function(x){return x!==id;}));};
   useEffect(function(){var sel=ssLs('ss_view');
-    sbAll('stock_selector_views?select=id,name,cols,sort,updated_at&order=created_at').then(function(rows){ssLs('ss_views',rows);setViewsLocal(false);applyViews(rows,sel);})
+    sbAll('stock_selector_views?select=id,name,cols,sort,updated_at&order=created_at').then(async function(rows){
+      var loc=ssLs('ss_views')||[],pend=ssLs('ss_views_pend')||[],gone=ssLs('ss_views_gone')||[];
+      var mine=loc.filter(function(v){return pend.indexOf(v.id)>=0&&gone.indexOf(v.id)<0;});
+      var out=rows.filter(function(r){return gone.indexOf(r.id)<0&&pend.indexOf(r.id)<0;}).concat(mine);
+      ssLs('ss_views',out);applyViews(out,sel);
+      var left=0;
+      for(var i=0;i<mine.length;i++){if(await viewPost(mine[i]))left++;else qDel('ss_views_pend',mine[i].id);}
+      for(var j=0;j<gone.length;j++){if(await viewDel(gone[j]))left++;else qDel('ss_views_gone',gone[j]);}
+      setViewsLocal(left>0);})
       .catch(function(){setViewsLocal(true);applyViews(ssLs('ss_views')||[],sel);});},[]);
   var saved=React.useMemo(function(){if(!work||work.builtin)return SS_STD;var f=null;(views||[]).forEach(function(v){if(v.id===work.id)f=v;});return f;},[views,work]);
   var dirty=!!(work&&saved&&JSON.stringify({c:work.cols,s:work.sort||null})!==JSON.stringify({c:saved.cols,s:saved.sort||null}));
   var putView=async function(v){var body={id:v.id,name:v.name,cols:v.cols,sort:v.sort||null,updated_at:new Date().toISOString()};
     var arr=(views||[]).filter(function(x){return x.id!==v.id;}).concat([body]);
-    try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?on_conflict=id',{method:'POST',
-        headers:sbH({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),body:JSON.stringify(body)});
-      if(!rs.ok)throw new Error('HTTP '+rs.status);var back=await rs.json();if(!back||!back.length)throw new Error('nothing saved');
-      setViewsLocal(false);setViewMsg('Saved “'+v.name+'”.');}
-    catch(ex){setViewsLocal(true);setViewMsg('Saved “'+v.name+'” on this device only: the database did not answer ('+ex.message+').');}
+    var err=await viewPost(body);
+    if(!err){qDel('ss_views_pend',v.id);setViewsLocal(false);setViewMsg('Saved “'+v.name+'”.');}
+    else{qAdd('ss_views_pend',v.id);setViewsLocal(true);setViewMsg('Saved “'+v.name+'” on this device: the database did not answer ('+err+'). It is written there the next time the page opens.');}
     // keep the saved order (by creation) stable: replace in place when it existed
     var ord=(views||[]).map(function(x){return x.id;}),out=arr.sort(function(a,b){var ia=ord.indexOf(a.id),ib=ord.indexOf(b.id);return (ia<0?1e9:ia)-(ib<0?1e9:ib);});
     setViews(out);ssLs('ss_views',out);ssLs('ss_view',v.id);setWork(JSON.parse(JSON.stringify(body)));};
   var delView=async function(){if(!work||work.builtin)return;var id=work.id,nm=work.name;
-    try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:sbH()});if(!rs.ok)throw new Error('HTTP '+rs.status);setViewMsg('Deleted “'+nm+'”.');}
-    catch(ex){setViewsLocal(true);setViewMsg('Deleted “'+nm+'” on this device; the database did not answer ('+ex.message+').');}
+    qDel('ss_views_pend',id);var err=await viewDel(id);
+    if(!err){qDel('ss_views_gone',id);setViewMsg('Deleted “'+nm+'”.');}
+    else{qAdd('ss_views_gone',id);setViewsLocal(true);setViewMsg('Deleted “'+nm+'” on this device: the database did not answer ('+err+'). It is deleted there the next time the page opens.');}
     var out=(views||[]).filter(function(x){return x.id!==id;});setViews(out);ssLs('ss_views',out);ssLs('ss_view','std');setWork(JSON.parse(JSON.stringify(SS_STD)));setConfirmDel(false);};
   var pickView=function(id){var v=id==='std'?SS_STD:null;(views||[]).forEach(function(x){if(x.id===id)v=x;});if(!v)return;
     setWork(JSON.parse(JSON.stringify(v)));ssLs('ss_view',id);setNameBox(null);setConfirmDel(false);setViewMsg(null);};
@@ -17168,9 +17203,9 @@ function StockSelectionPage(p){
     lists.rows.forEach(function(x){if(top[x.ticker]==null||x.list_order<top[x.ticker])top[x.ticker]=x.list_order;
       if(!base[x.ticker])base[x.ticker]={ticker:x.ticker,name:x.name,type:x.asset_type,typeL:SS_TYPE[x.asset_type]||x.asset_type,adv20l:x.adv20_notional!=null?+x.adv20_notional:null,trades20l:x.avg20_trades!=null?+x.avg20_trades:null};});
     var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
-      out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk]);});
+      out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk],cal);});
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,hist,live,anl,regm,mu]);
+    return out;},[lists,hist,live,anl,regm,mu,cal]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
@@ -17254,7 +17289,7 @@ function StockSelectionPage(p){
   var lefts=[0,30],stockW=100;   // v722: room for the ticker plus three 14 px squares (GOOGL needs 93.5 px)
   var lsMeta=lists&&lists.meta||{},hm=hist&&hist.__meta;
   var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','bars','live','anl'].map(function(k){return stat[k];}).filter(Boolean);
+  var statusLines=['lists','bars','live','mcap','cal','anl'].map(function(k){return stat[k];}).filter(Boolean);
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
@@ -17264,7 +17299,8 @@ function StockSelectionPage(p){
     <div style={{color:C.txtDim,fontSize:10,fontFamily:F,marginBottom:8,lineHeight:1.6,maxWidth:980}}>
       The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn, $1bn–5bn, $500m–1bn), or All,
       with the columns you choose. Pick columns, put them in order and rename their headers under
-      <b> Columns</b>; save the set as a view. Prices refresh every 30 s; everything else loads when the page opens.
+      <b> Columns</b>; save the set as a view. Prices refresh every 30 s; the daily figures, regime labels and analyst ratings load when the
+      page opens and again by themselves after each session finishes (8 pm ET).
     </div>
 
     <div data-testid="ss-views" style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:8,padding:'8px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8}}>
