@@ -569,6 +569,11 @@ feature dropped entirely.
   Seen live on 22 Nov: a one-scan delete returned `57014 canceling statement due to statement timeout`. **Retention belongs
   in a pg_cron job** (runs as the owner, no 3 s limit, a failure shows in `cron.job_run_details` and in `system-check`),
   and it should **raise if the table still holds more than it should** afterwards. Job 91 `cleanup_chop_screener` does both.
+- **`INSERT ... ON CONFLICT DO UPDATE ... WHERE <changed>` still writes every conflicting row** (Nov 25 2026). Postgres locks each
+  conflicting row even when the WHERE is false, and the lock dirties the page and writes WAL. The three `upsert_*_actives` skip
+  unchanged rows this way, and still write 2.1-2.6 MB of WAL per call (pre-market 252 MB, overnight 244 MB, after-market 173 MB a
+  day, measured in `pg_stat_statements`), most of it the whole database's daily writing. To skip a row for real, drop it from the
+  `select` before the insert (anti-join against the stored values); not done yet (§10).
 - **A throttle on one code path is not a throttle** (v699, Oct 30 2026). Stocks at a Glance had a
   careful 2.5 s sequential TipRanks batch, used when a list opened, while **bulk add** called the
   fetcher once per pasted ticker with no gap. A 146-ticker paste sent ~60 requests in 20 s, TipRanks
@@ -1338,6 +1343,12 @@ A minute-by-minute simulation over Oct 19–Nov 16 2026 and Mar 1–22 2027 conf
 **`median-aftermarket` also had a real bug:** it passed *yesterday's* ET date, written as if 00:15 UTC
 were already the next ET day. So it was a no-op every Tuesday and otherwise recomputed a session that
 could not have changed. It now rebuilds today's session.
+
+**`chop-price-hourly` (job 18) runs only on weekdays 04:00-19:00 ET** (Nov 25 2026). Its prices come from Polygon's snapshot, which
+has no overnight trading, and `update_chop_live_prices` rewrites every row of the scan (~2,400 TOAST-heavy rows, 3.5 MB of WAL, 3.3 s)
+on each call, so the 20:00-04:00 and weekend runs rewrote unchanged prices: about half its 25 runs a day. Same guard pattern as the ET
+jobs (`where isodow between 1 and 5 and ET hour between 4 and 19`); jobs 19 (17:30 ET) and 20 (20:02 ET) still take the close. The Holy
+Grail page shows a price as live only if stamped within 2 h, so from ~22:00 ET to 04:00 ET it reads "as of 20:02" (amber), which is true.
 
 **Already DST-safe, deliberately untouched:** `overnight-level-scan` (gates on the ET hour; cron
 `*/2 0-9`), the `nvda-switch-*` jobs (dual UTC hours by design; the function checks New York time and
@@ -4555,6 +4566,14 @@ check the code, not the market.
 > dashboard warned "about to deplete its Disk IO Budget ... baseline of 5 MB/s", while Postgres itself read ~29 MB in 12 minutes,
 > so whatever drains it is outside Postgres's statistics (swap is the prime suspect, not proven). The dashboard's Database
 > report (memory, swap, disk IO, CPU; 24 hours on free) is the only past record; read it the same day.
+> **Where the database's writing goes (measured Nov 25 2026, `pg_stat_statements`, ~24 h; it survives a clean restart):** WAL per day
+> `upsert_premarket_actives` 252 MB, `upsert_overnight_actives` 244 MB, `upsert_aftermarket_actives` 173 MB, `update_chop_live_prices`
+> 88 MB (now ~halved, §8y), TipRanks 37 MB, screener inserts 22 MB, NRS bars 16 MB, **chop scan 8.8 MB** (12 inserts; slowing it
+> would change nothing). Reads ~0.5 GB a day. All of it is tiny next to the disk baseline, so the freeze is not Postgres's own I/O:
+> memory/swap or a host-level task are the candidates, and both freezes on Nov 24 and 25 began at 02:21-02:22 UTC although the chop
+> scan ended 11 minutes apart (02:12 vs 02:01), which points to something on a fixed clock. The armed watchdog (Nov 25 03:10 UTC) now
+> records host memory, swap and disk counters every 5 minutes; read KV `m:<hour>` around the next freeze.
+> **Open, proposed, not done:** pre-filter unchanged rows in the three `upsert_*_actives` (§5.2) to cut most of the daily WAL.
 > **Fifth freeze: Nov 25 2026 02:21 UTC (21:21 ET), the same as the fourth to the minute.** `db_watchdog` calm to 02:21 (17
 > connections, 1 active, no lock waiters, no long query, 387 MB); no cron job over 1 s between 02:08 and 02:21 either night; the evening
 > writers had finished (screener 00:30-00:55, chop 01:30-02:01, cycles 02:11-02:13). One early sign: `data-integrity-hourly` took

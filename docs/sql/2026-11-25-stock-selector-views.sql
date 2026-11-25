@@ -20,3 +20,9 @@ create table public.stock_selector_views (
 alter table public.stock_selector_views enable row level security;
 create policy stock_selector_views_rw on public.stock_selector_views for all to anon, authenticated using (true) with check (true);
 grant select, insert, update, delete on public.stock_selector_views to anon, authenticated;
+
+-- 3. Nov 25 2026 03:16 UTC: chop-price-hourly (job 18) limited to weekdays 04:00-19:00 ET (Polygon prices do not move overnight or
+--    at weekends; each run rewrote ~2,400 rows, 3.5 MB of WAL). Planned under EXPLAIN first, then:
+-- select cron.alter_job(18, command := regexp_replace(command, ';\s*$', '') || E'\n  where extract(isodow from (now() at time zone ''America/New_York'')) between 1 and 5\n    and extract(hour from (now() at time zone ''America/New_York'')) between 4 and 19;  -- ...')
+-- from cron.job where jobid = 18;
+-- Revert: the same call with the where clause removed (schedule unchanged: '0 * * * *').
