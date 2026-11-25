@@ -4901,6 +4901,15 @@ select asof, published_at at time zone 'America/New_York' et, names, labelled, s
 select label, count(*) from cached_regime_labels group by 1 order by 1;     -- null = no label
 ```
 
+**The lists are published (v725).** The weekly / full run writes the lists it builds into `adv_tier_lists` (Edge Function
+`adv-lists-publish`, GitHub OIDC; §8), so `segmented_lists` is the cycles lists of the latest Saturday. Inverse ETFs are left out of the
+lists and of every report (`cycles/exclusions.py`: `adv_list_exclusions` + the fund name rule). Prices in the price check and the 4-mo
+return are as traded (`split,spin-off`). `python3 run_cycles.py lists` publishes the latest lists on disk; `backfill --day D1,D2,...`
+re-ranks past sessions on the current lists.
+```sql
+select snapshot_date, list, count(*) from segmented_lists group by 1, 2 order by 1, min(list_order);   -- the latest Saturday's lists
+```
+
 **Verify a change here** with `python3 example_run.py samples/sample_TQQQ_2026-10-26_to_30.csv`
 (reproduces the reference TQQQ figure exactly) and by rendering a reference run: `write_outputs` must
 stay byte-identical to `cycles/reference_outputs/` for day, week and 52 weeks. **Those reference day and

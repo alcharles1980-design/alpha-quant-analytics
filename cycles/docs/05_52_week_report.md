@@ -67,7 +67,7 @@ Each statistic is taken over all weeks with a return, **on the list or not**:
 | Return on avg capital `ret_avg_cap` | realized / avg_cap (only if ≥ $0.50) |
 | Total P&L incl. open lots `total_pl` | realized − fees + open_pl |
 
-## 6. Price check (split-adjusted daily closes, Alpaca, from 330 days before the look-back to the latest close)
+## 6. Price check (daily closes as traded, Alpaca `adjustment=split,spin-off` since 25 Nov 2026 (split only before), from 330 days before the look-back to the latest close)
 
 | Column | Formula |
 |---|---|
