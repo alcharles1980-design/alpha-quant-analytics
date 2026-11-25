@@ -1535,6 +1535,8 @@ sector-refresh run):
   four lists; Market cap sorts by value (AAPL $5.13tn, NVDA $3.68tn, MSFT $3.66tn) with blanks last; the v718 tests (tabs, counts,
   no inverse ETF, ATR14 sort, chooser, save / reload / rename / delete, definitions 16 for 16, no sideways scroll) all still pass;
   0 page errors. Phone screenshot reads cleanly.
+- **Live**, deployed v719 (commit `3dfcca6`, live at 04:29 UTC): 23 of 23 at 390 px; the recompute on the live page's payloads
+  13,473 values, 0 mismatches; no test view left in `stock_selector_views`; the watchdog still armed after the deploy.
 
 FULL SWEEP: app_v718 → app_v719, banner v719, package.json 7.1.9 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
