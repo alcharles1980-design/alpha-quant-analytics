@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v721 · Nov 25 2026
+**Status at last update:** v722 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1453,7 +1453,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
+**Current: v722** (Nov 25 2026): Stock Selection's quick links after the ticker are **14 px squares** (Y, ↗, ⇩) and **Market cap shows 1 decimal** ($5.1tn, $987.6bn). See the v722 entry. **v721** (Nov 25 2026): Stock Selection's tabs are **bands** ($10bn+ 15, $5bn–10bn 6, $1bn–5bn 134, $500m–1bn 159) plus
 **All** (314), so a name appears only in its own band. See the v721 entry. **v720** (Nov 25 2026): Stock Selection's Standard view carries the **ATR ladder ATR14 / ATR5 / ATR3 / Previous day /
 Today's true range**, the last two with their **day and date under the header**; "Previous day" now means the session before
 Today's (it used to be the last finished session, i.e. today itself after 8 pm). See the v720 entry. **v719** (Nov 25 2026): Stock Selection & Opportunities opens with **Market cap** (shares × the live Last) and the
@@ -1509,6 +1509,29 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v722 — Stock Selection: quick links as squares; market cap to 1 decimal (Nov 25 2026)
+
+**User request** (25 Nov, 00:15 ET): "turn the icons, which are the quick links after the name, into squares, and let's also reduce
+the market cap to 1 decimal."
+
+**Changes (`StockSelectionPage` only).**
+- **Quick links** in the Stock column are 14 x 14 px squares (`ssSq`, `data-ss-sq="y|mv|cx"`): **Y** Yahoo (blue), **↗** Multi View
+  Charts (accent), **⇩** Chart Export (gold); a 1 px border at 60% and a 12% fill of the same colour, 2 px corners, level with the
+  ticker. Links and targets unchanged.
+- **Stock column 100 px** on every screen (was 78 on a phone, 96 elsewhere): the widest ticker (GOOGL) needs 93.5 px with three
+  squares, so 6.5 px is left. A ticker of 6+ letters would spill (none in the lists; the control below shows it).
+- **Market cap** (`ssCap`): 1 decimal at every scale ($5.1tn, $85.8bn, $650.3m). A value that rounds to 1,000 of a unit takes the next
+  unit ($999.96bn shows $1.0tn, not $1000.0bn). Hover still gives the share count and date.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0), at 390 and 1280 px, **13 of 13 each**:
+All tab 314 rows and 942 squares, every one 14 x 14; every square inside the Stock cell and level with its ticker; every link points
+at its own ticker; every Market cap cell matches an independent 1-decimal formatter (boundaries $987.6bn / $1.0tn / $999.9bn checked;
+the old "$5.13tn" rejected as a control); the column 100.0 px on every row; no sideways scroll. Positive control: a 7-letter ticker
+put the last square past the cell's edge and was reported. The v721 suite (bands, dates, sorting, definitions): 0 failures at 390 and
+1280. Phone screenshot reads cleanly.
+
+FULL SWEEP: app_v721 → app_v722, banner v722, package.json 7.2.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v721 — Stock Selection: the tabs are bands, plus All (Nov 25 2026)
 

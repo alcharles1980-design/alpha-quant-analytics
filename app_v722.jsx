@@ -16868,7 +16868,13 @@ function ssPx(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(v),dp=a<1?
 function ssSp(v,dp){if(v==null||!isFinite(v))return '–';dp=dp==null?1:dp;var t=Math.abs(v).toFixed(dp);if(+t===0)return (0).toFixed(dp)+'%';return (v>0?'+':'−')+t+'%';}
 function ssPc(v,dp){return v==null||!isFinite(v)?'–':v.toFixed(dp)+'%';}
 function ssBig(v){if(v==null||!isFinite(v))return '–';if(v>=1e9)return '$'+(v/1e9).toFixed(2)+'bn';if(v>=1e7)return '$'+Math.round(v/1e6)+'m';if(v>=1e6)return '$'+(v/1e6).toFixed(1)+'m';if(v>=1e3)return '$'+Math.round(v/1e3)+'k';return '$'+Math.round(v);}
-function ssCap(v){if(v==null||!isFinite(v))return '–';if(v>=1e12)return '$'+(v/1e12).toFixed(2)+'tn';return ssBig(v);}
+// v722: market cap to 1 decimal at every scale ($5.1tn, $85.8bn, $650.3m); a value that rounds up to 1,000 takes the next unit
+function ssCap(v){if(v==null||!isFinite(v))return '–';var u=[[1e12,'tn'],[1e9,'bn'],[1e6,'m'],[1e3,'k']];
+  for(var i=0;i<u.length;i++){if(v>=u[i][0]*0.99995)return '$'+(v/u[i][0]).toFixed(1)+u[i][1];}return '$'+Math.round(v);}
+// v722: the Stock column's quick links as small squares (Y = Yahoo, ↗ = Multi View Charts, ⇩ = Chart Export)
+var SS_SQ=14;
+function ssSq(col,first){return {display:'inline-flex',alignItems:'center',justifyContent:'center',width:SS_SQ,height:SS_SQ,boxSizing:'border-box',marginLeft:first?5:3,
+  border:'1px solid '+col+'99',borderRadius:2,background:col+'1f',color:col,textDecoration:'none',fontSize:8.5,fontWeight:700,lineHeight:1,verticalAlign:'middle'};}
 function ssInt(v){return v==null||!isFinite(v)?'–':Math.round(v).toLocaleString('en-US');}
 function ssDmy(ds){return ds?(+ds.slice(8,10))+'/'+(+ds.slice(5,7))+'/'+ds.slice(2,4):'';}
 function ssEtClock(ms){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ms));}catch(e){return '';}}
@@ -17238,7 +17244,7 @@ function StockSelectionPage(p){
   var btn={cursor:'pointer',padding:'4px 10px',borderRadius:5,fontSize:9.5,fontFamily:F,fontWeight:700,border:'1px solid '+C.border,color:C.txtDim,background:'transparent',whiteSpace:'nowrap'};
   var thBase={padding:'5px 7px',fontSize:7.5,fontWeight:700,color:C.txtDim,textAlign:'right',verticalAlign:'bottom',position:'sticky',top:0,background:C.bg,zIndex:2,
     minWidth:58,maxWidth:110,whiteSpace:'normal',lineHeight:1.25,boxShadow:'inset 0 -1px 0 '+C.border,cursor:'pointer'};
-  var lefts=[0,30],stockW=phone?78:96;
+  var lefts=[0,30],stockW=100;   // v722: room for the ticker plus three 14 px squares (GOOGL needs 93.5 px)
   var lsMeta=lists&&lists.meta||{},hm=hist&&hist.__meta;
   var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
   var statusLines=['lists','bars','live','anl'].map(function(k){return stat[k];}).filter(Boolean);
@@ -17339,10 +17345,10 @@ function StockSelectionPage(p){
         <tbody>{view.map(function(r0,ri){return <tr key={r0.ticker} data-ss-row={r0.ticker}>
           <td style={{position:'sticky',left:0,background:C.bg,zIndex:1,minWidth:30,maxWidth:30,width:30,padding:'4px 4px',boxSizing:'border-box',color:C.txtDim,borderBottom:'1px solid '+C.border+'44'}}>{ri+1}</td>
           <td style={{position:'sticky',left:lefts[1],background:C.bg,zIndex:1,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',padding:'4px 6px',whiteSpace:'nowrap',borderBottom:'1px solid '+C.border+'44'}}>
-            <span style={{color:C.txtBright,fontWeight:700}} title={r0.name||''}>{r0.ticker}</span>
-            <a href={'https://finance.yahoo.com/quote/'+r0.ticker.replace(/\./g,'-')} target="_blank" rel="noopener noreferrer" title="Yahoo Finance" style={{marginLeft:5,color:C.blue,textDecoration:'none',fontSize:8.5}}>Y</a>
-            <a href={'#multiviewcharts:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Multi View Charts" style={{marginLeft:4,color:C.accent,textDecoration:'none',fontSize:8.5}}>{'↗'}</a>
-            <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Chart Export" style={{marginLeft:4,color:C.gold,textDecoration:'none',fontSize:8.5}}>{'⇩'}</a></td>
+            <span style={{color:C.txtBright,fontWeight:700,verticalAlign:'middle'}} title={r0.name||''}>{r0.ticker}</span>
+            <a href={'https://finance.yahoo.com/quote/'+r0.ticker.replace(/\./g,'-')} target="_blank" rel="noopener noreferrer" title="Yahoo Finance" data-ss-sq="y" style={ssSq(C.blue,true)}>Y</a>
+            <a href={'#multiviewcharts:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Multi View Charts" data-ss-sq="mv" style={ssSq(C.accent)}>{'↗'}</a>
+            <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Chart Export" data-ss-sq="cx" style={ssSq(C.gold)}>{'⇩'}</a></td>
           {cols.map(function(c){return cell(r0,c);})}
         </tr>;})}</tbody>
       </table></div>}
