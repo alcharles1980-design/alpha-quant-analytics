@@ -3713,28 +3713,36 @@ async function runSectorRefresh() {
 
   // ── Step 2: load the current universe (ticker, type, shares) ────────────────
   await reportProgress({ mode: 'sector-refresh', ticker: 'ALL', status: 'running', progress_pct: 20, message: 'Loading universe...' });
-  var universe = await sbFetchPaginated('market_universe_full?select=ticker,type,shares_outstanding');
+  var universe = await sbFetchPaginated('market_universe_full?select=ticker,type,shares_outstanding,shares_as_of,price');
   console.log('Universe rows: ' + universe.length);
   var byTicker = {};
   for (var u = 0; u < universe.length; u++) byTicker[universe[u].ticker] = universe[u];
+  var writeFailed = 0;                          // rows PostgREST refused, across every step (reported at the end)
+  var todayEt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());   // shares_as_of
 
   // ── Step 3: write fresh prices + recompute ETF/fund sizes (shares × price) ──
   // Companies get price now; their market_cap is re-anchored in Step 4.
+  // PostgREST needs every object of a bulk insert to carry the same keys (PGRST102). Until Nov 25 2026 fund rows (with
+  // market_cap) and price-only rows went out mixed in one list, and the failure count sbUpsert returns was ignored: from
+  // 20 Oct no fund row with a share count was written at all (0 of 5,711), and the job still said "complete". Two
+  // uniform lists now, failures counted.
   var ETF_TYPES = { ETF: 1, FUND: 1, ETV: 1, ETN: 1, ETS: 1, SP: 1 };
-  var priceRows = [];
+  var priceRows = [], fundRows = [];
   for (var t = 0; t < universe.length; t++) {
     var row = universe[t];
     var px = priceMap[row.ticker];
     if (px == null) continue;
-    var patch = { ticker: row.ticker, price: px, updated_at: new Date().toISOString() };
+    var nowIso = new Date().toISOString();
     if (ETF_TYPES[row.type] && row.shares_outstanding) {
-      patch.market_cap = Math.round(row.shares_outstanding * px);   // ≈ AUM
+      fundRows.push({ ticker: row.ticker, price: px, market_cap: Math.round(row.shares_outstanding * px), updated_at: nowIso });   // ≈ AUM
+    } else {
+      priceRows.push({ ticker: row.ticker, price: px, updated_at: nowIso });
     }
-    priceRows.push(patch);
   }
-  await reportProgress({ mode: 'sector-refresh', ticker: 'ALL', status: 'running', progress_pct: 35, message: 'Writing ' + priceRows.length + ' prices + ETF sizes...' });
-  await sbUpsert('market_universe_full', priceRows, 'ticker');
-  console.log('Updated price for ' + priceRows.length + ' tickers; ETF/fund sizes recomputed.');
+  await reportProgress({ mode: 'sector-refresh', ticker: 'ALL', status: 'running', progress_pct: 35, message: 'Writing ' + (priceRows.length + fundRows.length) + ' prices + ETF sizes...' });
+  writeFailed += await sbUpsert('market_universe_full', priceRows, 'ticker');
+  writeFailed += await sbUpsert('market_universe_full', fundRows, 'ticker');
+  console.log('Updated price for ' + (priceRows.length + fundRows.length) + ' tickers; ' + fundRows.length + ' ETF/fund sizes recomputed; ' + writeFailed + ' rows refused.');
 
   // ── Step 4: re-anchor company (CS/ADRC) market caps from Polygon detail ─────
   // These change with buybacks/issuance/splits, so re-fetch true market_cap.
@@ -3752,15 +3760,24 @@ async function runSectorRefresh() {
         var rr = pd && pd.results;
         if (rr) {
           var mc = null;
+          // Whole-company share count (weighted_shares_outstanding covers every share class: GOOGL 12.29bn, BRK.B 2.12bn), so
+          // a page can show a live market cap = shares × last trade (Stock Selection, v719). Kept with the date it was read.
+          var sh = rr.weighted_shares_outstanding || rr.share_class_shares_outstanding || null;
           if (rr.market_cap) {
             mc = Math.round(rr.market_cap);
           } else {
             // multi-class fallback: shares × fresh price
-            var sh = rr.weighted_shares_outstanding || rr.share_class_shares_outstanding;
             var px2 = priceMap[tk];
             if (sh && px2) mc = Math.round(sh * px2);
           }
-          if (mc != null) { mcapRows.push({ ticker: tk, market_cap: mc, updated_at: new Date().toISOString() }); updated++; }
+          var prev = byTicker[tk] || {};
+          if (mc != null) {
+            mcapRows.push({ ticker: tk, market_cap: mc,
+              shares_outstanding: sh != null ? sh : (prev.shares_outstanding != null ? prev.shares_outstanding : null),
+              shares_as_of: sh != null ? todayEt : (prev.shares_as_of || null),
+              updated_at: new Date().toISOString() });   // every row the same keys (PGRST102, Step 3)
+            updated++;
+          }
         }
       }
     } catch (e) {}
@@ -3770,11 +3787,45 @@ async function runSectorRefresh() {
       var pct = 40 + Math.round((done / companies.length) * 55);
       await reportProgress({ mode: 'sector-refresh', ticker: 'ALL', status: 'running', progress_pct: pct, message: 'Market cap: ' + done + '/' + companies.length + ' (' + updated + ' updated)' });
       // flush periodically so a crash near the end doesn't lose everything
-      if (mcapRows.length >= 600) { await sbUpsert('market_universe_full', mcapRows, 'ticker'); mcapRows = []; }
+      if (mcapRows.length >= 600) { writeFailed += await sbUpsert('market_universe_full', mcapRows, 'ticker'); mcapRows = []; }
     }
   }
-  if (mcapRows.length) await sbUpsert('market_universe_full', mcapRows, 'ticker');
+  if (mcapRows.length) writeFailed += await sbUpsert('market_universe_full', mcapRows, 'ticker');
   console.log('Re-anchored market cap: ' + updated + '/' + companies.length + ' companies.');
+
+  // ── Step 4b: fresh share counts for the funds on the four ADV lists ─────────
+  // A fund's share count moves every day with creations and redemptions (SOXL: 136.4M stored in July, 317.8M on Polygon on
+  // Nov 25), and Step 3 only multiplies the stored count by a new price. So the ~70 list funds are re-read every night
+  // (share_class_shares_outstanding) and sized as shares × price ≈ net assets. Other funds keep their stored count. A fund
+  // Polygon gives no count for (SNXX) is left as it is, and shares_as_of tells a reader how old its count is.
+  var fundsDone = 0, fundsNoCount = 0, listFunds = [];
+  try {
+    var lr = await fetch(SB_URL + '/rest/v1/segmented_lists?select=ticker,asset_type', { headers: sbHeaders() });
+    if (lr.ok) {
+      var lrows = await lr.json(), seenF = {};
+      for (var q = 0; q < lrows.length; q++) {
+        var ft = lrows[q].ticker;
+        if (lrows[q].asset_type !== 'CS' && lrows[q].asset_type !== 'ADRC' && !seenF[ft]) { seenF[ft] = 1; listFunds.push(ft); }
+      }
+    } else { console.log('segmented_lists read HTTP ' + lr.status + ': list funds not refreshed'); }
+  } catch (e) { console.log('segmented_lists read failed: ' + e.message); }
+  var fundShareRows = [];
+  for (var fi = 0; fi < listFunds.length; fi++) {
+    var ftk = listFunds[fi];
+    try {
+      var fr = await fetch('https://api.polygon.io/v3/reference/tickers/' + encodeURIComponent(ftk) + '?apiKey=' + POLYGON_KEY);
+      var fj = fr.ok ? await fr.json() : null;
+      var fsh = fj && fj.results && fj.results.share_class_shares_outstanding;
+      var fpx = priceMap[ftk] != null ? priceMap[ftk] : (byTicker[ftk] && byTicker[ftk].price != null ? +byTicker[ftk].price : null);
+      if (fsh && fpx) {
+        fundShareRows.push({ ticker: ftk, shares_outstanding: fsh, shares_as_of: todayEt, market_cap: Math.round(fsh * fpx), updated_at: new Date().toISOString() });
+        fundsDone++;
+      } else { fundsNoCount++; }
+    } catch (e) { fundsNoCount++; }
+    if (fi % 10 === 9) await sleep(120);
+  }
+  if (fundShareRows.length) writeFailed += await sbUpsert('market_universe_full', fundShareRows, 'ticker');
+  console.log('List funds: ' + fundsDone + '/' + listFunds.length + ' share counts refreshed, ' + fundsNoCount + ' without a count on Polygon.');
 
   // ── Step 5: SELF-HEAL — absorb new tickers seen in the market but not yet in the table ──
   // The grouped-bars call already returned every active ticker; anything priced but not in the
@@ -3840,15 +3891,19 @@ async function runSectorRefresh() {
       absorbed++;
     } catch (e) { absErr++; }
     if (nt % 10 === 0) await sleep(120);
-    if (insertRows.length >= 300) { await sbUpsert('market_universe_full', insertRows, 'ticker'); insertRows = []; }
+    if (insertRows.length >= 300) { writeFailed += await sbUpsert('market_universe_full', insertRows, 'ticker'); insertRows = []; }
     if (nt % 100 === 0 && newTickers.length > 0) {
       await reportProgress({ mode: 'sector-refresh', ticker: 'ALL', status: 'running', progress_pct: 96, message: 'Absorbing new tickers: ' + nt + '/' + newTickers.length + ' (' + absorbed + ' added)' });
     }
   }
-  if (insertRows.length) await sbUpsert('market_universe_full', insertRows, 'ticker');
+  if (insertRows.length) writeFailed += await sbUpsert('market_universe_full', insertRows, 'ticker');
   console.log('Absorbed ' + absorbed + ' new tickers (' + absErr + ' errors/skipped).');
 
-  await reportProgress({ mode: 'sector-refresh', ticker: 'ALL', status: 'complete', progress_pct: 100, message: 'Sector refresh complete: ' + priceRows.length + ' priced, ' + updated + ' mcaps re-anchored, ' + absorbed + ' new tickers absorbed (as of ' + usedDate + ').' });
+  // A refused write is a failed run: the old "complete" hid five weeks of refused fund rows (Step 3).
+  var summary = (priceRows.length + fundRows.length) + ' priced (' + fundRows.length + ' fund sizes), ' + updated + ' mcaps re-anchored, ' +
+    fundsDone + '/' + listFunds.length + ' list-fund share counts, ' + absorbed + ' new tickers absorbed (as of ' + usedDate + ')';
+  await reportProgress({ mode: 'sector-refresh', ticker: 'ALL', status: writeFailed ? 'error' : 'complete', progress_pct: 100,
+    message: writeFailed ? ('Sector refresh: ' + writeFailed + ' rows REFUSED by the database. ' + summary + '.') : ('Sector refresh complete: ' + summary + '.') });
 }
 
 async function backfillMcap() {
