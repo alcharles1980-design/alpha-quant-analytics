@@ -1592,6 +1592,23 @@ all seven, control = the stored markdown has them.
 cancelled by the client in 0.5 s on "Apply it"; the additive INVOKER design needs no prompt and is simpler. A temp-table version failed when
 called twice in one transaction (`_adv_in already exists`); rows now come through `adv_lists_rows()`.
 
+**Live (deployed v725, commit `1f115d9`):**
+- **Cycles `full` run** (dispatched 06:43 UTC, run 45562693775, success): lists for **24 Nov** built and **published** (15 / 25 / 164 /
+  350, 7 inverse ETFs left out), `segmented_lists` read back equal; 52-week report and the 24 Nov day / 5- / 22-session reports on them.
+  The published lists equal an independent local build: $10bn and $5bn identical in names and ranks; $1bn and $500m identical in names,
+  one adjacent swap (IEFA / XLY at 132-133: Polygon's fund volumes differ by up to 0.6% between pulls, §5.9).
+- HON in the new 52-week report: Peak **$260.00 (2 Mar 26)**, Now $224.82, From peak **−13.5%** (was $496.08 and −57.1%); TMUS Now
+  **$167.30** (the official close). Both equal Alpaca `split,spin-off` bars fetched separately.
+- **Backfill** (run 45564069136, success): the 14 older sessions kept on the page (4–23 Nov) re-ranked on the 24 Nov lists. Now all 45
+  day / roll5 / roll22 reports are on the new lists with 0 inverse rows. The 30 Oct, 6 Nov and 20 Nov **52-week** reports cannot be
+  recomputed (the bar store no longer reaches back far enough for the first two), so the page hides their inverse rows and says so.
+- Live probes: Stock Selection band suite **44 of 44** at 390 px (tabs 15 / 10 / 139 / 186, All 350, read against `segmented_lists`);
+  column suite 28 of 28 at 1280; recompute **18,172 values, 0 mismatches** (the first pass found 16 blank market caps: funds new to the
+  lists had no share count until sector-refresh, run by hand at 01:56 ET, read them: 79 of 82 list funds); cycles page 26 of 26 at 390 px
+  (four views × four lists, no note on new reports; the 20 Nov 52-week report shows the note and 351 of its 358 rows).
+- Format doc ("Segmented Lists – Standard Format") updated: weekly rebuild, 24 Nov counts, NVD / SPDN, the names tab marked as the
+  30 Oct lists.
+
 FULL SWEEP: app_v724 → app_v725, banner v725, package.json 7.2.5 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v724 — Stock Selection audit: history reloads after each session, early closes, offline views, silent errors (Nov 25 2026)
@@ -4932,6 +4949,11 @@ check the code, not the market.
 > 3. **The cycles reports include inverse ETFs** (SOXS, SQQQ, PSQ, QID, RWM, NVD in the day / 5- / 22-session / 52-week reports of
 >    20–24 Nov), against the standing rule. Their list builder does not apply `adv_list_exclusions`.
 > Still to check: during pre-market (4–9:30 am ET), whether the snapshot's `dailyBar` is still the previous session or a new day's.
+> Left after v725: (a) the cycles simulator still feeds raw minute bars across a spin-off (only splits are put on one basis), so HON's
+> 52-week continuous run (range $196.98–$497.00, Capital now, Open P&L) treats the Jun 29 spin-off as a crash; changing it means
+> adjusting the simulator's input, which was not asked. (b) The fallback copies of the format (Supabase `claude_reference`
+> `segmented_lists_format`, the lab's `docs/segmented_lists/`) still give the 30 Oct counts; the Claude Doc is current. (c) The lab's
+> note that the public key returns the inverse ETFs from `segmented_lists` has been out of date since v718.
 
 > **NEW (Nov 23 2026) — Chart Export (v705, candles and look-back v706, full-screen zoom v712) is phase 1 of 3.** Phase 1b, Export PDF
 > of the page as drawn (vector, in the browser), shipped in v716. Still to build: (2) a server job that runs the lab's `engine/flow.py` per ticker and stores
