@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v718 · Nov 24 2026
+**Status at last update:** v719 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -807,6 +807,15 @@ drawdown) should use `adjustment=all`.** Positive control: HON across Jun 26 →
 
 ### 5.4 Silent write failures
 
+- **A bulk insert whose rows carry different keys is refused whole (PostgREST PGRST102), and a failure count nobody reads is
+  no check** (Nov 25 2026). `runSectorRefresh` put fund rows (price + `market_cap`) and price-only rows in one list; every
+  200-row batch holding both was refused, `sbUpsert` returned the failed count, and the caller ignored it. From 20 Oct not one
+  of the 5,711 fund rows with a share count was written (SOXL kept its July price and 136.4M shares; Polygon has 317.8M) and
+  the job said "complete" every night. Census: `select type, count(*) filter (where updated_at > now() - interval '2 days')
+  from <table> group by 1` per kind of row a job writes; a kind with 0 is the tell. **Give every row of one upsert the same
+  keys** (split the list, or fill the missing ones with the stored value), **add up `sbUpsert`'s return and end the run in
+  `error` when it is not 0.** `scripts/test-sector-refresh-stub.js` reproduces the refusal with a stub that answers like
+  PostgREST, and the pre-fix job (the positive control) reports "complete" there too.
 - **PostgREST `Prefer: resolution=merge-duplicates` without `?on_conflict=` merges on the PRIMARY KEY.**
   On a table whose PK is a surrogate `id` (never in the payload) with a separate natural UNIQUE key, a
   re-run is not an upsert — every row 409s (`23505`). Proven Sep 25 2026 through the live API (sentinel
@@ -1067,6 +1076,10 @@ live app and inspect it:
   at 03:09:39 UTC, the 03:10 and 03:15 ticks never ran, and the first run was 03:20 (Cloudflare documents up to 15 minutes).
   An empty status straight after a deploy is not a broken Worker. Its GraphQL `workersInvocationsAdaptive` rows were all my own
   status polls (`subrequests: 0`), which is how the missing cron runs were told apart from failing ones.
+- **`wrangler deploy` removes a Worker's plain dashboard variables; secrets survive** (Nov 25 2026). Every push to main redeploys
+  the Workers (§11c), so a value the user adds in the dashboard must be type **Secret**, or the toml needs `keep_vars = true`. Check
+  through the API without reading values: `GET /accounts/{id}/workers/scripts/{name}/secrets` lists names and types only, and
+  `.../deployments` shows `source: dash` (a dashboard edit) followed by `source: wrangler` (a deploy).
 - **GitHub Actions:** `checkout@v6`, `setup-node@v6`, Node 24. `node_modules` isn't
   committed — `npm install` before building in a fresh clone.
 - **GitHub's scheduled cron is unreliable** in peak UTC windows → dispatch from
@@ -1436,7 +1449,9 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v718** (Nov 24 2026): new page **Stock Selection & Opportunities**: the four ADV segmented lists as tabs, with columns the
+**Current: v719** (Nov 25 2026): Stock Selection & Opportunities opens with **Market cap** (shares × the live Last) and the
+**20-day average daily $ volume** (last 20 finished sessions) right after Stock; the share counts come from the nightly
+sector-refresh, fixed in the same pass (fund rows had been refused since 20 Oct). See the v719 and OPS entries. **v718** (Nov 24 2026): new page **Stock Selection & Opportunities**: the four ADV segmented lists as tabs, with columns the
 user picks, orders and renames, saved as named views (`stock_selector_views`). See the v718 entry. **v717** (Nov 24 2026): Chart Export's grey next-session range box **sits right of the last candle** instead of over the
 last few, and **up candles are filled green**. See the v717 entry. **v716** (Nov 24 2026): Chart Export gains an **Export PDF** button: the chart as drawn, at laptop width, as one vector page
 (text you can select, JetBrains Mono embedded), made in the browser. See the v716 entry. **v715** (Nov 24 2026): Chart Export's grey next-session range box carries **price tags for its top and bottom**, right of
@@ -1487,6 +1502,64 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v719 — Stock Selection: Market cap and the 20-day average daily $ volume right after Stock (Nov 25 2026)
+
+**User request** (24 Nov, 23:05 ET): "The first column after the stock name has to be market cap, and then after that has to be
+notional traded volume last 20 days, so the average daily."
+
+**Changes (`StockSelectionPage`).**
+- **Market cap** (`mcap`, format `cap`: `$5.13tn`, `$85.77bn`) = **shares outstanding × Last**, so it moves with the live price.
+  Shares come from `market_universe_full` (read once per page load, 100 tickers a request), written nightly by sector-refresh
+  from Polygon: companies `weighted_shares_outstanding` (every share class: GOOGL 12.29bn, BRK.B 2.12bn), list funds their own
+  share count (so a fund's figure is its size, about its net assets). A count older than 10 days (`shares_as_of`) is greyed,
+  a company with no count falls back to Polygon's stored cap (greyed), and a fund with none shows a dash (DRAM, ETHA, MUU, SNXX
+  today). Hover gives the count, its date and the source.
+- **Why not Polygon's stored market cap:** it is priced at the *previous* close for 227 of 241 list companies (14 at today's,
+  3 slightly off), so it lags a session; and on 21 Nov it held SNDK at **$860bn** (post-split shares × a pre-split price) where
+  shares × Last gives $85.8bn.
+- **Avg daily $ volume (20 days)** (`adv20`, the existing column redefined and renamed from "20-day avg $ volume") = mean of
+  shares × VWAP over the **last 20 finished sessions** (finished at 8 pm ET): the lists' ADV20 rule, current. It used to be the 20
+  sessions *before the latest session*, which left out the session just finished from 8 pm until the next open. 20-day avg
+  trades follows. **Relative $ volume keeps that old window** as its own baseline (`adv20b`), so a finished session is never
+  compared with an average that contains it.
+- Standard view: `mcap, adv20, last, dayret, …` (no saved views existed, so nothing else to migrate). Groups: "Liquidity" is now
+  "Size and liquidity", second in the chooser.
+
+**Verified** (new build at the live origin, real data, other writes blocked, view writes allowed and counted; after the 23:17 ET
+sector-refresh run):
+- **Independent recompute** (`ss_check719.py`): Polygon ticker details fetched separately for all 314 names × the page's Last,
+  and Alpaca daily bars fetched separately through pandas for the 20-day averages and every other column: **13,473 values, 0
+  mismatches**, worst relative difference 5e-13; 310 market caps, 0 greyed, the 4 count-less funds blank on the page.
+- Browser at 1280 and 390 px, **23 of 23 each**: headers `# | Stock | Market cap | Avg daily $ volume (20 days) | Last` on all
+  four lists; Market cap sorts by value (AAPL $5.13tn, NVDA $3.68tn, MSFT $3.66tn) with blanks last; the v718 tests (tabs, counts,
+  no inverse ETF, ATR14 sort, chooser, save / reload / rename / delete, definitions 16 for 16, no sideways scroll) all still pass;
+  0 page errors. Phone screenshot reads cleanly.
+
+FULL SWEEP: app_v718 → app_v719, banner v719, package.json 7.1.9 + lock (both copies), build clean, preflight 0 failures 0 warnings.
+
+### OPS — sector-refresh: fund rows refused for five weeks; share counts stored; watchdog token lost to a deploy (Nov 25 2026)
+
+*No app version; `pipeline.js`, migration `market_universe_full_shares_as_of`, `wrangler-dbwatch.toml`.* Found while sourcing v719's
+market cap.
+
+- **The bug** (lesson in §5.4): Step 3 of `runSectorRefresh` mixed price-only rows with fund rows that also carry `market_cap`;
+  PostgREST refuses a batch whose rows have different keys, and the returned failure count was ignored. Since 20 Oct **0 of the
+  5,711 fund rows with a share count were written** while 5,192 company rows were, and pipeline_status said "complete" nightly.
+  Proof was by census (the direct probe, a mixed-key POST to a read-only view, was refused by this session's safety check) and
+  afterwards by the fixed run writing **5,531** of them.
+- **Fix:** two uniform upserts in Step 3; Step 4 stores companies' `weighted_shares_outstanding` + `shares_as_of` (new column;
+  SQL in `docs/sql/2026-11-25-market-universe-shares-as-of.sql`); new Step 4b re-reads the ~70 list funds' share counts nightly
+  (SOXL 136.4M stored in July, 317.8M now); any refused row ends the run in `error` with the count.
+- **Tested** with `scripts/test-sector-refresh-stub.js` (the real pipeline.js, the stub refusing mixed-key batches as PostgREST
+  does): fixed job 0 refused and every row as expected; pre-fix job (control) refused every price and fund row and still said
+  "complete"; with the stub refusing the fund batches the fixed job ends `error`, "4 rows REFUSED".
+- **Run** by hand at 23:17 ET (`ops.dispatch_workflow`, the cron's own call; the 24 and 25 Nov 02:45 UTC runs had been lost to
+  the freezes): `complete`, 12,592 priced (5,531 fund sizes), 5,577 caps, 66/70 list-fund counts, 33 new tickers. List names with
+  a count read that day: **310 of 314** (all 244 stocks).
+- **Watchdog token** (§10a): added in the dashboard as a plain variable at 03:08 UTC, removed by the 03:17 deploy, so the watchdog
+  could not restart anything from then until the user re-added it as a Secret at 04:15 (armed at 04:15 and still armed after the
+  04:17 deploy). `keep_vars = true` added to the toml; lesson in §5.9.
 
 ### OPS — the three actives upserts stop locking unchanged rows (Nov 25 2026)
 
@@ -5046,8 +5119,12 @@ has to live outside Supabase because a frozen instance cannot watch itself (`db_
 - **Push:** ntfy, to `app_config.ops_ntfy_topic` (the same topic as `ops_push`), read with the project's secret key while healthy
   and cached in KV, so a push still goes out while the database is down.
 - **Secret `SUPABASE_ACCESS_TOKEN`** (a Supabase personal access token), set by the user on the Worker in the Cloudflare
-  dashboard, never in the repo. Scoped token permissions: Project Settings read-write (status + restart), API Keys read (secret
-  key for the topic read), Logs read (metrics). Without it: probe + "restart it yourself" push only.
+  dashboard **as type Secret**, never in the repo. Scoped token permissions: Project Settings read-write (status + restart), API Keys read (secret
+  key for the topic read), Logs read (metrics). Without it: probe + "restart it yourself" push only. **Check after any deploy that
+  the status page says `"armed": true`** (the field is set from the token on every run; `keyOk` and `metrics` keep their last
+  value, so they can look fine while the token is gone). On Nov 25 the first copy, added as a plain variable at 03:08 UTC, was
+  removed by the 03:17 deploy; re-added as a Secret at 04:15, it survived the 04:17 deploy. `wrangler-dbwatch.toml` now has
+  `keep_vars = true` as well.
 - **Status:** `https://db-watchdog.alcharles1980.workers.dev/` returns the last check, failures, last restart, whether the token
   works (`keyOk`) and the last metrics result. No secrets, no metrics. Read KV through the Cloudflare connector for the samples.
 - Logic tests: `scripts/test-db-watchdog.mjs` (mocked fetch, KV and clock).
@@ -5175,7 +5252,8 @@ Every Worker reaches production through `.github/workflows/`, using repo secrets
   every commit on `main` to be pushed. Commit it to a `wip/...` branch and push that; fast-forward `main` when it is decided.
 - **`deploy.yml`** — fires on **every push to main**, builds the app and deploys **six** Workers:
   `alpha-quant-analytics`, `tipranks-proxy`, `alpha-quant-api`, `alpaca-proxy`, `edgar-proxy`, and (Nov 24 2026) `db-watchdog`
-  (§10a). A Worker secret added in the Cloudflare dashboard survives these deploys.
+  (§10a). A Worker **secret** added in the Cloudflare dashboard survives these deploys; a **plain variable** added there is
+  removed by the next one unless the toml says `keep_vars = true` (§5.9).
 - **`deploy-predict.yml`** — path-filtered to `predict-api.js` / `wrangler-predict.toml`.
 - Others: `pipeline.yml`, `tipranks-pipeline.yml`, `nrs-refresh.yml` (`nightly-pipeline.yml` deleted Oct 29 2026).
 

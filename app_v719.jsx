@@ -16757,6 +16757,9 @@ function CompoundTrackerPage(p){
 //  - live: SIP snapshots + Blue Ocean (overnight) latest trade and quote, the newer of each, every 30 s while the page is visible.
 //  - regime: cached_regime_labels (the research lab). Analysts: the app's own yahoo_ratings and tipranks_cache snapshots, read the
 //    way cycles/analyst_snapshot.py reads them (TipRanks rows older than 14 days left out); never Yahoo or TipRanks directly.
+//  - market cap (v719): shares outstanding x Last. Shares from market_universe_full, written each night by sector-refresh from
+//    Polygon (companies: weighted_shares_outstanding, every share class; list funds: the fund's shares, so the figure is its size).
+//    A count older than 10 days (shares_as_of) is greyed, and Polygon's own stored market cap stands in when a company has no count.
 var SS_LISTS=[{o:1,label:'$10bn'},{o:2,label:'$5bn'},{o:3,label:'$1bn'},{o:4,label:'$500m'}];
 var SS_INV_T={SOXS:1,SQQQ:1,RWM:1,PSQ:1,QID:1};
 var SS_INV=/(^|[^a-z])(bear|inverse|ultrashort|proshares short|ultrapro short|\d+x short|short (qqq|s&p|russell|dow))([^a-z]|$)/i;
@@ -16771,7 +16774,8 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // segmented-lists format's exact column names where one exists (Daily return, True range, ATR14, Close, Last, Day low, Day high,
 // Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
 // TipRanks target); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Live price and day move','Volatility','Volatility regime','Trend and position','Liquidity','Analysts'];
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Volatility','Volatility regime','Trend and position','Analysts'];
+var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
   {k:'toplist',h:'Top list',g:'List',f:'toplist',d:'The highest list the name is on. The lists are nested, so a $5bn name is also on $1bn and $500m.'},
@@ -16826,12 +16830,13 @@ var SS_COLS=[
   {k:'prange',h:'Price range',g:'Trend and position',f:'prange',d:'Lowest and highest close of the last 52 weeks, and the high as % above the low.'},
   {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
   {k:'fromlow',h:'From 52-week low',g:'Trend and position',f:'sp1',d:'Last ÷ the lowest close of the last 52 weeks − 1.'},
-  {k:'adv20',h:'20-day avg $ volume',g:'Liquidity',f:'big',d:'Average daily $ volume (shares × VWAP) of the 20 sessions before the latest one: current, unlike the list snapshot.'},
-  {k:'tr20',h:'20-day avg trades',g:'Liquidity',f:'int',d:'Average trades a day over the same 20 sessions.'},
-  {k:'vol',h:'Volume (latest session)',g:'Liquidity',f:'int',d:'Shares traded in the latest regular session (so far, while it trades).'},
-  {k:'dvol',h:'$ volume (latest session)',g:'Liquidity',f:'big',d:'Shares × VWAP for the latest regular session.'},
-  {k:'ntr',h:'Trades (latest session)',g:'Liquidity',f:'int',d:'Number of trades in the latest regular session.'},
-  {k:'rvol',h:'Relative $ volume',g:'Liquidity',f:'x2',d:'$ volume (latest session) ÷ 20-day avg $ volume. Not adjusted for the time of day: during the session it is the share done so far.'},
+  {k:'mcap',h:'Market cap',g:'Size and liquidity',f:'cap',d:'Shares outstanding × Last, so it moves with the price. Companies: every share class (Polygon’s whole-company count, read each night). Funds: the fund’s shares × Last, i.e. the fund’s size (about its net assets). Greyed when the share count is more than 10 days old; a dash when Polygon has none (SNXX).'},
+  {k:'adv20',h:'Avg daily $ volume (20 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP) over the last 20 finished sessions (a session is finished at 8 pm ET): the lists’ ADV20 rule, current rather than at the snapshot.'},
+  {k:'tr20',h:'20-day avg trades',g:'Size and liquidity',f:'int',d:'Average trades a day over the same 20 finished sessions.'},
+  {k:'vol',h:'Volume (latest session)',g:'Size and liquidity',f:'int',d:'Shares traded in the latest regular session (so far, while it trades).'},
+  {k:'dvol',h:'$ volume (latest session)',g:'Size and liquidity',f:'big',d:'Shares × VWAP for the latest regular session.'},
+  {k:'ntr',h:'Trades (latest session)',g:'Size and liquidity',f:'int',d:'Number of trades in the latest regular session.'},
+  {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',d:'$ volume (latest session) ÷ the average $ volume of the 20 sessions before it. Not adjusted for the time of day: during the session it is the share done so far.'},
   {k:'yr',h:'Analyst rating (#)',g:'Analysts',f:'rating',d:'Yahoo consensus rating and number of ratings, from the app’s periodic snapshot; "fund" for funds.'},
   {k:'ytg',h:'Avg target',g:'Analysts',f:'px',d:'Yahoo average price target.'},
   {k:'yup',h:'Upside',g:'Analysts',f:'sp1',d:'Avg target ÷ Close − 1.'},
@@ -16841,7 +16846,7 @@ var SS_COLS=[
 ];
 var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['last','dayret','since','tr','atr14','atr5','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','last','dayret','since','tr','atr14','atr5','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -16854,6 +16859,7 @@ function ssPx(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(v),dp=a<1?
 function ssSp(v,dp){if(v==null||!isFinite(v))return '–';dp=dp==null?1:dp;var t=Math.abs(v).toFixed(dp);if(+t===0)return (0).toFixed(dp)+'%';return (v>0?'+':'−')+t+'%';}
 function ssPc(v,dp){return v==null||!isFinite(v)?'–':v.toFixed(dp)+'%';}
 function ssBig(v){if(v==null||!isFinite(v))return '–';if(v>=1e9)return '$'+(v/1e9).toFixed(2)+'bn';if(v>=1e7)return '$'+Math.round(v/1e6)+'m';if(v>=1e6)return '$'+(v/1e6).toFixed(1)+'m';if(v>=1e3)return '$'+Math.round(v/1e3)+'k';return '$'+Math.round(v);}
+function ssCap(v){if(v==null||!isFinite(v))return '–';if(v>=1e12)return '$'+(v/1e12).toFixed(2)+'tn';return ssBig(v);}
 function ssInt(v){return v==null||!isFinite(v)?'–':Math.round(v).toLocaleString('en-US');}
 function ssDmy(ds){return ds?(+ds.slice(8,10))+'/'+(+ds.slice(5,7))+'/'+ds.slice(2,4):'';}
 function ssEtClock(ms){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ms));}catch(e){return '';}}
@@ -16871,7 +16877,7 @@ function ssHist(bars){
 }
 
 // Every column value for one list name. H = ssHist output, L = live {trade, quote, snap}, Y/T = analyst rows, G = regime row.
-function ssRow(base,H,L,Y,T,G){
+function ssRow(base,H,L,Y,T,G,M){
   var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};
   var nH=H.c.length,lastH=nH?H.c[nH-1]:null,sn=L.snap||null,dB=sn&&sn.dailyBar,pB=sn&&sn.prevDailyBar;
   var dDate=dB&&dB.t?cxEt(Date.parse(dB.t)).date:null;
@@ -16914,10 +16920,20 @@ function ssRow(base,H,L,Y,T,G){
     for(var j2=w0;j2<nH;j2++){if(H.c[j2]>hiC){hiC=H.c[j2];hiD=H.d[j2];}if(H.c[j2]<loC)loC=H.c[j2];}
     row.peak=hiC;row.peakDate=hiD;row.plo=loC;row.phi=hiC;row.prange=loC>0?(hiC/loC-1)*100:null;
     if(last!=null){row.frompeak=(last/hiC-1)*100;row.fromlow=loC>0?(last/loC-1)*100:null;row.rpos=hiC>loC?(last-loC)/(hiC-loC)*100:null;}}
-  // liquidity: the 20 sessions before the latest one
+  // liquidity: the last 20 finished sessions (H holds finished sessions only). Relative $ volume keeps its own baseline, the 20
+  // sessions before the latest session, so a finished session is never compared with an average that contains it.
+  if(nH>=20){row.adv20=ssMean(H.dv.slice(nH-20));row.tr20=ssMean(H.n.slice(nH-20));}
   var cut=H.d.length;if(dDate)while(cut>0&&H.d[cut-1]>=dDate)cut--;
-  if(cut>=20){row.adv20=ssMean(H.dv.slice(cut-20,cut));row.tr20=ssMean(H.n.slice(cut-20,cut));}
-  row.rvol=row.dvol!=null&&row.adv20>0?row.dvol/row.adv20:null;
+  row.adv20b=cut>=20?ssMean(H.dv.slice(cut-20,cut)):null;
+  row.rvol=row.dvol!=null&&row.adv20b>0?row.dvol/row.adv20b:null;
+  // market cap = shares outstanding × Last (M = the market_universe_full row; sector-refresh reads the counts nightly)
+  if(M){var shM=M.shares_outstanding!=null?+M.shares_outstanding:null,asofM=M.shares_as_of||null,fundM=!!SS_FUND[base.type];
+    var fresh=asofM&&asofM>=cxAddDays(cxEt(Date.now()).date,-SS_SHARES_DAYS);
+    if(shM>0&&last>0&&asofM){row.mcap=shM*last;row.mcapOld=!fresh;
+      row.mcapNote=ssInt(shM)+(fundM?' fund shares':' shares (all classes)')+' as of '+asofM+' × Last'+(fresh?'':' · count more than '+SS_SHARES_DAYS+' days old');}
+    else if(!fundM&&+M.market_cap>0){row.mcap=+M.market_cap;row.mcapOld=true;
+      row.mcapNote='Polygon’s market cap at a close, stored '+String(M.updated_at||'').slice(0,10)+' (no share count yet)';}
+    else{row.mcap=null;row.mcapNote=fundM?'Polygon has no current share count for this fund':'no share count';}}
   // regime
   if(G&&G.label){row.reg=G.label;row.regd=G.days_in_label!=null?+G.days_in_label:null;row.regs=G.shift||null;row.rego=G.p_down5!=null?100*G.p_down5:null;row.regRow=G;}
   else if(G){row.regRow=G;}
@@ -16958,6 +16974,7 @@ function StockSelectionPage(p){
   var s16=useState(0),reload=s16[0],setReload=s16[1];
   var s17=useState(false),viewsLocal=s17[0],setViewsLocal=s17[1]; // true = the database was unreachable, views kept on this device
   var s18=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s18[0],setWinW=s18[1];
+  var s19=useState(null),mu=s19[0],setMu=s19[1];                // {rows:{ticker: market_universe_full row}} or {err}
   var reqRef=useRef(0);
   var phone=winW<760;
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
@@ -17036,6 +17053,17 @@ function StockSelectionPage(p){
     var onVis=function(){if(!document.hidden)pull();};pull();var iv=setInterval(pull,30000);document.addEventListener('visibilitychange',onVis);
     return function(){dead=true;clearInterval(iv);document.removeEventListener('visibilitychange',onVis);};},[tickers,p.alpKey,p.alpSecret,reload]);
 
+  // ---- share counts for the market cap (market_universe_full; sector-refresh writes them nightly from Polygon) ----
+  useEffect(function(){if(!tickers.length)return;var dead=false;
+    (async function(){try{var m={},groups=[];for(var g1=0;g1<tickers.length;g1+=100)groups.push(tickers.slice(g1,g1+100));
+      for(var gi=0;gi<groups.length;gi++){
+        var inL=encodeURIComponent('('+groups[gi].map(function(x){return '"'+x+'"';}).join(',')+')');
+        var rr=await sbAll('market_universe_full?select=ticker,type,market_cap,shares_outstanding,shares_as_of,updated_at&ticker=in.'+inL);
+        rr.forEach(function(r0){m[r0.ticker]=r0;});}
+      if(!dead){setMu({rows:m});setSt('mcap',Object.keys(m).length<tickers.length?('Share counts found for '+Object.keys(m).length+' of '+tickers.length+' names.'):'');}
+    }catch(ex){if(!dead){setMu({err:ex.message});setSt('mcap','Share counts could not be loaded ('+ex.message+'); Market cap is blank.');}}})();
+    return function(){dead=true;};},[tickers,reload]);
+
   // ---- regime labels ----
   useEffect(function(){var dead=false;
     Promise.all([sbAll('cached_regime_labels?select=*&order=ticker'),fetch(SB_URL+'/rest/v1/cached_regime_meta?id=eq.1&select=*',{headers:sbH()}).then(function(rs){return rs.ok?rs.json():[];})])
@@ -17113,9 +17141,9 @@ function StockSelectionPage(p){
     lists.rows.forEach(function(x){if(top[x.ticker]==null||x.list_order<top[x.ticker])top[x.ticker]=x.list_order;
       if(!base[x.ticker])base[x.ticker]={ticker:x.ticker,name:x.name,type:x.asset_type,typeL:SS_TYPE[x.asset_type]||x.asset_type,adv20l:x.adv20_notional!=null?+x.adv20_notional:null,trades20l:x.avg20_trades!=null?+x.avg20_trades:null};});
     var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
-      out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk]);});
+      out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk]);});
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,hist,live,anl,regm]);
+    return out;},[lists,hist,live,anl,regm,mu]);
   var members=React.useMemo(function(){if(!lists)return [];return lists.rows.filter(function(x){return x.list_order===listO;})
     .map(function(x){return Object.assign({},allRows[x.ticker],{rank:x.rank_in_list});});},[lists,allRows,listO]);
   var view=members;
@@ -17155,6 +17183,7 @@ function StockSelectionPage(p){
       case 'p2':txt=ssPc(v,2);break;
       case 'p0':txt=v==null||!isFinite(v)?'–':Math.round(v)+'%';break;
       case 'big':txt=ssBig(v);break;
+      case 'cap':txt=ssCap(v);if(r0.mcapOld)st.opacity=0.55;st.title=r0.mcapNote;break;
       case 'int':txt=ssInt(v);break;
       case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&c.k==='rvol'&&v>=1.5)st.color=C.gold;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
       case 'last':txt=ssPx(v);st.color=C.txtBright;st.fontWeight=700;
