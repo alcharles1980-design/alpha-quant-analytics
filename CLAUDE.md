@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v725 · Nov 25 2026
+**Status at last update:** v726 · Nov 25 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1485,7 +1485,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1546,6 +1546,23 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v726 — Stock Selection: quick links Y / F / C (Nov 25 2026)
+
+**User request** (25 Nov, 02:45 ET): "the first one Yahoo, great. The second one needs to be replaced to FinBiz with a capital F as the
+icon, and the last one that has a down arrow, we'll need to turn that into a capital C and link it to the same page".
+
+**Change (`StockSelectionPage`, Stock column only).** The three 14 px squares now read **Y** Yahoo Finance (unchanged), **F** Finviz
+(`https://finviz.com/quote.ashx?t=TICKER`, `data-ss-sq="fv"`, replacing ↗ Multi View Charts) and **C** Chart Export (was ⇩; link
+unchanged, `#chartexport:TICKER`). Colours, size and placement unchanged. Class shares are sent to Finviz with a dash, as to Yahoo
+(BRK.B → `BRK-B`, the only dotted name on the lists; the app's other Finviz link, on Most Actives, sends the ticker as it is).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0), at 390 and 1280 px, **16 of 16 each**: All tab
+350 rows and 1,050 squares, every row Y / F / C in that order with titles Yahoo Finance / Finviz / Chart Export, every link its own
+ticker (BRK.B → `BRK-B`), every square 14 × 14 inside the 100 px Stock cell and level with the ticker, Market cap still 1 decimal, no
+sideways scroll. Positive control: the same test on live v725 fails 3 checks (↗ / ⇩ and the Multi View link on every row).
+
+FULL SWEEP: app_v725 → app_v726, banner v726, package.json 7.2.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v725 — Weekly lists, prices as traded, no inverse ETFs: the three v724 decisions (Nov 25 2026)
 

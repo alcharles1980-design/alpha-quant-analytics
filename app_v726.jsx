@@ -16898,7 +16898,7 @@ function ssBig(v){return ssCap(v);}   // v723: $ volumes to 1 decimal at every s
 // v722: market cap to 1 decimal at every scale ($5.1tn, $85.8bn, $650.3m); a value that rounds up to 1,000 takes the next unit
 function ssCap(v){if(v==null||!isFinite(v))return '–';var u=[[1e12,'tn'],[1e9,'bn'],[1e6,'m'],[1e3,'k']];
   for(var i=0;i<u.length;i++){if(v>=u[i][0]*0.99995)return '$'+(v/u[i][0]).toFixed(1)+u[i][1];}return '$'+Math.round(v);}
-// v722: the Stock column's quick links as small squares (Y = Yahoo, ↗ = Multi View Charts, ⇩ = Chart Export)
+// v722: the Stock column's quick links as small squares; v726: Y = Yahoo Finance, F = Finviz, C = Chart Export (was ↗ Multi View Charts, ⇩ Chart Export)
 var SS_SQ=14;
 function ssSq(col,first){return {display:'inline-flex',alignItems:'center',justifyContent:'center',width:SS_SQ,height:SS_SQ,boxSizing:'border-box',marginLeft:first?5:3,
   border:'1px solid '+col+'99',borderRadius:2,background:col+'1f',color:col,textDecoration:'none',fontSize:8.5,fontWeight:700,lineHeight:1,verticalAlign:'middle'};}
@@ -17413,8 +17413,8 @@ function StockSelectionPage(p){
           <td style={{position:'sticky',left:lefts[1],background:C.bg,zIndex:1,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',padding:'4px 6px',whiteSpace:'nowrap',borderBottom:'1px solid '+C.border+'44'}}>
             <span style={{color:C.txtBright,fontWeight:700,verticalAlign:'middle'}} title={r0.name||''}>{r0.ticker}</span>
             <a href={'https://finance.yahoo.com/quote/'+r0.ticker.replace(/\./g,'-')} target="_blank" rel="noopener noreferrer" title="Yahoo Finance" data-ss-sq="y" style={ssSq(C.blue,true)}>Y</a>
-            <a href={'#multiviewcharts:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Multi View Charts" data-ss-sq="mv" style={ssSq(C.accent)}>{'↗'}</a>
-            <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Chart Export" data-ss-sq="cx" style={ssSq(C.gold)}>{'⇩'}</a></td>
+            <a href={'https://finviz.com/quote.ashx?t='+encodeURIComponent(r0.ticker.replace(/\./g,'-'))} target="_blank" rel="noopener noreferrer" title="Finviz" data-ss-sq="fv" style={ssSq(C.accent)}>F</a>
+            <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Chart Export" data-ss-sq="cx" style={ssSq(C.gold)}>C</a></td>
           {cols.map(function(c){return cell(r0,c);})}
         </tr>;})}</tbody>
       </table></div>}
