@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v726 · Nov 25 2026
+**Status at last update:** v727 · Nov 26 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1485,7 +1485,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1546,6 +1546,37 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v727 — Stock Selection: Relative $ volume after Previous day $ volume, dated (Nov 26 2026)
+
+**User request** (26 Nov, 15:20 ET, Thanksgiving, market shut): "move the relative volume column directly after the previous day
+volume and tell me how the relative volume is calculated of which data."
+
+**Changes (`StockSelectionPage` only).**
+- Standard view: `mcap, adv20, adv5, adv3, dvprev, rvol, last, …` (`rvol` was near the end, after the regime columns). No saved
+  views exist (`stock_selector_views` empty, checked), so only Standard changed.
+- **Dated header** (`dk:'rvolDate'`, `row.rvolDate = dDate`): Relative $ volume measures the **latest session** (the snapshot's daily
+  bar), not the previous day, so beside the dated Previous day $ volume it now shows its own day and date, with "· latest session"
+  when that is not today (as Today's true range does). A name whose snapshot session differs shows its own date in gold.
+- Definition rewritten: latest session's $ traded (shares × VWAP, 4 am–8 pm ET) ÷ the average daily $ traded over the 20 finished
+  sessions before it; 1.00x = an ordinary day, gold from 1.50x; not time-of-day adjusted. **The calculation itself is unchanged.**
+
+**How it is calculated (unchanged since v719):** numerator = Alpaca SIP snapshot `dailyBar` `v × vw` (live while the session trades);
+denominator = mean of `v × vw` from Alpaca SIP daily bars (`split,spin-off`) over the 20 finished sessions dated before the snapshot's
+session. On 26 Nov: Wed 25 Nov ÷ the 20 sessions 28 Oct–24 Nov (NVDA $53.6bn / $56.2bn = 0.95x; INSM $5.35bn / $1.19bn = 4.49x).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- Browser suite (`ss_test727.js`) at 1280 and 390 px, 0 failures: Standard order, header and date line "Wed 25 Nov · latest session" =
+  Today's true range's on all five tabs, after Previous day "Tue 24 Nov"; every cell = the page value to 2 decimals; rvol session =
+  Today's true range session on every row; sort desc / asc; definition on the page; the v723 / v725 checks still pass.
+  **Positive control** (AAPL's snapshot daily bar replaced by its previous one): AAPL's rvol cell, and only AAPL's, shows its own date
+  (24 Nov) in gold.
+- **Independent recompute** (`ss_check727.py`, Alpaca bars fetched separately through pandas): 350 names, **18,522 values incl. the four
+  dates, rvol on every name exact** (worst relative difference 1.3e-11), baseline window 28 Oct–24 Nov for all 350. Four market-cap
+  differences of 0.1–0.3% (COR, INTU, MU, SHEL), explained: Polygon changed those companies' weighted share counts after last
+  night's sector-refresh read them; the next run picks them up. Not this change.
+
+FULL SWEEP: app_v726 → app_v727, banner v727, package.json 7.2.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v726 — Stock Selection: quick links Y / F / C (Nov 25 2026)
 

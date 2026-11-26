@@ -16865,7 +16865,7 @@ var SS_COLS=[
   {k:'vol',h:'Volume (latest session)',g:'Size and liquidity',f:'int',d:'Shares traded in the latest session, 4 am–8 pm ET: pre-market, regular hours and after-hours (so far, while it trades). The overnight session is not included.'},
   {k:'dvol',h:'$ volume (latest session)',g:'Size and liquidity',f:'big',d:'Shares × VWAP for the latest session, 4 am–8 pm ET.'},
   {k:'ntr',h:'Trades (latest session)',g:'Size and liquidity',f:'int',d:'Number of trades in the latest session, 4 am–8 pm ET.'},
-  {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',d:'$ volume (latest session) ÷ the average $ volume of the 20 sessions before it. Not adjusted for the time of day: during the session it is the share done so far.'},
+  {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',dk:'rvolDate',d:'$ traded in the latest session (shares × VWAP, 4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded) ÷ the average daily $ traded over the 20 finished sessions before it. 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
   {k:'yr',h:'Analyst rating (#)',g:'Analysts',f:'rating',d:'Yahoo consensus rating and number of ratings, from the app’s periodic snapshot; "fund" for funds.'},
   {k:'ytg',h:'Avg target',g:'Analysts',f:'px',d:'Yahoo average price target.'},
   {k:'yup',h:'Upside',g:'Analysts',f:'sp1',d:'Avg target ÷ Close − 1.'},
@@ -16875,7 +16875,7 @@ var SS_COLS=[
 ];
 var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','rvol','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','rvol','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -16978,7 +16978,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   if(kP>=0&&kP<nH){row.dvprev=H.dv[kP];row.dvprevDate=H.d[kP];}
   var cut=H.d.length;if(dDate)while(cut>0&&H.d[cut-1]>=dDate)cut--;
   row.adv20b=cut>=20?ssMean(H.dv.slice(cut-20,cut)):null;
-  row.rvol=row.dvol!=null&&row.adv20b>0?row.dvol/row.adv20b:null;
+  row.rvol=row.dvol!=null&&row.adv20b>0?row.dvol/row.adv20b:null;if(row.rvol!=null)row.rvolDate=dDate;   // v727: dated under its header
   // market cap = shares outstanding × Last (M = the market_universe_full row; sector-refresh reads the counts nightly)
   if(M){var shM=M.shares_outstanding!=null?+M.shares_outstanding:null,asofM=M.shares_as_of||null,fundM=!!SS_FUND[base.type];
     var fresh=asofM&&asofM>=cxAddDays(cxEt(Date.now()).date,-SS_SHARES_DAYS);
@@ -17248,7 +17248,7 @@ function StockSelectionPage(p){
   var todayEt=cxEt(Date.now()).date;
   var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
   var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
-  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+(dk==='trDate'&&d!==todayEt?' · latest session':'');};
+  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
