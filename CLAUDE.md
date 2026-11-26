@@ -1576,6 +1576,8 @@ session. On 26 Nov: Wed 25 Nov ÷ the 20 sessions 28 Oct–24 Nov (NVDA $53.6bn 
   differences of 0.1–0.3% (COR, INTU, MU, SHEL), explained: Polygon changed those companies' weighted share counts after last
   night's sector-refresh read them; the next run picks them up. Not this change.
 
+- **Live**, deployed v727 (commit `207b4f0`, live 50 s after the push): suite 0 failures at 390 px.
+
 FULL SWEEP: app_v726 → app_v727, banner v727, package.json 7.2.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v726 — Stock Selection: quick links Y / F / C (Nov 25 2026)
