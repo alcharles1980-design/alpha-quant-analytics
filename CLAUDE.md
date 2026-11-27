@@ -1599,6 +1599,8 @@ per 600 px). Phone, folded by default: unchanged (1,017 px, 23.4 px rows).
 - **Independent recompute** (`ss_check732.py`): 350 names, **34,972 values, 0 mismatches** (worst relative difference 1.3e-11; the four
   market-cap differences of v727-v731 are gone: the nightly sector-refresh read the new share counts).
 
+- **Live**, deployed v732 (commit `0fade39`): column suite 0 failures at 390 px (68 checks); fold suite 0 failures on phone and laptop.
+
 FULL SWEEP: app_v731 → app_v732, banner v732, package.json 7.3.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v731 — Stock Selection: a Last session column in every group; Relative = last session ÷ the 20-day column (Nov 26 2026)
