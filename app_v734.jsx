@@ -16818,6 +16818,8 @@ var SS_COLS=[
   {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid: the newer of the consolidated and Blue Ocean quotes. Greyed when older than 5 minutes.'},
   {k:'ask',h:'Ask',g:'Live price and day move',f:'quote',d:'Best ask, from the same quote as Bid.'},
   {k:'spread',h:'Spread',g:'Live price and day move',f:'spread',d:'(Ask − Bid) ÷ the midpoint, in %.'},
+  // v734: From peak moved here, right after Last (it was in Trend and position, after vs 200-day)
+  {k:'frompeak',h:'From peak',g:'Price range',f:'sp1',d:'Last ÷ Peak − 1, in %: how far the latest trade is below the highest close of the last 252 finished sessions (the Peak (date) column; closes as traded, adjusted for splits and spin-offs only). A close, not the 52-week high, which is the highest price traded during a session, so this reads a little less than Last against the 52-week high. 0.0% when Last is at the peak, positive when it is above it.'},
   // v732: each window's high and low in one column, the high on top and the low under it (f 'hlp': hk / lk = the two row keys,
   // v733: and under them the range, high ÷ low − 1 (row[k+'W']);
   // nk = the short-history count). The separate high and low columns below stay in the chooser.
@@ -16883,7 +16885,6 @@ var SS_COLS=[
   {k:'ma200',h:'200-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 200 finished closes.'},
   {k:'above',h:'Above moving averages (of 4)',g:'Trend and position',f:'int',d:'How many of the 20-, 50-, 100- and 200-day averages Last is above.'},
   {k:'peak',h:'Peak (date)',g:'Trend and position',f:'peak',d:'Highest close of the last 252 finished sessions (52 weeks), and its date (day/month/year). Closes as traded, adjusted for splits and spin-offs only.'},
-  {k:'frompeak',h:'From peak',g:'Trend and position',f:'sp1',d:'Last ÷ Peak − 1.'},
   {k:'prange',h:'Price range',g:'Trend and position',f:'prange',d:'Lowest and highest close of the last 52 weeks, and the high as % above the low.'},
   {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
   {k:'fromlow',h:'From 52-week low',g:'Trend and position',f:'sp1',d:'Last ÷ the lowest close of the last 52 weeks − 1.'},
@@ -16916,13 +16917,13 @@ var SS_FOLD=[
   {id:'vol',h:'$ volume',sh:'$ vol',lead:'adv20',ks:['adv20','adv5','adv3','dvprev','rvol','dvol','adv20l']},
   {id:'tc',h:'Trades',sh:'Trades',lead:'tr20',ks:['tr20','tc5','tc3','tcprev','rtc','ntr','trades20l']},   // v730
   {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr20',ks:['atr20','atr14','atr5','atr3','trprev','tr','rtr','atr20d','atr14d','atr5d','atr3d','trprevd','trd','atrx']},
-  {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']}];   // v730: folded, the range set shows Last
+  {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']}];   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
 var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','dayret','since','vs200','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
