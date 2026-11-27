@@ -16821,11 +16821,15 @@ var SS_COLS=[
   {k:'ask',h:'Ask',g:'Live price and day move',f:'quote',d:'Best ask, from the same quote as Bid.'},
   {k:'spread',h:'Spread',g:'Live price and day move',f:'spread',d:'(Ask − Bid) ÷ the midpoint, in %.'},
   // v720: the ATR ladder 14 / 5 / 3, then the previous day and today, each with its day and date in the header (dk = the row's date key)
+  // v729: ATR20 and Relative true range, so the ATR % set reads like the $ volume set: 20 / 5 / 3 days, previous day, relative
+  {k:'atr20',h:'ATR20',g:'Volatility',f:'p2',d:'Average true range over the last 20 finished sessions (the same sessions as Avg daily $ volume (20 days)): the size of a typical day’s move, as % of the last finished close (simple average). A session is finished at 8 pm ET, so after 8 pm today counts.'},
   {k:'atr14',h:'ATR14',g:'Volatility',f:'p2',d:'Average true range over the last 14 finished sessions: the size of a typical day’s move, as % of the last finished close (simple average, the lists’ rule). A session is finished at 8 pm ET, so after 8 pm today counts.'},
-  {k:'atr5',h:'ATR5',g:'Volatility',f:'p2',d:'The same over the last 5 finished sessions (about a week).'},
-  {k:'atr3',h:'ATR3',g:'Volatility',f:'p2',d:'The same over the last 3 finished sessions.'},
+  {k:'atr5',h:'ATR5',g:'Volatility',f:'p2',d:'Average true range over the last 5 finished sessions (about a week), as % of the last finished close.'},
+  {k:'atr3',h:'ATR3',g:'Volatility',f:'p2',d:'Average true range over the last 3 finished sessions, as % of the last finished close.'},
   {k:'trprev',h:'Previous day true range',g:'Volatility',f:'p2',dk:'trprevDate',d:'How far the price travelled in the session before today’s (its day and date are under the header): from the lower of that day’s low and the close before it to the higher of its high and that close, as % of that close.'},
   {k:'tr',h:'Today’s true range',g:'Volatility',f:'p2',dk:'trDate',d:'How far the price has travelled in the latest session (today’s once it trades, live until the close; its day and date are under the header): from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close, as % of the previous close. A gap from the previous close counts.'},
+  {k:'rtr',h:'Relative true range',g:'Volatility',f:'x2',dk:'rtrDate',d:'The latest session’s true range (its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded) ÷ the average daily true range of the 20 finished sessions before it, both in dollars: the same comparison as Relative $ volume. 1.00x = an ordinary day’s move; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the range so far.'},
+  {k:'atr20d',h:'ATR20 $',g:'Volatility',f:'usd',d:'Average true range of the last 20 finished sessions, in dollars.'},
   {k:'atr14d',h:'ATR14 $',g:'Volatility',f:'usd',d:'Average true range of the last 14 finished sessions, in dollars.'},
   {k:'atr5d',h:'ATR5 $',g:'Volatility',f:'usd',d:'The same over 5 sessions, in dollars.'},
   {k:'atr3d',h:'ATR3 $',g:'Volatility',f:'usd',d:'The same over 3 sessions, in dollars.'},
@@ -16878,20 +16882,20 @@ var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 // Expand button; folded, only the lead column shows (the run's first column when the lead is not in it). Market cap is in no group.
 var SS_FOLD=[
   {id:'vol',h:'$ volume',sh:'$ vol',lead:'adv20',ks:['adv20','adv5','adv3','dvprev','rvol','dvol','adv20l']},
-  {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr14',ks:['atr14','atr5','atr3','trprev','tr','atr14d','atr5d','atr3d','trprevd','trd','atrx']}];
+  {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr20',ks:['atr20','atr14','atr5','atr3','trprev','tr','rtr','atr20d','atr14d','atr5d','atr3d','trprevd','trd','atrx']}];
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
 var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','rvol','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','rvol','atr20','atr5','atr3','trprev','rtr','last','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
 // history, regime labels and analysts reload, so a page left open overnight does not skip the session that finished.
 function ssEnd(){var n=cxEt(Date.now());return n.min>=1200?cxAddDays(n.date,1):n.date;}
 // True range, in plain words (shown above the column definitions whenever a true-range or ATR column is on screen)
-var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 14, 5 or 3 sessions: the size of a typical day.';
+var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 20, 14, 5 or 3 sessions: the size of a typical day. Relative true range compares the latest session’s true range with the average of the 20 sessions before it.';
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -16958,7 +16962,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   // true ranges over the finished sessions
   var trs=[];for(var i=1;i<nH;i++){var pc=H.c[i-1];if(pc>0)trs.push(Math.max(H.h[i],pc)-Math.min(H.l[i],pc));}
   var atr=function(nn){return trs.length>=nn?ssMean(trs.slice(trs.length-nn)):null;};
-  [[14,'atr14'],[5,'atr5'],[3,'atr3']].forEach(function(x){var a=atr(x[0]);row[x[1]+'d']=a;row[x[1]]=a!=null&&lastH>0?a/lastH*100:null;});
+  [[20,'atr20'],[14,'atr14'],[5,'atr5'],[3,'atr3']].forEach(function(x){var a=atr(x[0]);row[x[1]+'d']=a;row[x[1]]=a!=null&&lastH>0?a/lastH*100:null;});
   // v720: Today = the latest session (above, from the snapshot, live while it trades); with no snapshot, the last finished one.
   // Previous day = the session before Today, so it stays the day before after 8 pm too (it used to be the last finished
   // session, which after 8 pm is today itself). dates[0..nH-1] is H.d, so kP indexes H.
@@ -16966,6 +16970,11 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   var kP=kT-1;
   if(kP>=1&&kP<nH&&H.c[kP-1]>0){var pc0=H.c[kP-1];row.trprevd=Math.max(H.h[kP],pc0)-Math.min(H.l[kP],pc0);row.trprev=row.trprevd/pc0*100;row.trprevDate=H.d[kP];}
   row.atrx=row.atr5!=null&&row.atr14>0?row.atr5/row.atr14:null;
+  // v729: Relative true range = the latest session's true range ÷ the average daily true range of the 20 finished sessions dated
+  // before it, both in $ (the same baseline rule as Relative $ volume), dated under its header like Today's true range
+  if(row.trd!=null&&row.trDate){var cutT=H.d.length;while(cutT>0&&H.d[cutT-1]>=row.trDate)cutT--;
+    if(cutT>=21){var sumT=0,okT=true;for(var iT=cutT-20;iT<cutT;iT++){var pcT=H.c[iT-1];if(!(pcT>0)){okT=false;break;}sumT+=Math.max(H.h[iT],pcT)-Math.min(H.l[iT],pcT);}
+      if(okT&&sumT>0){row.rtr=row.trd/(sumT/20);row.rtrDate=row.trDate;}}}
   // returns: Last vs the close N sessions before the current session (N = 1 is Change since close)
   [[5,'r5'],[21,'r21'],[63,'r63'],[84,'r84'],[126,'r126'],[252,'r252']].forEach(function(x){var j=iRef!=null?iRef-(x[0]-1):-1;
     row[x[1]]=j>=0&&cl[j]>0&&last!=null?(last/cl[j]-1)*100:null;});
@@ -17272,7 +17281,7 @@ function StockSelectionPage(p){
   var todayEt=cxEt(Date.now()).date;
   var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
   var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
-  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate')&&d!==todayEt?' · latest session':'');};
+  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate'||dk==='rtrDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
@@ -17304,7 +17313,7 @@ function StockSelectionPage(p){
       case 'big':txt=ssBig(v);break;
       case 'cap':txt=ssCap(v);if(r0.mcapOld)st.opacity=0.55;st.title=r0.mcapNote;break;
       case 'int':txt=ssInt(v);break;
-      case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&c.k==='rvol'&&v>=1.5)st.color=C.gold;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
+      case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&(c.k==='rvol'||c.k==='rtr')&&v>=1.5)st.color=C.gold;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
       case 'last':txt=ssPx(v);st.color=C.txtBright;st.fontWeight=700;
         if(r0.lastMs){var ag=(now-r0.lastMs)/1000;if(ag>SS_STALE_S)st.opacity=0.55;
           st.title='Last trade '+ssEtClock(r0.lastMs)+' ET'+(r0.lastFeed==='boats'?' (overnight, Blue Ocean)':'')+(ag>SS_STALE_S?' · '+Math.round(ag/60)+' min ago':'');}break;
@@ -17470,7 +17479,7 @@ function StockSelectionPage(p){
     <div style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
       <div data-testid="ss-defs-btn" onClick={function(){setShowDefs(!showDefs);}} style={{cursor:'pointer',padding:'8px 10px',fontSize:10,fontFamily:F,fontWeight:700,color:C.gold}}>{(showDefs?'▾ ':'▸ ')+'What the columns on screen mean'}</div>
       {showDefs&&<div data-testid="ss-defs" style={{padding:'0 10px 10px',fontFamily:F}}>
-        {cols.some(function(c){return /^(tr|trd|trprev|trprevd|drange)$|^atr/.test(c.k);})&&<div data-testid="ss-tr-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+        {cols.some(function(c){return /^(tr|trd|trprev|trprevd|rtr|drange)$|^atr/.test(c.k);})&&<div data-testid="ss-tr-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>True range, in plain words. </b>{SS_TR_EXPLAIN}</div>}
         {cols.map(function(c){return <div key={c.k} data-ss-def={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
           <b style={{color:C.txtBright}}>{hdr(c)}</b>{dateLine(c.k)?<span style={{color:C.txt}}>{' ('+dateLine(c.k)+')'}</span>:null}{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}

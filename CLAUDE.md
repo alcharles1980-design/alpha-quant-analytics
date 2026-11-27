@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v728 · Nov 26 2026
+**Status at last update:** v729 · Nov 26 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1489,7 +1489,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1550,6 +1550,43 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v729 — Stock Selection: the ATR % set mirrors the $ volume set, right after it (Nov 26 2026)
+
+**User request** (26 Nov, 19:52 ET): "I want the same columns for the ATR percentage data that we have as the average daily volume
+data. Replicate those exactly and place them directly after the average daily volume columns grouping."
+
+**Reading taken:** the $ volume set is 20 / 5 / 3-session averages, Previous day (dated) and Relative (dated, latest session), so the
+ATR % set becomes the same five. ATR14 and Today's true range leave the Standard view (both stay in the chooser, as do the $ versions).
+
+**Changes (`StockSelectionPage` only).**
+- **New columns:** `atr20` **ATR20** (mean true range of the last 20 finished sessions, % of the last finished close: the same sessions
+  as Avg daily $ volume (20 days)), `atr20d` **ATR20 $** (chooser), and `rtr` **Relative true range** (`dk:'rtrDate'`) = the latest
+  session's true range ÷ the mean true range of the 20 finished sessions dated before it, **both in dollars**: the Relative $ volume rule
+  (same session, same baseline window, "· latest session" date line, gold from 1.50x, a name whose session differs shows its own date).
+- **Standard view:** `mcap, adv20, adv5, adv3, dvprev, rvol, atr20, atr5, atr3, trprev, rtr, last, dayret, since, vs200, …`
+  (no saved views exist). The ATR fold group's lead is now ATR20 (as the $ volume group's is the 20-day average); members add atr20,
+  atr20d, rtr. ATR5 / ATR3 definitions spelled out (they read "the same" as ATR14, no longer next to them); the plain-words box says
+  "20, 14, 5 or 3 sessions" and what Relative true range compares. The list summary line still quotes median ATR14.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Independent recompute** (`ss_check729.py`, Alpaca daily bars fetched separately through pandas): 350 names, **19,922 values incl.
+  the five dates; ATR20, ATR20 $ and Relative true range exact on every name** (worst relative difference 1.3e-11), baseline window
+  28 Oct–24 Nov for all 350. The only 4 differences are the v727 market caps (COR, INTU, MU, SHEL: Polygon share counts changed after
+  the nightly read). Examples: NVDA $14.21 on 25 Nov / $13.51 = 1.05x; SPY 1.48x; INSM 0.05x (4.49x the volume on a $0.41 range).
+- Column suite (`ss_test729.js`), 390 px: **43 of 43** (Standard order; headers; on all five tabs Previous day true range dated as
+  Previous day $ volume, Relative true range dated as Relative $ volume "Wed 25 Nov · latest session", every ATR20 / ATR5 / ATR3 /
+  Previous day / Relative cell = the page value; Relative true range = the Relative $ volume session on every row; gold from 1.50x in
+  the Relative $ volume colour (54 cells); sort desc / asc; ATR14, Today's true range and the $ versions addable; definitions; no
+  sideways scroll). First 1280 px run: all checks but one, a probe that expected 2 decimals for dollars under $1 (the page shows 4,
+  as on every $ column); fixed: **43 of 43** at 1280 too. Two runs timed out loading the page while the database took 16-22 s
+  per one-row read (about 20:20 ET); rerun once reads were back to ~1 s. **Positive control** (AAPL's snapshot daily bar replaced by its
+  previous one): AAPL's Relative true range cell, and only that one, shows its own date (24 Nov) in gold, as Relative $ volume does.
+- Fold suite (`ss_test729f.js`): **76 of 76** on phone, phone on its side, iPad and laptop (the ATR heading starts where the $ volume
+  heading ends; folded = ATR20; phone table still 940 px, 2.7 screens). Control: the same suite on live v728 reports the ATR set after
+  Since and the two headings 182 px apart, then stops at the missing Relative true range column.
+
+FULL SWEEP: app_v728 → app_v729, banner v729, package.json 7.2.9 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v728 — Stock Selection: fold-up column groups with headings (Nov 26 2026)
 
