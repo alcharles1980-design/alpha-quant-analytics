@@ -1599,6 +1599,8 @@ SNXX 4,081%, their highs 12x and 42x their lows).
 - **Independent recompute** (`ss_check733.py`, now with the eight ranges from the highs and lows it recomputes from Alpaca bars):
   350 names, **37,772 values, 0 mismatches** (worst relative difference 1.3e-11).
 
+- **Live**, deployed v733 (commit `05387b3`): column suite 0 failures at 390 px (69 checks); fold suite 0 failures on phone and laptop.
+
 FULL SWEEP: app_v732 → app_v733, banner v733, package.json 7.3.3 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v732 — Stock Selection: each window's high and low in one column, high on top (Nov 26 2026)
