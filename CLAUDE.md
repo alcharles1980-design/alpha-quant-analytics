@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v734 · Nov 26 2026
+**Status at last update:** v735 · Nov 27 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1507,7 +1507,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1568,6 +1568,47 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v735 — Stock Selection: a Moving averages group, 200 / 100 / 50 / 20 / 10 / 5 / 3-day (Nov 27 2026)
+
+**User request** (26 Nov, 23:53 ET): "a new segment called moving averages ... the 200-day, 100-day, 50-day, 20-day, 10-day, and 5-day,
+and 3-day moving average, along with the percentage distance of the last price relative to those. So if it's below, then it's red and a
+minus. If it's above, it's a green and a plus. Format it in the best way possible."
+
+**Change (`StockSelectionPage` only).**
+- Seven columns, format `mav` (`mk` / `vk` = the row's average and distance keys, `n` = sessions): `mv200` **200-day MA**, `mv100`, `mv50`,
+  `mv20`, `mv10`, `mv5`, `mv3`. Each cell has two lines, like the high / low cells: on top **Last ÷ the average − 1** in bold, green with +
+  above, red with − below (`ssSp`, `sgnCol`, `div[data-ss-mvd]`); under it the average itself, dim 8.5 px (`div[data-ss-mva]`). Hover:
+  "Last $154.68 is 23.8% below the 200-day average of $202.87 (the last 200 finished closes)". **Sorting sorts by the distance**
+  (`row.mvN = row.vsN`): the average's price is no use for ranking across stocks.
+- Average = the simple average of the last N **finished** closes, as traded (`split,spin-off`): the page's rule for every window (ATR,
+  $ volume, the high / low windows); during the day today's price is not in it, after 8 pm it is. `ssRow` now builds 3 / 5 / 10 as well
+  as 20 / 50 / 100 / 200; Above (of 4) still counts the 20 / 50 / 100 / 200. Fewer sessions than N: a dash, hover "Needs 200 finished
+  sessions (116 so far)" (`row.nHist`): SPCX, SKHY, DRAM, CBRS, HONA on the 200-day, SKHY on the 100-day.
+- Standard view: the seven columns right after Today's high / low; **Price difference vs 200-day moving average left Standard** (the
+  200-day MA cell shows the same number; it stays in the chooser). No saved views exist.
+- Fold group `ma` "Moving averages" (short "MAs", lead `mv200`; members also the single vs / MA columns and Above (of 4)); a chooser group
+  **Moving averages** after Price range now holds the seven plus those singles (moved out of Trend and position).
+
+**Size:** laptop / iPad table 2,409 → 2,770 px (39 → 45 columns); phone, folded: 957 → 971 px, rows 23.4 → 25.7 px (the folded 200-day
+column has two lines).
+
+**On 26 Nov (Thanksgiving, latest session Wed 25 Nov):** 139 of 344 names above their 200-day, 205 below; 295 of 350 above their 3-day and
+310 above their 5-day (a two-day bounce under falling longer averages). NVDA −23.8% vs 200-day, +0.9% vs 10-day; SPY −0.6% vs 200-day.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- Column suite (`ss_test735.js`) at 1280 and 390 px, **0 failures each**: Standard order and headers; on all five tabs every MA cell has the
+  distance on top (= Last ÷ average − 1 recomputed in the test from the page's own values, 1e-9; true minus; bold) and the average under
+  it (2,444 cells on All), green above and red below (red = From peak's red), blank with the hover only when the history is short
+  (6 cells); sort desc / asc on 200 / 20 / 3-day follows the distance; the single MA columns under Moving averages in the chooser; the
+  definitions after the price range; every v734 check. Positive control (AAPL's older bar): 0 failures.
+- Fold suite (`ss_test735f.js`, the devices run separately): 0 failures on phone, phone sideways, iPad, laptop; five headings
+  $ vol | Trades | ATR | Range | MAs running on, the MA group folded to the 200-day on a phone.
+- **Independent recompute** (`ss_check735.py`, now all seven averages and distances, from Alpaca bars fetched separately): 350 names,
+  **43,365 values, 0 mismatches**.
+- Screenshots at 1280 and 390 px read cleanly (`ss735_ma_*.png`).
+
+FULL SWEEP: app_v734 → app_v735, banner v735, package.json 7.3.5 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v734 — Stock Selection: From peak right after Last, in the Price range group (Nov 26 2026)
 

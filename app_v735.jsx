@@ -16798,7 +16798,7 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // segmented-lists format's exact column names where one exists (Daily return, ATR14, Close, Last, Day low and Day high (Today’s low / high since v730),
 // Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
 // TipRanks target; the format's "True range" is "Today's true range" here since v720 and "Last session true range" since v730, at the user's request, dated in the header); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Volatility','Volatility regime','Trend and position','Analysts'];
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Volatility','Volatility regime','Trend and position','Analysts'];
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -16849,6 +16849,15 @@ var SS_COLS=[
   {k:'lop',h:'Previous day low',g:'Price range',f:'px',dk:'hlpDate',d:'Low of the same session, regular session, as traded.'},
   {k:'hi',h:'Today’s high',g:'Price range',f:'px',dk:'hlDate',d:'High of the latest regular session (9:30 am to the close), live while it trades. Its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded.'},
   {k:'lo',h:'Today’s low',g:'Price range',f:'px',dk:'hlDate',d:'Low of the latest regular session (9:30 am to the close), live while it trades; dated like Today’s high.'},
+  // v735: the moving-average set: one column per average, the distance of Last from it on top (green + above, red − below) and
+  // the average itself under it (f 'mav': mk / vk = the row's average and distance keys, n = sessions). Sorting sorts by the distance.
+  {k:'mv200',h:'200-day MA',g:'Moving averages',f:'mav',mk:'ma200',vk:'vs200',n:200,d:'In one cell: on top how far Last is from the 200-day moving average (Last ÷ the average − 1), green with + when Last is above it, red with − when below; under it the average itself: the simple average of the closes of the last 200 finished sessions, as traded (adjusted for splits and spin-offs only). A session is finished at 8 pm ET, so during the day today’s price is not in the average; after 8 pm it is. Blank when the stock has fewer than 200 sessions of history (hover says how many). Sorting this column sorts by the distance.'},
+  {k:'mv100',h:'100-day MA',g:'Moving averages',f:'mav',mk:'ma100',vk:'vs100',n:100,d:'The same against the 100-day moving average: on top Last ÷ the average − 1 (green + above, red − below), under it the simple average of the last 100 finished closes. Sorting sorts by the distance.'},
+  {k:'mv50',h:'50-day MA',g:'Moving averages',f:'mav',mk:'ma50',vk:'vs50',n:50,d:'The same against the 50-day moving average: on top Last ÷ the average − 1 (green + above, red − below), under it the simple average of the last 50 finished closes. Sorting sorts by the distance.'},
+  {k:'mv20',h:'20-day MA',g:'Moving averages',f:'mav',mk:'ma20',vk:'vs20',n:20,d:'The same against the 20-day moving average: on top Last ÷ the average − 1 (green + above, red − below), under it the simple average of the last 20 finished closes. Sorting sorts by the distance.'},
+  {k:'mv10',h:'10-day MA',g:'Moving averages',f:'mav',mk:'ma10',vk:'vs10',n:10,d:'The same against the 10-day moving average: on top Last ÷ the average − 1 (green + above, red − below), under it the simple average of the last 10 finished closes. Sorting sorts by the distance.'},
+  {k:'mv5',h:'5-day MA',g:'Moving averages',f:'mav',mk:'ma5',vk:'vs5',n:5,d:'The same against the 5-day moving average: on top Last ÷ the average − 1 (green + above, red − below), under it the simple average of the last 5 finished closes. Sorting sorts by the distance.'},
+  {k:'mv3',h:'3-day MA',g:'Moving averages',f:'mav',mk:'ma3',vk:'vs3',n:3,d:'The same against the 3-day moving average: on top Last ÷ the average − 1 (green + above, red − below), under it the simple average of the last 3 finished closes. Sorting sorts by the distance.'},
   // v720: the ATR ladder 14 / 5 / 3, then the previous day and today, each with its day and date in the header (dk = the row's date key)
   // v729: ATR20 and Relative true range, so the ATR % set reads like the $ volume set: 20 / 5 / 3 days, previous day, relative
   {k:'atr20',h:'ATR20',g:'Volatility',f:'p2',d:'Average true range over the last 20 finished sessions (the same sessions as Avg daily $ volume (20 days)): the size of a typical day’s move, as % of the last finished close (simple average). A session is finished at 8 pm ET, so after 8 pm today counts.'},
@@ -16875,15 +16884,15 @@ var SS_COLS=[
   {k:'regd',h:'Days in regime',g:'Volatility regime',f:'int',d:'Sessions since the label last changed.'},
   {k:'regs',h:'Shift',g:'Volatility regime',f:'shift',d:'The lab’s expected direction of the next change (up, down, steady); published only where its tests passed.'},
   {k:'rego',h:'Odds lower in 5 sessions',g:'Volatility regime',f:'p0',d:'The lab’s odds that the label is lower within 5 sessions; published only where its tests passed.'},
-  {k:'vs20',h:'Price difference vs 20-day moving average',g:'Trend and position',f:'sp1',d:'Last ÷ the simple average of the last 20 finished closes − 1.'},
-  {k:'vs50',h:'Price difference vs 50-day moving average',g:'Trend and position',f:'sp1',d:'The same against the 50-day average.'},
-  {k:'vs100',h:'Price difference vs 100-day moving average',g:'Trend and position',f:'sp1',d:'The same against the 100-day average.'},
-  {k:'vs200',h:'Price difference vs 200-day moving average',g:'Trend and position',f:'sp1',d:'The same against the 200-day average.'},
-  {k:'ma20',h:'20-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 20 finished closes.'},
-  {k:'ma50',h:'50-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 50 finished closes.'},
-  {k:'ma100',h:'100-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 100 finished closes.'},
-  {k:'ma200',h:'200-day moving average',g:'Trend and position',f:'px',d:'Simple average of the last 200 finished closes.'},
-  {k:'above',h:'Above moving averages (of 4)',g:'Trend and position',f:'int',d:'How many of the 20-, 50-, 100- and 200-day averages Last is above.'},
+  {k:'vs20',h:'Price difference vs 20-day moving average',g:'Moving averages',f:'sp1',d:'Last ÷ the simple average of the last 20 finished closes − 1.'},
+  {k:'vs50',h:'Price difference vs 50-day moving average',g:'Moving averages',f:'sp1',d:'The same against the 50-day average.'},
+  {k:'vs100',h:'Price difference vs 100-day moving average',g:'Moving averages',f:'sp1',d:'The same against the 100-day average.'},
+  {k:'vs200',h:'Price difference vs 200-day moving average',g:'Moving averages',f:'sp1',d:'The same against the 200-day average.'},
+  {k:'ma20',h:'20-day moving average',g:'Moving averages',f:'px',d:'Simple average of the last 20 finished closes.'},
+  {k:'ma50',h:'50-day moving average',g:'Moving averages',f:'px',d:'Simple average of the last 50 finished closes.'},
+  {k:'ma100',h:'100-day moving average',g:'Moving averages',f:'px',d:'Simple average of the last 100 finished closes.'},
+  {k:'ma200',h:'200-day moving average',g:'Moving averages',f:'px',d:'Simple average of the last 200 finished closes.'},
+  {k:'above',h:'Above moving averages (of 4)',g:'Moving averages',f:'int',d:'How many of the 20-, 50-, 100- and 200-day averages Last is above.'},
   {k:'peak',h:'Peak (date)',g:'Trend and position',f:'peak',d:'Highest close of the last 252 finished sessions (52 weeks), and its date (day/month/year). Closes as traded, adjusted for splits and spin-offs only.'},
   {k:'prange',h:'Price range',g:'Trend and position',f:'prange',d:'Lowest and highest close of the last 52 weeks, and the high as % above the low.'},
   {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
@@ -16917,13 +16926,14 @@ var SS_FOLD=[
   {id:'vol',h:'$ volume',sh:'$ vol',lead:'adv20',ks:['adv20','adv5','adv3','dvprev','rvol','dvol','adv20l']},
   {id:'tc',h:'Trades',sh:'Trades',lead:'tr20',ks:['tr20','tc5','tc3','tcprev','rtc','ntr','trades20l']},   // v730
   {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr20',ks:['atr20','atr14','atr5','atr3','trprev','tr','rtr','atr20d','atr14d','atr5d','atr3d','trprevd','trd','atrx']},
-  {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']}];   // v730: folded, the range set shows Last
+  {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
+  {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
 var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','dayret','since','vs200','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','dayret','since','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17029,8 +17039,10 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   [[5,'r5'],[21,'r21'],[63,'r63'],[84,'r84'],[126,'r126'],[252,'r252']].forEach(function(x){var j=iRef!=null?iRef-(x[0]-1):-1;
     row[x[1]]=j>=0&&cl[j]>0&&last!=null?(last/cl[j]-1)*100:null;});
   // moving averages of finished closes
-  var ab=0,nab=0;[20,50,100,200].forEach(function(nn){var m=nH>=nn?ssMean(H.c.slice(nH-nn)):null;row['ma'+nn]=m;
-    row['vs'+nn]=m>0&&last!=null?(last/m-1)*100:null;if(m>0&&last!=null){nab++;if(last>m)ab++;}});
+  var ab=0,nab=0;[3,5,10,20,50,100,200].forEach(function(nn){var m=nH>=nn?ssMean(H.c.slice(nH-nn)):null;row['ma'+nn]=m;
+    row['vs'+nn]=m>0&&last!=null?(last/m-1)*100:null;row['mv'+nn]=row['vs'+nn];   // v735: the MA column's sort value = its distance
+    if(nn>=20&&m>0&&last!=null){nab++;if(last>m)ab++;}});
+  row.nHist=nH;
   row.above=nab===4?ab:null;
   // 52 weeks of finished closes
   if(nH){var w0=Math.max(0,nH-252),hiC=-Infinity,hiD=null,loC=Infinity;
@@ -17370,6 +17382,11 @@ function StockSelectionPage(p){
         var rw=r0[c.k+'W'];if(rw!=null)ti+=' · range: the high is '+ssRg(rw)+' above the low';   // v733
         st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
         return <td key={c.k} style={st} title={ti}><div data-ss-hi={hv==null?'':hv}>{ssPx(hv)}{od2&&od2!==DK[col.dk]?<span data-ss-od={od2} style={{fontSize:8.5,color:C.gold}}>{' '+ssDay(od2)}</span>:null}</div><div data-ss-lo={lv==null?'':lv}>{ssPx(lv)}</div>{rw!=null?<div data-ss-rg={rw} style={{fontSize:8.5,color:C.txtDim}}>{'↕'+ssRg(rw)}</div>:null}</td>;}
+      case 'mav':{var dv=r0[col.vk],mv=r0[col.mk];   // v735: the distance on top (green + above, red − below), the average under it
+        if(mv==null){txt='–';st.title='Needs '+col.n+' finished sessions'+(r0.nHist!=null?' ('+r0.nHist+' so far)':'');break;}
+        var ti2=dv==null?col.n+'-day average '+ssPx(mv):'Last '+ssPx(r0.last)+' is '+(+Math.abs(dv).toFixed(1)===0?'at':ssPc(Math.abs(dv),1)+(dv>0?' above':' below'))+' the '+col.n+'-day average of '+ssPx(mv)+' (the last '+col.n+' finished closes)';
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
+        return <td key={c.k} style={st} title={ti2}><div data-ss-mvd={dv==null?'':dv} style={{color:sgnCol(dv),fontWeight:600}}>{ssSp(dv,1)}</div><div data-ss-mva={mv} style={{fontSize:8.5,color:C.txtDim}}>{ssPx(mv)}</div></td>;}
       case 'susd':txt=v==null||!isFinite(v)?'–':((v>0?'+':(v<0?'-':''))+ssPx(Math.abs(v)));st.color=sgnCol(v);break;
       case 'sp1':txt=ssSp(v,1);st.color=sgnCol(v);break;
       case 'p2':txt=ssPc(v,2);break;
