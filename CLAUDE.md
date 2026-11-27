@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v730 · Nov 26 2026
+**Status at last update:** v731 · Nov 26 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -869,6 +869,10 @@ reports (`consist_report`, split-adjusted) show **HON Peak $496.08, From peak �
   true range read the last finished session, and sessions finish at 8 pm ET, so every evening it showed today's range under a
   "previous day" label. Anchor a relative day to the session it is compared with (Previous = the one before Today's) and print its
   date next to the number; Chart Export's "Prev day" ATR box has the same cut-over and shows its date for that reason (v714).
+- **A ratio shown beside its parts must be those parts divided** (v731). Relative true range divided by the 20 sessions *before* the
+  last one while the ATR20 beside it covered the last 20 including it, and the last session's own true range was not on screen, so
+  SPCX read ATR20 7.02%, Previous day 7.37%, Relative 1.83x and looked wrong (the user asked). Put the numerator and the denominator
+  next to the ratio and compute it from exactly those two columns; state in its definition which two.
 - **Hold a table's sort as the column's header text, not its index** (v703). Inserting columns (the regime columns after
   "Stock") moves every index after them, so an index-based sort quietly lands on a different column. The Cycles Returns page
   now stores `{col: headerText}` and looks the index up when it sorts.
@@ -1025,6 +1029,9 @@ live app and inspect it:
   live payloads for five more minutes compared every row with newer quotes: 495 "mismatches", all in Bid / Ask / Spread and the
   columns computed from Last, none in the history columns. Read the rows ~2 s after a live pull lands and freeze the capture there
   (`ss_test730.js`): 0 mismatches. When only the live fields disagree, suspect the capture before the page.
+- **Check arithmetic on rounded screen numbers with their rounding range, not a fixed tolerance** (v731). "$5.5bn ÷ $3.9bn" allows
+  1.38-1.44x, so a 1% tolerance flagged the page's correct 1.39x; take half a step of each number's last digit and require the
+  displayed ratio inside [ (x-hx)/(y+hy), (x+hx)/(y-hy) ] (`ss_test731.js`). Check the unrounded page values separately and exactly.
 - **Chart-order gotcha:** don't assume MV-Charts SVG order maps to timeframes — read each chart's
   timeframe label from the DOM before interpreting its caption (a v615 near-miss came from
   mis-mapping chart index → timeframe).
@@ -1497,7 +1504,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1558,6 +1565,41 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v731 — Stock Selection: a Last session column in every group; Relative = last session ÷ the 20-day column (Nov 26 2026)
+
+**User request** (26 Nov, 21:18 ET), answering the v730 offer: "Yes, go ahead and do that. And for all the groups, the relative volume of
+the last session or latest session, whatever, should compare against the 20-day average for all the groups."
+
+**Changes (`StockSelectionPage` only).**
+- **Last session columns** in the Standard view, each right before its Relative column and dated like it (`dk:'lsDate'`, the latest
+  session; "· latest session" when not today): `dvol` renamed **Last session $ volume** (was "$ volume (latest session)"), `ntr`
+  **Last session trades** (was "Trades (latest session)"), and v730's **Last session true range**. `vol` renamed **Last session volume**
+  (chooser only). Groups now: $ volume 20 / 5 / 3 days, Previous day, Last session, Relative; Trades the same; ATR20 / 5 / 3, Previous day,
+  Last session, Relative.
+- **Every Relative column = the last session ÷ its group's 20-day column on screen** (v727-v730 divided by the 20 finished sessions dated
+  before the last session, which is a different window once the last session is finished, i.e. after 8 pm and on days the market is shut):
+  `rvol = dvol / adv20`, `rtc = ntr / tr20`, `rtr = tr / atr20` (the two % columns, so 12.34% ÷ 7.02% = 1.76x; in dollars it would be
+  $15.52 ÷ $8.95 = 1.73x, because ATR20 % is of the last close and the true range % of the close before). While a session trades the 20-day
+  columns are the 20 sessions before it, so nothing changes then. Definitions rewritten to name the two columns; `adv20b` / `tc20b` gone.
+
+**SPCX on Wed 25 Nov:** Relative true range 1.83x → **1.76x**, Relative $ volume $17.9bn ÷ $14.4bn = **1.24x**, Relative trades
+1,856,120 ÷ 1,273,012 = **1.46x**. Every name's three Relative values moved (control below).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Independent recompute** (`ss_check731.py`, Alpaca bars and Polygon share counts fetched separately): 350 names, **34,972 values, all
+  exact** (worst relative difference 1.3e-11) except the 4 known market caps (COR, INTU, MU, SHEL). Control: on v730's saved page values
+  each of the three Relative columns differs from last session ÷ 20-day on 350 of 350 names.
+- Column suite (`ss_test731.js`) at 1280 and 390 px, **0 failures each**: Standard order; headers; date lines (Last session $ volume /
+  trades = Relative $ volume, "Wed 25 Nov · latest session"); on all five tabs every Relative = Last session ÷ the 20-day column on the
+  page values (2,100 cells) **and** inside the range the rounded numbers on screen allow (2,100); the v730 checks. A first run flagged 9
+  screen cells with a fixed 1% tolerance; all lay inside their rounding range (GLD "$5.5bn ÷ $3.9bn" allows 1.38-1.44x, page 1.39x), so
+  the probe was wrong (lesson in §5.7a). Positive control (AAPL's daily bar swapped for the previous one): AAPL's Last session $ volume /
+  trades show their own date with the other dated cells.
+- Fold suite (`ss_test731f.js`) on phone, phone sideways, iPad, laptop: **0 failures**. Phone folded 1,017 px (unchanged); laptop open
+  2,931 px, 47 columns.
+
+FULL SWEEP: app_v730 → app_v731, banner v731, package.json 7.3.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v730 — Stock Selection: Trades group, Last session true range, Price range group (Nov 26 2026)
 

@@ -16844,7 +16844,7 @@ var SS_COLS=[
   {k:'atr3',h:'ATR3',g:'Volatility',f:'p2',d:'Average true range over the last 3 finished sessions, as % of the last finished close.'},
   {k:'trprev',h:'Previous day true range',g:'Volatility',f:'p2',dk:'trprevDate',d:'How far the price travelled in the session before today’s (its day and date are under the header): from the lower of that day’s low and the close before it to the higher of its high and that close, as % of that close.'},
   {k:'tr',h:'Last session true range',g:'Volatility',f:'p2',dk:'trDate',d:'How far the price has travelled in the latest session (today’s once it trades, live until the close; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Today’s true range until v730): the true range Relative true range compares with its 20-session average: from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close, as % of the previous close. A gap from the previous close counts.'},
-  {k:'rtr',h:'Relative true range',g:'Volatility',f:'x2',dk:'rtrDate',d:'The latest session’s true range (its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded) ÷ the average daily true range of the 20 finished sessions before it, both in dollars: the same comparison as Relative $ volume. 1.00x = an ordinary day’s move; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the range so far.'},
+  {k:'rtr',h:'Relative true range',g:'Volatility',f:'x2',dk:'rtrDate',d:'Last session true range ÷ ATR20, the two % columns before it (so 12.34% ÷ 7.02% = 1.76x). While the session trades, ATR20 is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of ATR20’s 20 (its day and date are under the header). 1.00x = an ordinary day’s move; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the range so far.'},
   {k:'atr20d',h:'ATR20 $',g:'Volatility',f:'usd',d:'Average true range of the last 20 finished sessions, in dollars.'},
   {k:'atr14d',h:'ATR14 $',g:'Volatility',f:'usd',d:'Average true range of the last 14 finished sessions, in dollars.'},
   {k:'atr5d',h:'ATR5 $',g:'Volatility',f:'usd',d:'The same over 5 sessions, in dollars.'},
@@ -16886,11 +16886,11 @@ var SS_COLS=[
   {k:'tc5',h:'Avg daily trades (5 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 5 finished sessions.'},
   {k:'tc3',h:'Avg daily trades (3 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 3 finished sessions.'},
   {k:'tcprev',h:'Previous day trades',g:'Size and liquidity',f:'int',dk:'tcprevDate',d:'Number of trades (4 am–8 pm ET) in the session before today’s (its day and date are under the header): the same day as Previous day $ volume.'},
-  {k:'rtc',h:'Relative trades',g:'Size and liquidity',f:'x2',dk:'rtcDate',d:'Trades in the latest session (4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded) ÷ the average daily trades over the 20 finished sessions before it: Relative $ volume by number of trades. 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
-  {k:'vol',h:'Volume (latest session)',g:'Size and liquidity',f:'int',d:'Shares traded in the latest session, 4 am–8 pm ET: pre-market, regular hours and after-hours (so far, while it trades). The overnight session is not included.'},
-  {k:'dvol',h:'$ volume (latest session)',g:'Size and liquidity',f:'big',d:'Shares × VWAP for the latest session, 4 am–8 pm ET.'},
-  {k:'ntr',h:'Trades (latest session)',g:'Size and liquidity',f:'int',d:'Number of trades in the latest session, 4 am–8 pm ET.'},
-  {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',dk:'rvolDate',d:'$ traded in the latest session (shares × VWAP, 4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded) ÷ the average daily $ traded over the 20 finished sessions before it. 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
+  {k:'rtc',h:'Relative trades',g:'Size and liquidity',f:'x2',dk:'rtcDate',d:'Last session trades ÷ Avg daily trades (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
+  {k:'vol',h:'Last session volume',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Shares traded in the latest session (its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Volume (latest session) until v731), 4 am–8 pm ET: pre-market, regular hours and after-hours (so far, while it trades). The overnight session is not included.'},
+  {k:'dvol',h:'Last session $ volume',g:'Size and liquidity',f:'big',dk:'lsDate',d:'$ traded in the latest session (shares × VWAP, 4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called $ volume (latest session) until v731): the figure Relative $ volume divides by Avg daily $ volume (20 days). Live while the session trades.'},
+  {k:'ntr',h:'Last session trades',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Number of trades in the latest session (4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Trades (latest session) until v731): the figure Relative trades divides by Avg daily trades (20 days). Live while the session trades.'},
+  {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',dk:'rvolDate',d:'Last session $ volume ÷ Avg daily $ volume (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
   {k:'yr',h:'Analyst rating (#)',g:'Analysts',f:'rating',d:'Yahoo consensus rating and number of ratings, from the app’s periodic snapshot; "fund" for funds.'},
   {k:'ytg',h:'Avg target',g:'Analysts',f:'px',d:'Yahoo average price target.'},
   {k:'yup',h:'Upside',g:'Analysts',f:'sp1',d:'Avg target ÷ Close − 1.'},
@@ -16911,14 +16911,14 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','rvol','tr20','tc5','tc3','tcprev','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
 // history, regime labels and analysts reload, so a page left open overnight does not skip the session that finished.
 function ssEnd(){var n=cxEt(Date.now());return n.min>=1200?cxAddDays(n.date,1):n.date;}
 // True range, in plain words (shown above the column definitions whenever a true-range or ATR column is on screen)
-var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 20, 14, 5 or 3 sessions: the size of a typical day. Relative true range compares the latest session’s true range with the average of the 20 sessions before it.';
+var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 20, 14, 5 or 3 sessions: the size of a typical day. Relative true range is the last session’s true range divided by ATR20.';
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -16983,7 +16983,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   row.since=tr&&close?(last/close-1)*100:null;row.sinced=tr&&close?last-close:null;
   if(dB&&prevC>0){row.dayret=(+dB.c/prevC-1)*100;row.open=+dB.o;row.hi=+dB.h;row.lo=+dB.l;row.hlDate=dDate;row.gap=(+dB.o/prevC-1)*100;
     row.drange=(+dB.h-+dB.l)/prevC*100;row.trd=Math.max(+dB.h,prevC)-Math.min(+dB.l,prevC);row.tr=row.trd/prevC*100;row.trDate=dDate;
-    row.vol=+dB.v||0;row.dvol=(+dB.v||0)*(+dB.vw||+dB.c);row.ntr=+dB.n||0;}
+    row.vol=+dB.v||0;row.dvol=(+dB.v||0)*(+dB.vw||+dB.c);row.ntr=+dB.n||0;row.lsDate=dDate;}
   var q=L.quote||null;
   if(q){row.bid=q.bp>0?q.bp:null;row.ask=q.ap>0?q.ap:null;row.quoteMs=q.t;
     if(q.bp>0&&q.ap>0)row.spread=(q.ap-q.bp)/((q.ap+q.bp)/2)*100;}
@@ -17006,11 +17006,9 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
     if(isFinite(hv)&&isFinite(lv)){row['hi'+nn]=hv;row['lo'+nn]=lv;row['hi'+nn+'D']=hd;row['lo'+nn+'D']=ld;if(nH-a<nn)row['hl'+nn+'N']=nH-a;}});
   if(kP>=0&&kP<nH){row.hip=H.h[kP];row.lop=H.l[kP];row.hlpDate=H.d[kP];}
   if(row.hi==null&&nH){row.hi=H.h[nH-1];row.lo=H.l[nH-1];row.hlDate=H.d[nH-1];}
-  // v729: Relative true range = the latest session's true range ÷ the average daily true range of the 20 finished sessions dated
-  // before it, both in $ (the same baseline rule as Relative $ volume), dated under its header like Today's true range
-  if(row.trd!=null&&row.trDate){var cutT=H.d.length;while(cutT>0&&H.d[cutT-1]>=row.trDate)cutT--;
-    if(cutT>=21){var sumT=0,okT=true;for(var iT=cutT-20;iT<cutT;iT++){var pcT=H.c[iT-1];if(!(pcT>0)){okT=false;break;}sumT+=Math.max(H.h[iT],pcT)-Math.min(H.l[iT],pcT);}
-      if(okT&&sumT>0){row.rtr=row.trd/(sumT/20);row.rtrDate=row.trDate;}}}
+  // v731: Relative true range = Last session true range ÷ ATR20, the two % columns on screen (v729-v730: the latest session ÷ the
+  // 20 finished sessions before it, in $). The user: every Relative column compares the last session with its group's 20-day column.
+  if(row.tr!=null&&row.atr20>0){row.rtr=row.tr/row.atr20;row.rtrDate=row.trDate;}
   // returns: Last vs the close N sessions before the current session (N = 1 is Change since close)
   [[5,'r5'],[21,'r21'],[63,'r63'],[84,'r84'],[126,'r126'],[252,'r252']].forEach(function(x){var j=iRef!=null?iRef-(x[0]-1):-1;
     row[x[1]]=j>=0&&cl[j]>0&&last!=null?(last/cl[j]-1)*100:null;});
@@ -17023,8 +17021,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
     for(var j2=w0;j2<nH;j2++){if(H.c[j2]>hiC){hiC=H.c[j2];hiD=H.d[j2];}if(H.c[j2]<loC)loC=H.c[j2];}
     row.peak=hiC;row.peakDate=hiD;row.plo=loC;row.phi=hiC;row.prange=loC>0?(hiC/loC-1)*100:null;
     if(last!=null){row.frompeak=(last/hiC-1)*100;row.fromlow=loC>0?(last/loC-1)*100:null;row.rpos=hiC>loC?(last-loC)/(hiC-loC)*100:null;}}
-  // liquidity: the last 20 finished sessions (H holds finished sessions only). Relative $ volume keeps its own baseline, the 20
-  // sessions before the latest session, so a finished session is never compared with an average that contains it.
+  // liquidity: the last 20 finished sessions (H holds finished sessions only); the Relative columns divide by these (v731)
   if(nH>=20){row.adv20=ssMean(H.dv.slice(nH-20));row.tr20=ssMean(H.n.slice(nH-20));}
   // v723: 5- and 3-session averages over the same finished sessions; Previous day $ volume = the session before Today (kP, the
   // same day as Previous day true range), dated under its header
@@ -17033,11 +17030,11 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   // v730: the trade-count set over the same sessions (Previous day trades = the Previous day $ volume session)
   if(nH>=5)row.tc5=ssMean(H.n.slice(nH-5));if(nH>=3)row.tc3=ssMean(H.n.slice(nH-3));
   if(kP>=0&&kP<nH){row.tcprev=H.n[kP];row.tcprevDate=H.d[kP];}
-  var cut=H.d.length;if(dDate)while(cut>0&&H.d[cut-1]>=dDate)cut--;
-  row.adv20b=cut>=20?ssMean(H.dv.slice(cut-20,cut)):null;
-  row.rvol=row.dvol!=null&&row.adv20b>0?row.dvol/row.adv20b:null;if(row.rvol!=null)row.rvolDate=dDate;   // v727: dated under its header
-  row.tc20b=cut>=20?ssMean(H.n.slice(cut-20,cut)):null;   // v730: Relative trades, the Relative $ volume baseline by trade count
-  row.rtc=row.ntr!=null&&row.tc20b>0?row.ntr/row.tc20b:null;if(row.rtc!=null)row.rtcDate=dDate;
+  // v731: Relative $ volume and Relative trades = the last session ÷ the group's 20-day column (Avg daily $ volume / trades (20 days),
+  // the last 20 finished sessions), so the multiple is the two columns on screen divided. Until v730 the divisor was the 20 finished
+  // sessions dated before the last session, which differs from the 20-day column after 8 pm, when the last session is finished.
+  row.rvol=row.dvol!=null&&row.adv20>0?row.dvol/row.adv20:null;if(row.rvol!=null)row.rvolDate=dDate;   // v727: dated under its header
+  row.rtc=row.ntr!=null&&row.tr20>0?row.ntr/row.tr20:null;if(row.rtc!=null)row.rtcDate=dDate;
   // market cap = shares outstanding × Last (M = the market_universe_full row; sector-refresh reads the counts nightly)
   if(M){var shM=M.shares_outstanding!=null?+M.shares_outstanding:null,asofM=M.shares_as_of||null,fundM=!!SS_FUND[base.type];
     var fresh=asofM&&asofM>=cxAddDays(cxEt(Date.now()).date,-SS_SHARES_DAYS);
@@ -17322,7 +17319,7 @@ function StockSelectionPage(p){
   var todayEt=cxEt(Date.now()).date;
   var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
   var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
-  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate'||dk==='rtrDate'||dk==='hlDate'||dk==='rtcDate')&&d!==todayEt?' · latest session':'');};
+  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate'||dk==='rtrDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
