@@ -16818,6 +16818,16 @@ var SS_COLS=[
   {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid: the newer of the consolidated and Blue Ocean quotes. Greyed when older than 5 minutes.'},
   {k:'ask',h:'Ask',g:'Live price and day move',f:'quote',d:'Best ask, from the same quote as Bid.'},
   {k:'spread',h:'Spread',g:'Live price and day move',f:'spread',d:'(Ask − Bid) ÷ the midpoint, in %.'},
+  // v732: each window's high and low in one column, the high on top and the low under it (f 'hlp': hk / lk = the two row keys,
+  // nk = the short-history count). The separate high and low columns below stay in the chooser.
+  {k:'rg252',h:'52-week high / low',g:'Price range',f:'hlp',hk:'hi252',lk:'lo252',nk:'hl252N',d:'Two prices in one cell: on top the highest regular-session high (9:30 am to the close) of the last 252 finished sessions (52 weeks), below it the lowest regular-session low, as traded (adjusted for splits and spin-offs only). A session is finished at 8 pm ET, so during the day today is not in it (Today’s high / low is its own column); after 8 pm it is. Pre-market, after-hours and overnight prices are not included. Greyed when the stock has fewer sessions of history (the prices then cover all it has; hover says how many). Hover for the date each was set. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
+  {k:'rg126',h:'6-month high / low',g:'Price range',f:'hlp',hk:'hi126',lk:'lo126',nk:'hl126N',d:'On top the highest regular-session high of the last 126 finished sessions (about 6 months), below it the lowest low, as traded. Hover for the date each was set. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
+  {k:'rg63',h:'3-month high / low',g:'Price range',f:'hlp',hk:'hi63',lk:'lo63',nk:'hl63N',d:'On top the highest regular-session high of the last 63 finished sessions (about 3 months), below it the lowest low, as traded. Hover for the date each was set. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
+  {k:'rg20',h:'20-day high / low',g:'Price range',f:'hlp',hk:'hi20',lk:'lo20',nk:'hl20N',d:'On top the highest regular-session high of the last 20 finished sessions, below it the lowest low, as traded. Hover for the date each was set. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
+  {k:'rg5',h:'5-day high / low',g:'Price range',f:'hlp',hk:'hi5',lk:'lo5',nk:'hl5N',d:'On top the highest regular-session high of the last 5 finished sessions (about a week), below it the lowest low, as traded. Hover for the date each was set. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
+  {k:'rg3',h:'3-day high / low',g:'Price range',f:'hlp',hk:'hi3',lk:'lo3',nk:'hl3N',d:'On top the highest regular-session high of the last 3 finished sessions, below it the lowest low, as traded. Hover for the date each was set. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
+  {k:'rgp',h:'Previous day high / low',g:'Price range',f:'hlp',hk:'hip',lk:'lop',dk:'hlpDate',d:'On top the high, below it the low of the session before today’s (its day and date are under the header; the same day as Previous day true range), regular session, as traded. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
+  {k:'rgt',h:'Today’s high / low',g:'Price range',f:'hlp',hk:'hi',lk:'lo',dk:'hlDate',d:'On top the high, below it the low of the latest regular session (9:30 am to the close), live while it trades. Its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded. Sorting this column sorts by the high; the high and the low are also in the chooser as separate columns (to sort by the low).'},
   // v730: the price range set, after Last: the regular-session high and low over the last 252 / 126 / 63 / 20 / 5 / 3 finished
   // sessions (the ATR and $ volume rule), the previous day and today (Day high / Day low until v730, dated now)
   {k:'hi252',h:'52-week high',g:'Price range',f:'hl',d:'Highest price of the last 252 finished sessions (52 weeks): the highest regular-session high (9:30 am to the close), as traded (adjusted for splits and spin-offs only). A session is finished at 8 pm ET, so during the day today is not in it (Today’s high is its own column); after 8 pm it is. Pre-market, after-hours and overnight prices are not included. Greyed when the stock has fewer sessions of history (the figure then covers all it has; hover says how many). Hover for the date it was set.'},
@@ -16905,13 +16915,13 @@ var SS_FOLD=[
   {id:'vol',h:'$ volume',sh:'$ vol',lead:'adv20',ks:['adv20','adv5','adv3','dvprev','rvol','dvol','adv20l']},
   {id:'tc',h:'Trades',sh:'Trades',lead:'tr20',ks:['tr20','tc5','tc3','tcprev','rtc','ntr','trades20l']},   // v730
   {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr20',ks:['atr20','atr14','atr5','atr3','trprev','tr','rtr','atr20d','atr14d','atr5d','atr3d','trprevd','trd','atrx']},
-  {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']}];   // v730: folded, the range set shows Last
+  {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']}];   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
 var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17060,6 +17070,7 @@ function ssSortVal(row,k){
   if(k==='yr'||k==='trr'){var v=row[k];return SS_RATE.hasOwnProperty(v)?SS_RATE[v]*1000+(+row[k+'n']||0):null;}
   if(k==='toplist')return row.toplistO!=null?5-row.toplistO:null;   // v724: descending = the biggest band first
   if(k==='lastt')return row.lastMs;
+  var pc=SS_BYK[k];if(pc&&pc.hk)return row[pc.hk]==null?null:row[pc.hk];   // v732: a high / low column sorts by the high
   return row[k];
 }
 
@@ -17346,6 +17357,12 @@ function StockSelectionPage(p){
       case 'px':case 'usd':txt=ssPx(v);break;
       case 'hl':txt=ssPx(v);if(v!=null){var hD=r0[c.k+'D'],hN=r0['hl'+c.k.slice(2)+'N'];if(hN)st.opacity=0.55;   // v730
         st.title=(c.k.slice(0,2)==='hi'?'High':'Low')+' set '+(hD?ssDay(hD)+' '+hD.slice(0,4):'?')+(hN?' · only '+hN+' sessions of history':'');}break;
+      case 'hlp':{var hv=r0[col.hk],lv=r0[col.lk];if(hv==null&&lv==null){txt='–';break;}   // v732: high on top, low under it
+        var hN=col.nk?r0[col.nk]:null,od2=col.dk?r0[col.dk]:null,ti;if(hN)st.opacity=0.55;
+        if(col.dk)ti='Session of '+ssDay(od2)+' '+String(od2||'').slice(0,4);
+        else{var hD=r0[col.hk+'D'],lD=r0[col.lk+'D'];ti='High '+ssPx(hv)+' set '+(hD?ssDay(hD)+' '+hD.slice(0,4):'?')+' · low '+ssPx(lv)+' set '+(lD?ssDay(lD)+' '+lD.slice(0,4):'?')+(hN?' · only '+hN+' sessions of history':'');}
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
+        return <td key={c.k} style={st} title={ti}><div data-ss-hi={hv==null?'':hv}>{ssPx(hv)}{od2&&od2!==DK[col.dk]?<span data-ss-od={od2} style={{fontSize:8.5,color:C.gold}}>{' '+ssDay(od2)}</span>:null}</div><div data-ss-lo={lv==null?'':lv}>{ssPx(lv)}</div></td>;}
       case 'susd':txt=v==null||!isFinite(v)?'–':((v>0?'+':(v<0?'-':''))+ssPx(Math.abs(v)));st.color=sgnCol(v);break;
       case 'sp1':txt=ssSp(v,1);st.color=sgnCol(v);break;
       case 'p2':txt=ssPc(v,2);break;
