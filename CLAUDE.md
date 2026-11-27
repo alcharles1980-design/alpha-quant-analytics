@@ -1599,6 +1599,9 @@ the last session or latest session, whatever, should compare against the 20-day 
 - Fold suite (`ss_test731f.js`) on phone, phone sideways, iPad, laptop: **0 failures**. Phone folded 1,017 px (unchanged); laptop open
   2,931 px, 47 columns.
 
+- **Live**, deployed v731 (commit `880d86e`): column suite 0 failures at 390 px (every Relative = last session ÷ 20-day on 1,050
+  cells of the All tab); fold suite 0 failures on phone and laptop; SPCX live 1.76x / 1.24x / 1.46x.
+
 FULL SWEEP: app_v730 → app_v731, banner v731, package.json 7.3.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v730 — Stock Selection: Trades group, Last session true range, Price range group (Nov 26 2026)
