@@ -1107,6 +1107,12 @@ live app and inspect it:
   and overnight prices; they enter only through the gap from the previous close. The few cells off by a cent from minute buckets were
   regular-session prints: the 13:00:00 closing cross (in the 13:00 minute bar) and opening prints whose condition minute bars count
   differently. Not yet observed: what the snapshot `dailyBar` holds before 9:30 am.
+- **The raw SIP tape carries prints far from the market that bars leave out** (measured Nov 27 2026, NVDA extended hours, 20 sessions,
+  2.78M trades): average-price (`W`), sold out of sequence (`U`), prior reference price (`P`), seller (`R`), qualified contingent (`7`),
+  corrected close (`9`). One was at $213.35 on a day NVDA traded near $150. Odd lots (`I`) do not set a bar's high / low either. So a
+  max / min taken from trades is wrong unless it drops them; the simplest correct filter is "inside its own minute bar's range" (0
+  mismatches against the bars after that). 1-minute and 1-hour SIP bars give identical 4 am–8 pm highs, lows and 8 pm prices
+  (103 of 103 sessions), and Polygon's minute aggregates agree on every finished session.
 - **The snapshot's `dailyBar` is not the finished daily bar** (measured Nov 26 2026, v730, all 350 list names for 25 Nov): open, high,
   low and close identical on 349, but F's snapshot low was **$11.00** against the finished bar's **$11.78** (a print the finished bar
   leaves out), and `v` / `n` were 1-2 trades higher on 316 names. Once a session is in the finished history, take its bar from there;
