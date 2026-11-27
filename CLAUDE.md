@@ -1607,6 +1607,9 @@ session Relative true range measures was not on screen. Previous day (Tue 24 Nov
   running on, each over its columns, folded on a phone and open elsewhere, edges, tap / reload / sort / sticky as in v728). Phone table,
   folded: 1,017 px, 3.0 screens (v729: 2.7); open on a laptop: 2,807 px, 45 columns.
 
+- Control: the new column suite on live v729 cannot pass (it stops waiting for the 52-week high column, which v729 does not have).
+- **Live**, deployed v730 (commit `f1a02f6`): column suite 0 failures at 390 px; fold suite 0 failures on phone and laptop.
+
 FULL SWEEP: app_v729 → app_v730, banner v730, package.json 7.3.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v729 — Stock Selection: the ATR % set mirrors the $ volume set, right after it (Nov 26 2026)
