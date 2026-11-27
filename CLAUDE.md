@@ -1608,6 +1608,8 @@ column has two lines).
   **43,365 values, 0 mismatches**.
 - Screenshots at 1280 and 390 px read cleanly (`ss735_ma_*.png`).
 
+- **Live**, deployed v735 (commit `f2c9e2e`): column suite 0 failures at 390 px (92 checks); fold suite 0 failures on phone and laptop.
+
 FULL SWEEP: app_v734 → app_v735, banner v735, package.json 7.3.5 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v734 — Stock Selection: From peak right after Last, in the Price range group (Nov 26 2026)
