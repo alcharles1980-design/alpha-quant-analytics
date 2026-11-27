@@ -1100,6 +1100,13 @@ live app and inspect it:
 - **Alpaca daily bars: `v`, `n` and `vw` cover 4 am–8 pm, `h` / `l` / `c` the regular session** (measured Nov 25 2026 on 8 names for
   24 Nov: daily `v` = the sum of 1-minute bars 4:00–20:00 to 0–2%, 10–50% more than 9:30–16:00; v714 measured the high / low). Say
   "4 am–8 pm" for volume and trades, "regular session" for high, low and close.
+  **Re-measured Nov 27 2026 on all 350 list names** against 1-minute SIP bars split by session: finished daily bars (Wed 25 Nov) and the
+  live snapshot `dailyBar` (Fri 27 Nov, early close) both take high / low from the regular session only. 100 and 224 names traded beyond
+  their regular range in pre-market; the bar included that pre-market price for **0** of them (AMZN 25 Nov: pre-market high $252.29, bar
+  high $246.56 = the regular-session high). So every true range / ATR on Stock Selection and Chart Export excludes pre-market, after-hours
+  and overnight prices; they enter only through the gap from the previous close. The few cells off by a cent from minute buckets were
+  regular-session prints: the 13:00:00 closing cross (in the 13:00 minute bar) and opening prints whose condition minute bars count
+  differently. Not yet observed: what the snapshot `dailyBar` holds before 9:30 am.
 - **The snapshot's `dailyBar` is not the finished daily bar** (measured Nov 26 2026, v730, all 350 list names for 25 Nov): open, high,
   low and close identical on 349, but F's snapshot low was **$11.00** against the finished bar's **$11.78** (a print the finished bar
   leaves out), and `v` / `n` were 1-2 trades higher on 316 names. Once a session is in the finished history, take its bar from there;
