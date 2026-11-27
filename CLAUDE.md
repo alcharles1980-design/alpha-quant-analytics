@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v727 · Nov 26 2026
+**Status at last update:** v728 · Nov 26 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1017,6 +1017,10 @@ live app and inspect it:
 - **Gesture probes:** keep every synthetic finger on the screen (a 240 px pinch on a 390 px portrait screen sent one off it and the
   zoom-out silently did nothing), and never append a `//` comment to a one-line statement with `sed`: it comments out the rest of the
   line (v712 lost four pinch-outs that way and reported a defect that did not exist).
+- **Two sticky header rows** (v728): give the top row a fixed height with content that cannot wrap, and stick the second row at that
+  height; a top row that wraps on one device (a long group name over one narrow column) grows and slides under the second. Test it by
+  scrolling the container and comparing each header cell's top with the top row's bottom. And decide "phone" by the screen's shortest
+  side, not the window width, or a phone held sideways is treated as a laptop.
 - **Chart-order gotcha:** don't assume MV-Charts SVG order maps to timeframes — read each chart's
   timeframe label from the DOM before interpreting its caption (a v615 near-miss came from
   mis-mapping chart index → timeframe).
@@ -1485,7 +1489,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1546,6 +1550,46 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v728 — Stock Selection: fold-up column groups with headings (Nov 26 2026)
+
+**User request** (26 Nov, 19:28 ET): a way to "expand or minimize" the volume columns "so it stops the horizontal scrolling ... on a
+mobile phone, because we're going to have different sets of data". Options were laid out first (fold-up groups, stacked cells, a group
+switcher, a tap-for-details row). Chosen (19:32): **fold-up groups**; folded, the volume group shows **Avg daily $ volume (20 days)**;
+**Market cap on its own**; the ATR set folds too; **folded on a phone, open on a laptop or iPad**; "clearly group segmented data with
+a heading with clear expand and fold buttons".
+
+**Measured first** (live v727, Standard view): the table was 1,381 px; on a 390 px phone the scroll window is 344 px and # + Stock take
+130, so ~3½ columns show at a time (**4.0 screens**). The volume set (5 columns) and the ATR set (5) were 292 px each.
+
+**Changes (`StockSelectionPage` only).**
+- **`SS_FOLD`**: `vol` "$ volume" (lead `adv20`; members adv20, adv5, adv3, dvprev, rvol, dvol, adv20l) and `atr` "ATR & true range"
+  (lead `atr14`; members atr14 / 5 / 3, trprev, tr, their $ versions, atrx). A run of **2+ adjacent** columns of one group in the view
+  gets a **heading row** above the headers (`[data-ss-band]`, cell `data-ss-group` / `data-ss-folded`) with the group name, its column
+  count and a button (**◂ Fold** / **Expand ▸**); tapping anywhere on the heading toggles it. Folded, only the lead column shows (the
+  run's first column if the lead was removed); the heading then reads "$ vol (5)" / "ATR (5)" so the folded column stays narrow. Gold
+  edge lines mark each group's first and last column (header and body). A group with a single column in the view gets no heading.
+- **Default and memory:** folded when the **screen's shortest side is under 600 px** (`ssPhoneScreen`), so a phone held sideways stays
+  folded and an iPad opens; a tap is stored **on that device** (`localStorage ss_fold`), not in the saved view, so each device keeps its
+  own default until changed there (the options message had said "saved with your views"; this was changed so the phone / laptop default
+  holds).
+- **Sticky rows:** the heading row has a fixed 40 px height (its content does not wrap) and the header row sticks at `top: 40` under it;
+  the first heading cell ("Tap a group heading to fold or expand it") spans # + Stock and is frozen at the left.
+- Sorting on a column that is then folded away keeps the order and shows ▾ / ▴ on the group heading; the folded lead column sorts as usual.
+  The definitions box still lists every column of the view.
+
+**Result on a phone (Standard view, folded):** 1,381 → **938 px**, 4.0 → **2.7 screens**; each folded group 71 px.
+
+**Verified** (`ss_test728.js`, new build at the live origin, real data, writes blocked 0, page errors 0), **0 failures** on phone 390×844,
+phone on its side 844×390, iPad 820×1180 and laptop 1280×900: default folded / open per device; each heading exactly over its columns;
+Market cap outside the volume group; heading row 40 px and the header row right under it; one cell per header on every row; edges on the
+first / last column only; tap → folds / opens that group only; the 20-day $ volume cells identical folded and open; remembered after a
+reload; sorting by a folded-away column (order kept, ▾ on the heading) and by the folded lead; scrolled 1,500 px down and 260 across, the
+heading row stays on top with the headers under it and the first heading cell frozen; with one ATR column left, no ATR heading. The v727
+column suite (with the groups opened): 0 failures at 390 and 1280. Positive control: the same suite on live v727 stops at the first
+group heading, which v727 does not have.
+
+FULL SWEEP: app_v727 → app_v728, banner v728, package.json 7.2.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v727 — Stock Selection: Relative $ volume after Previous day $ volume, dated (Nov 26 2026)
 

@@ -16874,6 +16874,15 @@ var SS_COLS=[
   {k:'trup',h:'TipRanks upside',g:'Analysts',f:'sp1',d:'TipRanks target ÷ Close − 1.'}
 ];
 var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
+// v728: fold-up column groups. A run of 2+ adjacent columns of one group in the view gets a heading above its headers with a Fold /
+// Expand button; folded, only the lead column shows (the run's first column when the lead is not in it). Market cap is in no group.
+var SS_FOLD=[
+  {id:'vol',h:'$ volume',sh:'$ vol',lead:'adv20',ks:['adv20','adv5','adv3','dvprev','rvol','dvol','adv20l']},
+  {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr14',ks:['atr14','atr5','atr3','trprev','tr','atr14d','atr5d','atr3d','trprevd','trd','atrx']}];
+var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
+var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
+// a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
+function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
   cols:['mcap','adv20','adv5','adv3','dvprev','rvol','last','dayret','since','atr14','atr5','atr3','trprev','tr','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
@@ -17030,6 +17039,7 @@ function StockSelectionPage(p){
   var s19=useState(null),mu=s19[0],setMu=s19[1];                // {rows:{ticker: market_universe_full row}} or {err}
   var s20=useState(ssEnd),endKey=s20[0],setEndKey=s20[1];       // v724: end of the finished history; moves at 8 pm ET
   var s21=useState(null),cal=s21[0],setCal=s21[1];              // v724: {date: 'HH:MM' close} from Alpaca's market calendar
+  var s22=useState(function(){var v=ssLs('ss_fold');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}),foldSet=s22[0],setFoldSet=s22[1]; // v728: {group id: folded?}
   var reqRef=useRef(0);
   var phone=winW<760;
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
@@ -17243,6 +17253,20 @@ function StockSelectionPage(p){
     return srt.dir==='asc'?x-y:y-x;});}
   var cols=work?work.cols.filter(function(c){return SS_BYK[c.k];}):[];
   var hdr=function(c){return (c.h&&c.h.trim())||SS_BYK[c.k].h;};
+  // v728: fold-up groups. Folded by default on a phone, open on a laptop or iPad; a tap is remembered on that device (ss_fold), not in the
+  // view, so each device keeps its own default until it is changed there.
+  var foldDef=ssPhoneScreen();
+  var isFolded=function(id){return foldSet.hasOwnProperty(id)?!!foldSet[id]:foldDef;};
+  var toggleFold=function(id){var n2=Object.assign({},foldSet);n2[id]=!isFolded(id);setFoldSet(n2);ssLs('ss_fold',n2);};
+  var runs=[];cols.forEach(function(c){var g=SS_FOLD_BYK[c.k]||null,last=runs[runs.length-1];if(last&&last.g===g)last.cs.push(c);else runs.push({g:g,cs:[c]});});
+  runs=runs.reduce(function(acc,r0){if(r0.g&&r0.cs.length<2)r0={g:null,cs:r0.cs};var last=acc[acc.length-1];
+    if(last&&!last.g&&!r0.g)last.cs=last.cs.concat(r0.cs);else acc.push(r0);return acc;},[]);
+  var vcols=[],edge={},EDGE_C=C.gold+'66';
+  runs.forEach(function(r0){if(!r0.g){vcols=vcols.concat(r0.cs);return;}
+    var lead=r0.cs.filter(function(c){return c.k===r0.g.lead;})[0]||r0.cs[0];
+    r0.fo=isFolded(r0.g.id);r0.vs=r0.fo?[lead]:r0.cs;vcols=vcols.concat(r0.vs);
+    var a=r0.vs[0].k,b=r0.vs[r0.vs.length-1].k;edge[a]=(edge[a]||'')+'l';edge[b]=(edge[b]||'')+'r';});
+  var hasBand=runs.some(function(r0){return !!r0.g;});
   // v720: the day and date of a dated column (Today's / Previous day true range) = the most common date among the list's names;
   // a name whose own date differs shows it in its cell. "latest session" is added when Today's date is not today's ET date.
   var todayEt=cxEt(Date.now()).date;
@@ -17266,8 +17290,9 @@ function StockSelectionPage(p){
   // ---- cells ----
   var sgnCol=function(v){return v==null?C.txtDim:(v>0?C.accent:(v<0?C.red:C.txtDim));};
   var REGC={compression:C.blue,normal:C.txt,elevated:C.gold,extreme:C.red};
-  var cell=function(r0,c){var col=SS_BYK[c.k],v=r0[c.k],now=Date.now();
+  var cell=function(r0,c,ed){var col=SS_BYK[c.k],v=r0[c.k],now=Date.now();
     var st={padding:'4px 7px',borderBottom:'1px solid '+C.border+'44',whiteSpace:'nowrap',textAlign:'right',color:C.txt};
+    if(ed){if(ed.indexOf('l')>=0)st.borderLeft='1px solid '+EDGE_C;if(ed.indexOf('r')>=0)st.borderRight='1px solid '+EDGE_C;}   // v728: group edges
     var txt;
     switch(col.f){
       case 'txt':case 'toplist':txt=v||'–';st.textAlign='left';if(c.k==='name'){st.maxWidth=180;st.overflow='hidden';st.textOverflow='ellipsis';}break;
@@ -17305,7 +17330,10 @@ function StockSelectionPage(p){
   var pill=function(on){return {cursor:on?'default':'pointer',padding:'4px 11px',borderRadius:5,fontSize:10,fontFamily:F,fontWeight:700,
     background:on?C.accent+'22':'transparent',border:'1px solid '+(on?C.accent+'66':C.border),color:on?C.accent:C.txtDim,whiteSpace:'nowrap'};};
   var btn={cursor:'pointer',padding:'4px 10px',borderRadius:5,fontSize:9.5,fontFamily:F,fontWeight:700,border:'1px solid '+C.border,color:C.txtDim,background:'transparent',whiteSpace:'nowrap'};
-  var thBase={padding:'5px 7px',fontSize:7.5,fontWeight:700,color:C.txtDim,textAlign:'right',verticalAlign:'bottom',position:'sticky',top:0,background:C.bg,zIndex:2,
+  var bandBase={padding:'4px 6px',fontFamily:F,fontSize:7.5,fontWeight:400,position:'sticky',top:0,zIndex:2,background:C.bg,height:SS_BAND_H,boxSizing:'border-box',
+    verticalAlign:'middle',whiteSpace:'nowrap',boxShadow:'inset 0 -1px 0 '+C.border,textAlign:'left'};
+  var foldBtn={display:'inline-block',padding:'2px 7px',borderRadius:4,border:'1px solid '+C.accent+'88',background:C.accent+'18',color:C.accent,fontSize:9,fontWeight:700,lineHeight:1.25,whiteSpace:'nowrap'};
+  var thBase={padding:'5px 7px',fontSize:7.5,fontWeight:700,color:C.txtDim,textAlign:'right',verticalAlign:'bottom',position:'sticky',top:hasBand?SS_BAND_H:0,background:C.bg,zIndex:2,
     minWidth:58,maxWidth:110,whiteSpace:'normal',lineHeight:1.25,boxShadow:'inset 0 -1px 0 '+C.border,cursor:'pointer'};
   var lefts=[0,30],stockW=100;   // v722: room for the ticker plus three 14 px squares (GOOGL needs 93.5 px)
   var lsMeta=lists&&lists.meta||{},hm=hist&&hist.__meta;
@@ -17399,13 +17427,24 @@ function StockSelectionPage(p){
 
     {lists&&work&&<div style={{overflowX:'auto',overflowY:'auto',maxHeight:'72vh',border:'1px solid '+C.border+'55',borderRadius:6}}>
       <table data-testid="ss-table" style={{borderCollapse:'collapse',fontFamily:F,fontSize:9.5}}>
-        <thead><tr>
+        <thead>{hasBand&&<tr data-ss-band="1">
+          <th colSpan={2} style={Object.assign({},bandBase,{left:0,zIndex:4,color:C.txtDim,whiteSpace:'normal',lineHeight:1.3,minWidth:30+stockW,maxWidth:30+stockW,width:30+stockW})}>Tap a group heading to fold or expand it</th>
+          {runs.map(function(r0,ri){if(!r0.g)return <th key={'b'+ri} colSpan={r0.cs.length} style={bandBase}></th>;
+            var g=r0.g,fo=r0.fo,hidSort=fo&&srt&&r0.cs.some(function(c){return c.k===srt.k&&r0.vs.indexOf(c)<0;});
+            return <th key={'b'+ri} colSpan={r0.vs.length} data-ss-group={g.id} data-ss-folded={fo?'1':'0'} onClick={function(){toggleFold(g.id);}}
+              title={fo?'Show all '+r0.cs.length+' '+g.h+' columns':'Fold the '+g.h+' columns to '+hdr(r0.vs[0])}
+              style={Object.assign({},bandBase,{cursor:'pointer',backgroundImage:'linear-gradient('+C.gold+'14,'+C.gold+'14)',boxShadow:'inset 0 -1px 0 '+C.border+', inset 1px 0 0 '+EDGE_C+', inset -1px 0 0 '+EDGE_C})}>
+              <div style={{display:'flex',flexDirection:fo?'column':'row',alignItems:fo?'flex-start':'center',justifyContent:'space-between',gap:fo?3:10}}>
+                <span data-ss-gh={g.id} style={{color:C.gold,fontWeight:700,fontSize:8,letterSpacing:0.5,textTransform:'uppercase'}}>{(fo?g.sh:g.h)+' ('+r0.cs.length+')'+(hidSort?(srt.dir==='desc'?' ▾':' ▴'):'')}</span>
+                <span data-ss-fold={g.id} style={foldBtn}>{fo?'Expand ▸':'◂ Fold'}</span></div></th>;})}
+        </tr>}<tr data-ss-hrow="1">
           <th style={Object.assign({},thBase,{left:0,zIndex:3,minWidth:30,maxWidth:30,width:30,padding:'5px 4px',boxSizing:'border-box',textAlign:'left',cursor:'default'})}>#</th>
           <th style={Object.assign({},thBase,{left:lefts[1],zIndex:3,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',textAlign:'left',color:srt&&srt.k==='ticker'?C.gold:C.txtDim})}
             onClick={function(){clickHdr('ticker');}}>{'Stock'+(srt&&srt.k==='ticker'?(srt.dir==='desc'?' ▾':' ▴'):'')}</th>
-          {cols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating';
+          {vcols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating',ed=edge[c.k]||'';
+            var sh='inset 0 -1px 0 '+C.border+(ed.indexOf('l')>=0?', inset 1px 0 0 '+EDGE_C:'')+(ed.indexOf('r')>=0?', inset -1px 0 0 '+EDGE_C:'');
             return <th key={c.k} data-ss-h={c.k} title={SS_BYK[c.k].d} onClick={function(){clickHdr(c.k);}}
-              style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right'})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}
+              style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right',boxShadow:sh})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}
               {dateLine(c.k)&&<div data-ss-hd={c.k} style={{fontWeight:400,color:C.txt,marginTop:1}}>{dateLine(c.k).split(' · ').map(function(part,pi){return <span key={pi} style={{whiteSpace:pi?'normal':'nowrap'}}>{(pi?' · ':'')+part}</span>;})}</div>}</th>;})}
         </tr></thead>
         <tbody>{view.map(function(r0,ri){return <tr key={r0.ticker} data-ss-row={r0.ticker}>
@@ -17415,7 +17454,7 @@ function StockSelectionPage(p){
             <a href={'https://finance.yahoo.com/quote/'+r0.ticker.replace(/\./g,'-')} target="_blank" rel="noopener noreferrer" title="Yahoo Finance" data-ss-sq="y" style={ssSq(C.blue,true)}>Y</a>
             <a href={'https://finviz.com/quote.ashx?t='+encodeURIComponent(r0.ticker.replace(/\./g,'-'))} target="_blank" rel="noopener noreferrer" title="Finviz" data-ss-sq="fv" style={ssSq(C.accent)}>F</a>
             <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Chart Export" data-ss-sq="cx" style={ssSq(C.gold)}>C</a></td>
-          {cols.map(function(c){return cell(r0,c);})}
+          {vcols.map(function(c){return cell(r0,c,edge[c.k]);})}
         </tr>;})}</tbody>
       </table></div>}
     {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{q?'No name on this list matches “'+q+'”.':'No names.'}</div>}
