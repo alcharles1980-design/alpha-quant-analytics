@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v732 · Nov 26 2026
+**Status at last update:** v733 · Nov 26 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1032,6 +1032,9 @@ live app and inspect it:
 - **Check arithmetic on rounded screen numbers with their rounding range, not a fixed tolerance** (v731). "$5.5bn ÷ $3.9bn" allows
   1.38-1.44x, so a 1% tolerance flagged the page's correct 1.39x; take half a step of each number's last digit and require the
   displayed ratio inside [ (x-hx)/(y+hy), (x+hx)/(y-hy) ] (`ss_test731.js`). Check the unrounded page values separately and exactly.
+- **The app's functions are not page globals** (v733): the bundle keeps them in its own scope, so `page.evaluate(() => ssRg(...))` finds
+  nothing. To test one function on edge values, take its text from the source (`/^function ssRg\(.*$/m`) and build it with
+  `new Function(text + '; return ssRg;')()`, which runs the shipped code itself.
 - **Chart-order gotcha:** don't assume MV-Charts SVG order maps to timeframes — read each chart's
   timeframe label from the DOM before interpreting its caption (a v615 near-miss came from
   mis-mapping chart index → timeframe).
@@ -1504,7 +1507,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1565,6 +1568,38 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v733 — Stock Selection: the range under each high / low, high ÷ low − 1 (Nov 26 2026)
+
+**User request** (26 Nov, 22:24 and 22:39 ET): show "the percentage difference between the ranges"; asked for the standard way to
+calculate it and chose layout option 1 (a third line in the cell) from five offered (third line, % beside each price, a $ / % switch,
+a range bar, separate sortable columns).
+
+**The rule, as answered:** the range is high − low; as a %, two conventions are in common use: **high ÷ low − 1** (the move from the
+bottom of the range to the top; the ADR% indicator's rule per day; the page's existing Price range (closes) column) and (high − low) ÷ a
+reference price (ATR % scale, moves with the price). Chosen: high ÷ low − 1. It runs past 100% after big falls (SOXL 52-week 1,127%,
+SNXX 4,081%, their highs 12x and 42x their lows).
+
+**Change (`StockSelectionPage` only; no other number changes).**
+- `ssRow`: `row[k+'W']` = (row[hk] ÷ row[lk] − 1) × 100 for each `hlp` column (rg252 … rgt).
+- Cell: a third line `div[data-ss-rg]` = "↕" + `ssRg` (1 decimal under 100%, whole numbers with a comma from 100%: 95.5%, 1,127%),
+  8.5 px, dim. Hover adds "range: the high is X above the low". The eight definitions say so. Sorting still by the high.
+- **Size:** rows 26.8 → **36.6 px** with the group open (laptop / iPad; 22.4 → 16.4 rows per 600 px); widths unchanged (group
+  589 px, table 2,409 px). Phone, folded by default: unchanged (23.4 px rows).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- Column suite (`ss_test733.js`) at 1280 and 390 px: every check of v732 plus, on all five tabs, every range line = "↕" + the range
+  recomputed in the test from the page's own high and low, its raw attribute and `row[k+'W']` equal to it, placed under the low and
+  inside the cell; hover with the range; the eight definitions each with the range line. One check failed on each run, and it was the
+  probe: it called the page's `ssRg` as a global, and the app's functions are not page globals. Rerun on the function taken from the
+  source: 95.5349 → 95.5%, 99.94 → 99.9%, 99.96 → 100%, 1127.23 → 1,127%, 0.04 → 0.0%, null → –. Control: a plain `toFixed(1)`
+  formatter gives "100.0%" and "1127.2%", which the check rejects.
+- Positive control (AAPL's older bar): AAPL's Previous day / Today cells, and only AAPL's, show their own dates. Fold suite
+  (`ss_test733f.js`): 0 failures on phone, phone sideways, iPad, laptop.
+- **Independent recompute** (`ss_check733.py`, now with the eight ranges from the highs and lows it recomputes from Alpaca bars):
+  350 names, **37,772 values, 0 mismatches** (worst relative difference 1.3e-11).
+
+FULL SWEEP: app_v732 → app_v733, banner v733, package.json 7.3.3 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v732 — Stock Selection: each window's high and low in one column, high on top (Nov 26 2026)
 
