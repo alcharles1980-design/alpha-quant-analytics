@@ -1595,6 +1595,8 @@ little less than Last against the 52-week high (NVDA −35.3% vs −36.4%, SPY �
 - **Independent recompute** (`ss_check734.py`, From peak included, from Alpaca bars fetched separately): 350 names, **37,772 values,
   0 mismatches**.
 
+- **Live**, deployed v734 (commit `d5148d8`): column suite 0 failures at 390 px (78 checks); fold suite 0 failures on phone and laptop.
+
 FULL SWEEP: app_v733 → app_v734, banner v734, package.json 7.3.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v733 — Stock Selection: the range under each high / low, high ÷ low − 1 (Nov 26 2026)
