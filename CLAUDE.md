@@ -1589,6 +1589,8 @@ heading row stays on top with the headers under it and the first heading cell fr
 column suite (with the groups opened): 0 failures at 390 and 1280. Positive control: the same suite on live v727 stops at the first
 group heading, which v727 does not have.
 
+- **Live**, deployed v728 (commit `3d56215`, live 50 s after the push): `ss_test728.js` 0 failures on phone and laptop.
+
 FULL SWEEP: app_v727 → app_v728, banner v728, package.json 7.2.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v727 — Stock Selection: Relative $ volume after Previous day $ volume, dated (Nov 26 2026)
