@@ -16795,10 +16795,10 @@ var SS_FUND={ETF:1,ETV:1,ETN:1,ETS:1};
 var SS_STALE_S=300;
 var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // Column catalogue. k = row key, h = default header, g = group, f = format, d = what it is. Default headers follow the
-// segmented-lists format's exact column names where one exists (Daily return, ATR14, Close, Last, Day low, Day high,
+// segmented-lists format's exact column names where one exists (Daily return, ATR14, Close, Last, Day low and Day high (Today’s low / high since v730),
 // Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
-// TipRanks target; the format's "True range" is "Today's true range" here since v720, at the user's request, dated in the header); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Volatility','Volatility regime','Trend and position','Analysts'];
+// TipRanks target; the format's "True range" is "Today's true range" here since v720 and "Last session true range" since v730, at the user's request, dated in the header); the user renames any of them in the chooser.
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Volatility','Volatility regime','Trend and position','Analysts'];
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -16813,13 +16813,29 @@ var SS_COLS=[
   {k:'sinced',h:'Change since close $',g:'Live price and day move',f:'susd',d:'Last minus Close, in dollars.'},
   {k:'dayret',h:'Daily return',g:'Live price and day move',f:'sp1',d:'The latest regular session’s close (live while it trades) vs the session before.'},
   {k:'open',h:'Open',g:'Live price and day move',f:'px',d:'Opening price of the latest regular session.'},
-  {k:'hi',h:'Day high',g:'Live price and day move',f:'px',d:'High of the latest regular session (9:30 am to the close).'},
-  {k:'lo',h:'Day low',g:'Live price and day move',f:'px',d:'Low of the latest regular session (9:30 am to the close).'},
   {k:'gap',h:'Gap',g:'Live price and day move',f:'sp1',d:'The latest session’s open vs the previous close.'},
-  {k:'drange',h:'Day’s range',g:'Live price and day move',f:'p2',d:'(Day high − Day low) ÷ the previous close. Unlike true range it leaves out a gap from the previous close.'},
+  {k:'drange',h:'Day’s range',g:'Live price and day move',f:'p2',d:'(Today’s high − Today’s low) ÷ the previous close. Unlike true range it leaves out a gap from the previous close.'},
   {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid: the newer of the consolidated and Blue Ocean quotes. Greyed when older than 5 minutes.'},
   {k:'ask',h:'Ask',g:'Live price and day move',f:'quote',d:'Best ask, from the same quote as Bid.'},
   {k:'spread',h:'Spread',g:'Live price and day move',f:'spread',d:'(Ask − Bid) ÷ the midpoint, in %.'},
+  // v730: the price range set, after Last: the regular-session high and low over the last 252 / 126 / 63 / 20 / 5 / 3 finished
+  // sessions (the ATR and $ volume rule), the previous day and today (Day high / Day low until v730, dated now)
+  {k:'hi252',h:'52-week high',g:'Price range',f:'hl',d:'Highest price of the last 252 finished sessions (52 weeks): the highest regular-session high (9:30 am to the close), as traded (adjusted for splits and spin-offs only). A session is finished at 8 pm ET, so during the day today is not in it (Today’s high is its own column); after 8 pm it is. Pre-market, after-hours and overnight prices are not included. Greyed when the stock has fewer sessions of history (the figure then covers all it has; hover says how many). Hover for the date it was set.'},
+  {k:'lo252',h:'52-week low',g:'Price range',f:'hl',d:'Lowest price of the same 252 finished sessions: the lowest regular-session low. Greyed when the stock has less history. Hover for the date it was set.'},
+  {k:'hi126',h:'6-month high',g:'Price range',f:'hl',d:'Highest regular-session high of the last 126 finished sessions (about 6 months), as traded. Hover for the date it was set.'},
+  {k:'lo126',h:'6-month low',g:'Price range',f:'hl',d:'Lowest regular-session low of the last 126 finished sessions (about 6 months), as traded. Hover for the date it was set.'},
+  {k:'hi63',h:'3-month high',g:'Price range',f:'hl',d:'Highest regular-session high of the last 63 finished sessions (about 3 months), as traded. Hover for the date it was set.'},
+  {k:'lo63',h:'3-month low',g:'Price range',f:'hl',d:'Lowest regular-session low of the last 63 finished sessions (about 3 months), as traded. Hover for the date it was set.'},
+  {k:'hi20',h:'20-day high',g:'Price range',f:'hl',d:'Highest regular-session high of the last 20 finished sessions, as traded. Hover for the date it was set.'},
+  {k:'lo20',h:'20-day low',g:'Price range',f:'hl',d:'Lowest regular-session low of the last 20 finished sessions, as traded. Hover for the date it was set.'},
+  {k:'hi5',h:'5-day high',g:'Price range',f:'hl',d:'Highest regular-session high of the last 5 finished sessions (about a week), as traded. Hover for the date it was set.'},
+  {k:'lo5',h:'5-day low',g:'Price range',f:'hl',d:'Lowest regular-session low of the last 5 finished sessions (about a week), as traded. Hover for the date it was set.'},
+  {k:'hi3',h:'3-day high',g:'Price range',f:'hl',d:'Highest regular-session high of the last 3 finished sessions, as traded. Hover for the date it was set.'},
+  {k:'lo3',h:'3-day low',g:'Price range',f:'hl',d:'Lowest regular-session low of the last 3 finished sessions, as traded. Hover for the date it was set.'},
+  {k:'hip',h:'Previous day high',g:'Price range',f:'px',dk:'hlpDate',d:'High of the session before today’s (its day and date are under the header; the same day as Previous day true range), regular session, as traded.'},
+  {k:'lop',h:'Previous day low',g:'Price range',f:'px',dk:'hlpDate',d:'Low of the same session, regular session, as traded.'},
+  {k:'hi',h:'Today’s high',g:'Price range',f:'px',dk:'hlDate',d:'High of the latest regular session (9:30 am to the close), live while it trades. Its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded.'},
+  {k:'lo',h:'Today’s low',g:'Price range',f:'px',dk:'hlDate',d:'Low of the latest regular session (9:30 am to the close), live while it trades; dated like Today’s high.'},
   // v720: the ATR ladder 14 / 5 / 3, then the previous day and today, each with its day and date in the header (dk = the row's date key)
   // v729: ATR20 and Relative true range, so the ATR % set reads like the $ volume set: 20 / 5 / 3 days, previous day, relative
   {k:'atr20',h:'ATR20',g:'Volatility',f:'p2',d:'Average true range over the last 20 finished sessions (the same sessions as Avg daily $ volume (20 days)): the size of a typical day’s move, as % of the last finished close (simple average). A session is finished at 8 pm ET, so after 8 pm today counts.'},
@@ -16827,14 +16843,14 @@ var SS_COLS=[
   {k:'atr5',h:'ATR5',g:'Volatility',f:'p2',d:'Average true range over the last 5 finished sessions (about a week), as % of the last finished close.'},
   {k:'atr3',h:'ATR3',g:'Volatility',f:'p2',d:'Average true range over the last 3 finished sessions, as % of the last finished close.'},
   {k:'trprev',h:'Previous day true range',g:'Volatility',f:'p2',dk:'trprevDate',d:'How far the price travelled in the session before today’s (its day and date are under the header): from the lower of that day’s low and the close before it to the higher of its high and that close, as % of that close.'},
-  {k:'tr',h:'Today’s true range',g:'Volatility',f:'p2',dk:'trDate',d:'How far the price has travelled in the latest session (today’s once it trades, live until the close; its day and date are under the header): from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close, as % of the previous close. A gap from the previous close counts.'},
+  {k:'tr',h:'Last session true range',g:'Volatility',f:'p2',dk:'trDate',d:'How far the price has travelled in the latest session (today’s once it trades, live until the close; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Today’s true range until v730): the true range Relative true range compares with its 20-session average: from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close, as % of the previous close. A gap from the previous close counts.'},
   {k:'rtr',h:'Relative true range',g:'Volatility',f:'x2',dk:'rtrDate',d:'The latest session’s true range (its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded) ÷ the average daily true range of the 20 finished sessions before it, both in dollars: the same comparison as Relative $ volume. 1.00x = an ordinary day’s move; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the range so far.'},
   {k:'atr20d',h:'ATR20 $',g:'Volatility',f:'usd',d:'Average true range of the last 20 finished sessions, in dollars.'},
   {k:'atr14d',h:'ATR14 $',g:'Volatility',f:'usd',d:'Average true range of the last 14 finished sessions, in dollars.'},
   {k:'atr5d',h:'ATR5 $',g:'Volatility',f:'usd',d:'The same over 5 sessions, in dollars.'},
   {k:'atr3d',h:'ATR3 $',g:'Volatility',f:'usd',d:'The same over 3 sessions, in dollars.'},
   {k:'trprevd',h:'Previous day true range $',g:'Volatility',f:'usd',dk:'trprevDate',d:'The previous day’s true range, in dollars.'},
-  {k:'trd',h:'Today’s true range $',g:'Volatility',f:'usd',dk:'trDate',d:'Today’s true range, in dollars.'},
+  {k:'trd',h:'Last session true range $',g:'Volatility',f:'usd',dk:'trDate',d:'Last session true range, in dollars.'},
   {k:'atrx',h:'ATR5 vs ATR14',g:'Volatility',f:'x2',d:'ATR5 ÷ ATR14. Above 1 = the last week moved more than the last three weeks (volatility expanding).'},
   {k:'r5',h:'1-week return',g:'Volatility',f:'sp1',d:'Last vs the close 5 sessions before the current session. A price change: dividends are not added back.'},
   {k:'r21',h:'1-month return',g:'Volatility',f:'sp1',d:'Last vs the close 21 sessions before the current session. A price change: dividends are not added back.'},
@@ -16865,7 +16881,12 @@ var SS_COLS=[
   {k:'adv5',h:'Avg daily $ volume (5 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 5 finished sessions.'},
   {k:'adv3',h:'Avg daily $ volume (3 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 3 finished sessions.'},
   {k:'dvprev',h:'Previous day $ volume',g:'Size and liquidity',f:'big',dk:'dvprevDate',d:'$ traded (shares × VWAP, 4 am–8 pm ET) in the session before today’s (its day and date are under the header): the same day as Previous day true range.'},
-  {k:'tr20',h:'20-day avg trades',g:'Size and liquidity',f:'int',d:'Average trades a day (4 am–8 pm ET) over the same 20 finished sessions.'},
+  // v730: the trade-count set, the $ volume set by number of trades: 20 / 5 / 3 sessions, the previous day, relative
+  {k:'tr20',h:'Avg daily trades (20 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 20 finished sessions (the same sessions as Avg daily $ volume (20 days); a session is finished at 8 pm ET). Called 20-day avg trades until v730.'},
+  {k:'tc5',h:'Avg daily trades (5 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 5 finished sessions.'},
+  {k:'tc3',h:'Avg daily trades (3 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 3 finished sessions.'},
+  {k:'tcprev',h:'Previous day trades',g:'Size and liquidity',f:'int',dk:'tcprevDate',d:'Number of trades (4 am–8 pm ET) in the session before today’s (its day and date are under the header): the same day as Previous day $ volume.'},
+  {k:'rtc',h:'Relative trades',g:'Size and liquidity',f:'x2',dk:'rtcDate',d:'Trades in the latest session (4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded) ÷ the average daily trades over the 20 finished sessions before it: Relative $ volume by number of trades. 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
   {k:'vol',h:'Volume (latest session)',g:'Size and liquidity',f:'int',d:'Shares traded in the latest session, 4 am–8 pm ET: pre-market, regular hours and after-hours (so far, while it trades). The overnight session is not included.'},
   {k:'dvol',h:'$ volume (latest session)',g:'Size and liquidity',f:'big',d:'Shares × VWAP for the latest session, 4 am–8 pm ET.'},
   {k:'ntr',h:'Trades (latest session)',g:'Size and liquidity',f:'int',d:'Number of trades in the latest session, 4 am–8 pm ET.'},
@@ -16882,13 +16903,15 @@ var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 // Expand button; folded, only the lead column shows (the run's first column when the lead is not in it). Market cap is in no group.
 var SS_FOLD=[
   {id:'vol',h:'$ volume',sh:'$ vol',lead:'adv20',ks:['adv20','adv5','adv3','dvprev','rvol','dvol','adv20l']},
-  {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr20',ks:['atr20','atr14','atr5','atr3','trprev','tr','rtr','atr20d','atr14d','atr5d','atr3d','trprevd','trd','atrx']}];
+  {id:'tc',h:'Trades',sh:'Trades',lead:'tr20',ks:['tr20','tc5','tc3','tcprev','rtc','ntr','trades20l']},   // v730
+  {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr20',ks:['atr20','atr14','atr5','atr3','trprev','tr','rtr','atr20d','atr14d','atr5d','atr3d','trprevd','trd','atrx']},
+  {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']}];   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
 var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','rvol','atr20','atr5','atr3','trprev','rtr','last','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','rvol','tr20','tc5','tc3','tcprev','rtc','atr20','atr5','atr3','trprev','tr','rtr','last','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo','dayret','since','vs200','frompeak','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -16936,6 +16959,11 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};
   var nH=H.c.length,lastH=nH?H.c[nH-1]:null,sn=L.snap||null,dB=sn&&sn.dailyBar,pB=sn&&sn.prevDailyBar;
   var dDate=dB&&dB.t?cxEt(Date.parse(dB.t)).date:null;
+  // v730: once the latest session is in the finished history (after 8 pm, on days the market is shut), its bar comes from there:
+  // the snapshot's daily bar can carry a print the finished bar leaves out (F on 25 Nov 2026: low $11.00 against $11.78; the other
+  // 349 list names identical in open, high, low and close). While the session trades the snapshot is all there is.
+  var jH=dDate?H.d.lastIndexOf(dDate):-1;
+  if(dB&&jH>=0)dB={t:dB.t,o:H.o[jH],h:H.h[jH],l:H.l[jH],c:H.c[jH],v:H.v[jH],vw:H.v[jH]>0?H.dv[jH]/H.v[jH]:H.c[jH],n:H.n[jH]};
   // closes by date: the finished history plus the latest session's bar when it is newer (live while it trades)
   var dates=H.d.slice(),cl=H.c.slice();
   if(dB&&dDate&&(!dates.length||dDate>dates[dates.length-1])){dates.push(dDate);cl.push(+dB.c);}
@@ -16953,7 +16981,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   else if(cl.length){iRef=cl.length-2;}
   var close=tr?(iRef!=null&&iRef>=0?cl[iRef]:null):(cl.length?cl[cl.length-1]:null);row.close=close;
   row.since=tr&&close?(last/close-1)*100:null;row.sinced=tr&&close?last-close:null;
-  if(dB&&prevC>0){row.dayret=(+dB.c/prevC-1)*100;row.open=+dB.o;row.hi=+dB.h;row.lo=+dB.l;row.gap=(+dB.o/prevC-1)*100;
+  if(dB&&prevC>0){row.dayret=(+dB.c/prevC-1)*100;row.open=+dB.o;row.hi=+dB.h;row.lo=+dB.l;row.hlDate=dDate;row.gap=(+dB.o/prevC-1)*100;
     row.drange=(+dB.h-+dB.l)/prevC*100;row.trd=Math.max(+dB.h,prevC)-Math.min(+dB.l,prevC);row.tr=row.trd/prevC*100;row.trDate=dDate;
     row.vol=+dB.v||0;row.dvol=(+dB.v||0)*(+dB.vw||+dB.c);row.ntr=+dB.n||0;}
   var q=L.quote||null;
@@ -16970,6 +16998,14 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   var kP=kT-1;
   if(kP>=1&&kP<nH&&H.c[kP-1]>0){var pc0=H.c[kP-1];row.trprevd=Math.max(H.h[kP],pc0)-Math.min(H.l[kP],pc0);row.trprev=row.trprevd/pc0*100;row.trprevDate=H.d[kP];}
   row.atrx=row.atr5!=null&&row.atr14>0?row.atr5/row.atr14:null;
+  // v730: the price range set. Highest regular-session high and lowest low of the last N finished sessions (all the stock has when
+  // it has fewer: hlNN marks it, the cell is greyed); the date each was set (the earliest when two sessions tie). Previous day =
+  // the session before Today (kP, as for the true range and $ volume); Today = the snapshot's latest session, else the last finished.
+  if(nH)[252,126,63,20,5,3].forEach(function(nn){var a=Math.max(0,nH-nn),hv=-Infinity,hd=null,lv=Infinity,ld=null;
+    for(var j=a;j<nH;j++){if(H.h[j]>hv){hv=H.h[j];hd=H.d[j];}if(H.l[j]<lv){lv=H.l[j];ld=H.d[j];}}
+    if(isFinite(hv)&&isFinite(lv)){row['hi'+nn]=hv;row['lo'+nn]=lv;row['hi'+nn+'D']=hd;row['lo'+nn+'D']=ld;if(nH-a<nn)row['hl'+nn+'N']=nH-a;}});
+  if(kP>=0&&kP<nH){row.hip=H.h[kP];row.lop=H.l[kP];row.hlpDate=H.d[kP];}
+  if(row.hi==null&&nH){row.hi=H.h[nH-1];row.lo=H.l[nH-1];row.hlDate=H.d[nH-1];}
   // v729: Relative true range = the latest session's true range ÷ the average daily true range of the 20 finished sessions dated
   // before it, both in $ (the same baseline rule as Relative $ volume), dated under its header like Today's true range
   if(row.trd!=null&&row.trDate){var cutT=H.d.length;while(cutT>0&&H.d[cutT-1]>=row.trDate)cutT--;
@@ -16994,9 +17030,14 @@ function ssRow(base,H,L,Y,T,G,M,CAL){
   // same day as Previous day true range), dated under its header
   if(nH>=5)row.adv5=ssMean(H.dv.slice(nH-5));if(nH>=3)row.adv3=ssMean(H.dv.slice(nH-3));
   if(kP>=0&&kP<nH){row.dvprev=H.dv[kP];row.dvprevDate=H.d[kP];}
+  // v730: the trade-count set over the same sessions (Previous day trades = the Previous day $ volume session)
+  if(nH>=5)row.tc5=ssMean(H.n.slice(nH-5));if(nH>=3)row.tc3=ssMean(H.n.slice(nH-3));
+  if(kP>=0&&kP<nH){row.tcprev=H.n[kP];row.tcprevDate=H.d[kP];}
   var cut=H.d.length;if(dDate)while(cut>0&&H.d[cut-1]>=dDate)cut--;
   row.adv20b=cut>=20?ssMean(H.dv.slice(cut-20,cut)):null;
   row.rvol=row.dvol!=null&&row.adv20b>0?row.dvol/row.adv20b:null;if(row.rvol!=null)row.rvolDate=dDate;   // v727: dated under its header
+  row.tc20b=cut>=20?ssMean(H.n.slice(cut-20,cut)):null;   // v730: Relative trades, the Relative $ volume baseline by trade count
+  row.rtc=row.ntr!=null&&row.tc20b>0?row.ntr/row.tc20b:null;if(row.rtc!=null)row.rtcDate=dDate;
   // market cap = shares outstanding × Last (M = the market_universe_full row; sector-refresh reads the counts nightly)
   if(M){var shM=M.shares_outstanding!=null?+M.shares_outstanding:null,asofM=M.shares_as_of||null,fundM=!!SS_FUND[base.type];
     var fresh=asofM&&asofM>=cxAddDays(cxEt(Date.now()).date,-SS_SHARES_DAYS);
@@ -17281,7 +17322,7 @@ function StockSelectionPage(p){
   var todayEt=cxEt(Date.now()).date;
   var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
   var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
-  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate'||dk==='rtrDate')&&d!==todayEt?' · latest session':'');};
+  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate'||dk==='rtrDate'||dk==='hlDate'||dk==='rtcDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
@@ -17306,6 +17347,8 @@ function StockSelectionPage(p){
     switch(col.f){
       case 'txt':case 'toplist':txt=v||'–';st.textAlign='left';if(c.k==='name'){st.maxWidth=180;st.overflow='hidden';st.textOverflow='ellipsis';}break;
       case 'px':case 'usd':txt=ssPx(v);break;
+      case 'hl':txt=ssPx(v);if(v!=null){var hD=r0[c.k+'D'],hN=r0['hl'+c.k.slice(2)+'N'];if(hN)st.opacity=0.55;   // v730
+        st.title=(c.k.slice(0,2)==='hi'?'High':'Low')+' set '+(hD?ssDay(hD)+' '+hD.slice(0,4):'?')+(hN?' · only '+hN+' sessions of history':'');}break;
       case 'susd':txt=v==null||!isFinite(v)?'–':((v>0?'+':(v<0?'-':''))+ssPx(Math.abs(v)));st.color=sgnCol(v);break;
       case 'sp1':txt=ssSp(v,1);st.color=sgnCol(v);break;
       case 'p2':txt=ssPc(v,2);break;
@@ -17313,7 +17356,7 @@ function StockSelectionPage(p){
       case 'big':txt=ssBig(v);break;
       case 'cap':txt=ssCap(v);if(r0.mcapOld)st.opacity=0.55;st.title=r0.mcapNote;break;
       case 'int':txt=ssInt(v);break;
-      case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&(c.k==='rvol'||c.k==='rtr')&&v>=1.5)st.color=C.gold;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
+      case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&(c.k==='rvol'||c.k==='rtr'||c.k==='rtc')&&v>=1.5)st.color=C.gold;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
       case 'last':txt=ssPx(v);st.color=C.txtBright;st.fontWeight=700;
         if(r0.lastMs){var ag=(now-r0.lastMs)/1000;if(ag>SS_STALE_S)st.opacity=0.55;
           st.title='Last trade '+ssEtClock(r0.lastMs)+' ET'+(r0.lastFeed==='boats'?' (overnight, Blue Ocean)':'')+(ag>SS_STALE_S?' · '+Math.round(ag/60)+' min ago':'');}break;

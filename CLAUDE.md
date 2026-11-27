@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v729 · Nov 26 2026
+**Status at last update:** v730 · Nov 26 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1021,6 +1021,10 @@ live app and inspect it:
   height; a top row that wraps on one device (a long group name over one narrow column) grows and slides under the second. Test it by
   scrolling the container and comparing each header cell's top with the top row's bottom. And decide "phone" by the screen's shortest
   side, not the window width, or a phone held sideways is treated as a laptop.
+- **Stop recording a page's inputs when you read its outputs** (v730). A harness that read `__ssRows` once and kept capturing the
+  live payloads for five more minutes compared every row with newer quotes: 495 "mismatches", all in Bid / Ask / Spread and the
+  columns computed from Last, none in the history columns. Read the rows ~2 s after a live pull lands and freeze the capture there
+  (`ss_test730.js`): 0 mismatches. When only the live fields disagree, suspect the capture before the page.
 - **Chart-order gotcha:** don't assume MV-Charts SVG order maps to timeframes — read each chart's
   timeframe label from the DOM before interpreting its caption (a v615 near-miss came from
   mis-mapping chart index → timeframe).
@@ -1086,6 +1090,10 @@ live app and inspect it:
 - **Alpaca daily bars: `v`, `n` and `vw` cover 4 am–8 pm, `h` / `l` / `c` the regular session** (measured Nov 25 2026 on 8 names for
   24 Nov: daily `v` = the sum of 1-minute bars 4:00–20:00 to 0–2%, 10–50% more than 9:30–16:00; v714 measured the high / low). Say
   "4 am–8 pm" for volume and trades, "regular session" for high, low and close.
+- **The snapshot's `dailyBar` is not the finished daily bar** (measured Nov 26 2026, v730, all 350 list names for 25 Nov): open, high,
+  low and close identical on 349, but F's snapshot low was **$11.00** against the finished bar's **$11.78** (a print the finished bar
+  leaves out), and `v` / `n` were 1-2 trades higher on 316 names. Once a session is in the finished history, take its bar from there;
+  the snapshot is only for the session still trading. Found by a nesting check (Today's low below the 3-day low that contains it).
 - **Early closes need the calendar, not a 4 pm constant** (v724). `/v2/calendar` is on the trading API: through `alpaca-proxy` with no
   `X-Alpaca-Base` header. It gives each session's close ('13:00' on 27 Nov and 24 Dec 2026; 26 Nov absent). With 4 pm hard-coded,
   1–4 pm on those days took the previous session as "Close".
@@ -1489,7 +1497,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1550,6 +1558,56 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v730 — Stock Selection: Trades group, Last session true range, Price range group (Nov 26 2026)
+
+**User requests** (26 Nov, 20:40–20:52 ET): "add a price range segment. So 52-week high and low, 6-month high and low, 3 months, 20 days,
+5 days, 3 days, previous day, and today. And the first column should be last price, which includes live price"; "a new section directly
+after relative daily notional average volume segment, but this time average daily trade counts, using the same format"; and, after asking
+why SPCX's Relative true range read 1.83x beside ATR20 7% and Previous day 7.37%: "add a separate column called current session or last
+session or latest session ... then the relative ... multiple will make more sense".
+
+**The SPCX question, answered from the raw bars** (`spcx730.py`, Alpaca daily bars fetched separately): the numbers were right; the
+session Relative true range measures was not on screen. Previous day (Tue 24 Nov) $9.83 = 7.37%; the latest session (Wed 25 Nov) $15.52 =
+12.34%; the 20 sessions before it (28 Oct–24 Nov) average $8.50, so 15.52 / 8.50 = 1.83x; ATR20 (29 Oct–25 Nov) $8.95 = 7.02% of $127.44.
+
+**Changes (`StockSelectionPage` only).**
+- **Trades group** (fold group `tc`, lead `tr20`; members also `ntr`, `trades20l`), Standard right after Relative $ volume:
+  `tr20` renamed **Avg daily trades (20 days)** (was "20-day avg trades"), new `tc5` / `tc3` **Avg daily trades (5 / 3 days)**, `tcprev`
+  **Previous day trades** (`dk:'tcprevDate'`, the Previous day $ volume session) and `rtc` **Relative trades** (`dk:'rtcDate'`) = the
+  latest session's trades ÷ the mean trades of the 20 finished sessions dated before it (the Relative $ volume rule; gold from 1.50x).
+- **Last session true range**: `tr` renamed from "Today's true range" (and `trd` with it) and put in Standard between Previous day true
+  range and Relative true range, dated "Wed 25 Nov · latest session" like Relative true range.
+- **Price range group** (fold group `px`, lead `last`, chooser group "Price range"), Standard right after the ATR group: **Last**, then
+  `hi252/lo252` **52-week high / low**, `hi126/lo126` **6-month**, `hi63/lo63` **3-month**, `hi20/lo20` **20-day**, `hi5/lo5` **5-day**,
+  `hi3/lo3` **3-day** = the highest regular-session high and lowest low of the last N finished sessions (the ATR / $ volume rule: during
+  the day today is not in them, after 8 pm it is), as traded. Fewer sessions than N (SPCX 116, SKHY 98, DRAM 165, CBRS 136, HONA 107,
+  SNXX 211): all the stock has, greyed, hover says how many. Hover gives the date each was set (the earliest when two tie).
+  `hip/lop` **Previous day high / low** (`dk:'hlpDate'`, the Previous day true range session). `hi/lo` moved here and renamed **Today's
+  high / low** (were Day high / Day low; `dk:'hlDate'`, latest session). "Today's" is the user's word for that column here, "Last session"
+  his word in the ATR group; both are the same session and carry the same date line.
+- **A finished latest session now comes from the finished daily bar** (`jH`), not the snapshot: F's snapshot low for 25 Nov was $11.00
+  against $11.78 (lesson in §5.9). Changes F's Today's low, Last session true range and Day's range; volumes and trades of that session
+  move by 1-2 trades on most names. While the session trades, the snapshot is still used.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0; Thanksgiving evening, latest session Wed 25 Nov):
+- **Independent recompute** (`ss_check730.py`, Alpaca daily bars fetched separately through pandas, Polygon share counts fetched
+  separately): 350 names, **34,622 values incl. every date, the date each high / low was set and the short-history counts: all exact**
+  (worst relative difference 1.3e-11) except the 4 known market caps (COR, INTU, MU, SHEL: Polygon share counts changed after the nightly
+  read). A first run showed 495 differences, all in live fields: the harness kept capturing quotes after reading the rows (lesson in §5.7a).
+- **Snapshot vs finished bar** (`snapcmp730.py`): 349 of 350 identical in o/h/l/c; F's low the one difference.
+- Column suite (`ss_test730.js`) at 1280 and 390 px, **0 failures each**: Standard order; headers; on all five tabs the date lines
+  (Previous day high / low / trades = Previous day true range / $ volume, Tue 24 Nov; Today's high / low, Relative trades, Last session true
+  range = Relative true range, "Wed 25 Nov · latest session"); 11,900 Last / high / low cells and every trade and true-range cell = the page
+  value; window cells greyed exactly when the history is short and hover = the date set; nesting on all 350 names (3-day inside 5-day ...
+  inside 52-week, Previous day inside 3-day, low ≤ high; this is what found F); Relative trades gold from 1.50x (10 names); sort desc / asc
+  on six of the new columns; chooser; definitions; no sideways scroll. **Positive control** (AAPL's snapshot daily bar replaced by its
+  previous one): AAPL's Previous day and latest-session cells, and only AAPL's, show their own dates; its Today's high / low = the older bar.
+- Fold suite (`ss_test730f.js`) on phone, phone on its side, iPad and laptop: **0 failures** (four headings $ VOL | TRADES | ATR | RANGE
+  running on, each over its columns, folded on a phone and open elsewhere, edges, tap / reload / sort / sticky as in v728). Phone table,
+  folded: 1,017 px, 3.0 screens (v729: 2.7); open on a laptop: 2,807 px, 45 columns.
+
+FULL SWEEP: app_v729 → app_v730, banner v730, package.json 7.3.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v729 — Stock Selection: the ATR % set mirrors the $ volume set, right after it (Nov 26 2026)
 
