@@ -1585,6 +1585,8 @@ ATR % set becomes the same five. ATR14 and Today's true range leave the Standard
 - Fold suite (`ss_test729f.js`): **76 of 76** on phone, phone on its side, iPad and laptop (the ATR heading starts where the $ volume
   heading ends; folded = ATR20; phone table still 940 px, 2.7 screens). Control: the same suite on live v728 reports the ATR set after
   Since and the two headings 182 px apart, then stops at the missing Relative true range column.
+- **Live**, deployed v729 (commit `8e6df4e`, live 40 s after the push): column suite 43 of 43 at 390 px; fold suite 0 failures on phone
+  and laptop.
 
 FULL SWEEP: app_v728 → app_v729, banner v729, package.json 7.2.9 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
