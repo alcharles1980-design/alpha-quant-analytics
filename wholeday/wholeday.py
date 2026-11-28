@@ -17,6 +17,15 @@ can then change it). Most names need one or two minutes of tape per side.
 Prices are stored AS TRADED that day (adjustment=raw) with the day's raw close, so the page can scale them to its split-adjusted
 history (f = adjusted close / raw close), which stays right after a later split.
 
+v740 (28 Nov 2026) adds, per name and session, the back-and-forth path and swing counts for Stock Selection's Back-and-forth group
+(the user's "option 2", research/overlap-ratio/README.md), from the session's 5-minute SIP bars 4:00-20:00 ET (adjustment=raw):
+  * path5 = |first bar's close - its open| + sum of |close - previous close| (the distance price walked in 5-minute steps; the page
+    divides it by the confirmed range wd_h - wd_l, both as traded that day);
+  * sw05 / sw10 / sw15 / sw20 = moves of at least 0.5% / 1% / 1.5% / 2% between turning points on the same prices (first open, then
+    every close): a zigzag where a turning point needs price to come back that much from it; the move still running at 8 pm counts;
+  * bars5 = how many 5-minute bars the session had (a check).
+A stored row without path5 (written before v740) counts as missing, so the next run recomputes it.
+
 Writes public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub OIDC token
 (permissions: id-token: write; the v725 pattern). Alpaca keys come from the app (rpc get_app_client_keys) into this process only.
 
@@ -35,6 +44,7 @@ MIN_TRADES, MIN_USD = 3, 100_000.0
 FN, AUD = 'wholeday-publish', 'aqa-wholeday'
 NEED = 25                                               # sessions kept complete per list name (ATR20 needs 20)
 WORKERS = 8
+SWINGS = (('sw05', 0.005), ('sw10', 0.01), ('sw15', 0.015), ('sw20', 0.02))
 
 
 def sb_headers():
@@ -149,14 +159,39 @@ def universe():
 
 
 def existing(first):
+    """(ticker, session) pairs already stored complete; a row without path5 (from before v740) is recomputed."""
     url = os.environ['SUPABASE_URL']; have = set(); off = 0
     while True:
-        r = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,session_date', 'session_date': f'gte.{first}'},
+        r = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,session_date', 'session_date': f'gte.{first}', 'path5': 'not.is.null'},
                          headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
         r.raise_for_status(); pg = r.json(); have |= {(x['ticker'], x['session_date']) for x in pg}
         if len(pg) < 1000: break
         off += 1000
     return have
+
+
+def swings(px, thr):
+    """Moves of at least thr (a fraction) between turning points of px. The first move starts at px[0] once price has gone thr either way;
+    a move ends at its extreme when price comes back at least thr x that extreme; the move still running at the end counts."""
+    piv = ext = px[0]; d = 0; legs = 0
+    for p in px[1:]:
+        if d == 0:
+            if p >= piv * (1 + thr): d, ext = 1, p
+            elif p <= piv * (1 - thr): d, ext = -1, p
+            continue
+        if (d == 1 and p > ext) or (d == -1 and p < ext): ext = p; continue
+        if (d == 1 and p <= ext * (1 - thr)) or (d == -1 and p >= ext * (1 + thr)):
+            legs += 1; piv, ext, d = ext, p, -d
+    return legs + (1 if d else 0)
+
+
+def path_swings(bars):
+    """path5, the four swing counts and bars5 from one session's 5-minute bars (time order); all None when there are none."""
+    if not bars: return dict(path5=None, bars5=None, **{k: None for k, _ in SWINGS})
+    px = [bars[0]['o']] + [b['c'] for b in bars]
+    out = dict(path5=round(sum(abs(px[i] - px[i - 1]) for i in range(1, len(px))), 6), bars5=len(bars))
+    out.update({k: swings(px, t) for k, t in SWINGS})
+    return out
 
 
 def confirmed(got, hi):
@@ -214,19 +249,25 @@ def compute_session(d, close, tickers):
                 if 240 <= m < 1200 and not (570 <= m < ch * 60 + cm):
                     ext.setdefault(s, []).append((dt.datetime.fromisoformat(b['t'][:19] + '+00:00'), b))
 
+    m5 = {}                                                         # v740: 5-minute bars 4:00-20:00 ET for the path and swings
+    for i in range(0, len(names), 50):
+        for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(names[i:i + 50]), timeframe='5Min', start=iso(et_at(d, 4, 0)),
+                                               end=iso(et_at(d, 19, 55)), limit=10000, adjustment='raw', feed='sip'), 'bars'):
+            if 240 <= et_min(b['t']) < 1200: m5.setdefault(s, []).append(b)
+
     def one(sym):
         db = daily[sym]; e = ext.get(sym, [])
         h, hs, ha = side(sym, e, True, db['h'])
         l, ls, la = side(sym, e, False, db['l'])
         return dict(ticker=sym, session_date=d, reg_h=db['h'], reg_l=db['l'], c=db['c'], wd_h=h, wd_l=l,
                     raw_h=max([db['h']] + [b['h'] for _, b in e]), raw_l=min([db['l']] + [b['l'] for _, b in e]),
-                    wd_h_src=hs, wd_l_src=ls, wd_h_at=ha, wd_l_at=la)
+                    wd_h_src=hs, wd_l_src=ls, wd_h_at=ha, wd_l_at=la, **path_swings(sorted(m5.get(sym, []), key=lambda b: b['t'])))
 
     with cf.ThreadPoolExecutor(WORKERS) as ex:
         rows = list(ex.map(one, names))
     info = dict(session=d, names=len(rows), no_bar=len(tickers) - len(names), requests=STATS['req'] - r0, trades=STATS['trades'] - tr0,
                 ctrl=STATS['ctrl'] - c0, ext_hi=sum(1 for r in rows if r['wd_h_src'] != 'reg'), ext_lo=sum(1 for r in rows if r['wd_l_src'] != 'reg'),
-                seconds=round(time.time() - t_0, 1))
+                no_path=sum(1 for r in rows if r['path5'] is None), seconds=round(time.time() - t_0, 1))
     print('session', json.dumps(info), flush=True)
     return rows, info
 
@@ -245,13 +286,15 @@ def publish(rows):
     if not r.ok: raise RuntimeError(f'publish {d}: HTTP {r.status_code} {r.text[:300]}')
     got = {}; off = 0
     while True:
-        g = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,wd_h,wd_l', 'session_date': f'eq.{d}'},
+        g = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,wd_h,wd_l,path5,sw05,sw10,sw15,sw20,bars5', 'session_date': f'eq.{d}'},
                          headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
         g.raise_for_status(); pg = g.json(); got.update({x['ticker']: x for x in pg})
         if len(pg) < 1000: break
         off += 1000
-    bad = [x['ticker'] for x in rows if x['ticker'] not in got or abs(float(got[x['ticker']]['wd_h']) - x['wd_h']) > 1e-9
-           or abs(float(got[x['ticker']]['wd_l']) - x['wd_l']) > 1e-9]
+    def same(a, b):                                 # b = sent; a path sent as None keeps the stored one (coalesce in the writer)
+        return b is None or (a is not None and abs(float(a) - float(b)) <= 1e-9)
+    bad = [x['ticker'] for x in rows if x['ticker'] not in got
+           or not all(same(got[x['ticker']][k], x[k]) for k in ('wd_h', 'wd_l', 'path5', 'sw05', 'sw10', 'sw15', 'sw20', 'bars5'))]
     if bad: raise RuntimeError(f'publish {d}: {len(bad)} rows not read back as sent ({", ".join(bad[:8])})')
     print(f'published {d}: {r.json()}; {len(rows)} rows read back', flush=True)
 

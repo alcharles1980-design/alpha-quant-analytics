@@ -4,6 +4,8 @@ name: Whole-day ranges
 # finished session with the user's thin-trade rule (a pre-market / after-hours price counts with at least 3 trades or $100k at or beyond
 # it) and writes them to public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub
 # OIDC token (permissions: id-token: write). Code and rules: wholeday/wholeday.py; research: research/whole-day-atr/README.md.
+# v740 (28 Nov 2026): also the back-and-forth path and 0.5% / 1% / 1.5% / 2% swing counts from 5-minute bars 4 am - 8 pm (Back-and-forth
+# group; research/overlap-ratio/README.md). A stored row without them counts as missing, so one run fills the 25 sessions.
 # NO `schedule:` here: pg_cron dispatches it through ops.dispatch_workflow (CLAUDE.md 8y):
 #   wholeday-nightly  Tue-Sat 01:23 UTC  (20:23 EST / 21:23 EDT: after the extended session ends at 8 pm ET in both seasons)
 # Every run makes every current list name complete for the last 25 finished sessions, so a name new to the lists is filled in on its
