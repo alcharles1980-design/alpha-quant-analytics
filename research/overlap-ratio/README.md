@@ -128,4 +128,6 @@ itself (0.97). Persistence raw: 0.81 / 0.88 / 0.91 at 0.1 / 0.25 / 0.5%.
 0.5% swings a day 3.7 / 8.7 / 27.1. **NVDA:** overlap 0.56 (59th percentile), path ÷ range 5.14 (25th), at 0.5% 3.52 (62nd),
 20.4 swings of 0.5%+ a day (80th); Wed 25 Nov 24, Fri 27 Nov (half day) 12. Trend efficiency 0.33 (83rd), Choppiness 43.1 (16th).
 
-**Not tested:** whether any of these goes with better cycles bot returns.
+**Not tested:** whether any of these goes with better cycles bot returns. **Tested since (28 Nov 2026):** options 1 and 3 add nothing
+beyond ATR and the 0.5% swing count to the bot's next-day or next-5-session return; they describe a finished window well
+(`research/cycles-vs-swings/README.md`).

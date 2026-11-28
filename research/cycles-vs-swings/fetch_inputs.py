@@ -13,4 +13,5 @@ def pages(path):
 rep = pages('cached_cycles_reports?select=kind,period_start,period_end,md&kind=in.(day,roll22)&order=period_end')
 wd = pages('wholeday_ranges?select=*&order=ticker,session_date')
 json.dump(rep, open('reports.json', 'w')); json.dump(wd, open('wholeday.json', 'w'))
+json.dump(pages('cached_cycles_reports?select=kind,period_start,period_end,md&kind=eq.roll5&order=period_end'), open('reports_roll5.json', 'w'))
 print(len(rep), 'reports;', len(wd), 'whole-day rows;', len({x['session_date'] for x in wd}), 'sessions')

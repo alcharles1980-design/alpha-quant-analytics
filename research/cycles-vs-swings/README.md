@@ -80,7 +80,36 @@ for tomorrow's return 0.480 → 0.502; back and forth 0.480 → 0.484). Three we
    regular hours −16% (swings inside a minute are missed).
 3. **The in-bar path is assumed**: one low and one high per minute, in an order set by the bar's colour.
 
+## Options 1 and 3 of the overlap-ratio research against the bot (`options13.py`, `options13_roll5.py`)
+
+Asked (28 Nov, 17:17 ET) what the two options not built would add. Option 1 = range overlap (share of the day's range inside the day
+before), 4 am–8 pm (the 3-trades-or-$100k range) and regular hours; option 3 = trend efficiency (|move| ÷ Σ|daily change|) and the
+Choppiness Index on whole-day true ranges. Predictors from the 10 sessions before; windows with a >35% close-to-close day (a split in
+these raw prices) left out.
+
+| from the 10 sessions before | next day's return (14 days) | next 5-session return (11 windows, lots carried) | beyond ATR + 0.5% swings, 5-session |
+|---|---|---|---|
+| ATR (whole day) | 0.69 | 0.73 | — |
+| 0.5% swings | 0.70 | 0.74 | — |
+| overlap, 4 am–8 pm | 0.16 | 0.15 | −0.06 (2 of 11 positive) |
+| overlap, regular hours | 0.05 | 0.04 | −0.01 (5 of 11) |
+| trend efficiency | 0.00 | 0.09 | +0.05 (8 of 11) |
+| Choppiness Index | 0.09 | −0.15 | −0.06 (3 of 11) |
+
+Neither option helps pick names for the bot in advance: what overlap shows alone is size it shares with ATR. In the same window they
+describe the result well (5-session return at 0.5%, median, 15 windows pooled, by thirds of each window):
+
+| size of the window's ATR | trended down | sideways | trended up | low chop | mid | high chop |
+|---|---|---|---|---|---|---|
+| small | 2.0% | 3.2% | 5.2% | 2.2% | 3.5% | 4.5% |
+| middle | 4.0% | 5.5% | 9.0% | 3.8% | 5.3% | 6.9% |
+| big | 8.4% | 11.7% | 17.2% | 8.1% | 11.6% | 13.0% |
+
+Signed trend efficiency vs the window's return: 0.33. A lead, not tested further: beyond ATR and the 0.5% swing count, the
+back-and-forth ratio went with a *lower* next-day return (partial −0.13, 3 of 14 days positive; windows overlap day to day, so the
+spread is overstated). Three weeks of one falling market; 22-session runs could not be tested (25 stored sessions).
+
 ## Run
 
-`python3 -I fetch_inputs.py` (reports and whole-day rows with the app's public key), then `xsec.py`, `fwd.py`, `fwd2.py`; `mech.py` (writes
+`python3 -I fetch_inputs.py` (reports and whole-day rows with the app's public key), then `xsec.py`, `fwd.py`, `fwd2.py`, `options13.py`, `options13_roll5.py`; `mech.py` (writes
 `mech.csv`), then `mini.py` and `mini2.py`, pull 1-minute bars from Alpaca (key from `get_app_client_keys`, in memory only).
