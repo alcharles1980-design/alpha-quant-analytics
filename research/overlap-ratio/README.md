@@ -63,3 +63,24 @@ Against the 350 names (20-day): regular overlap median 0.46 (NVDA 33rd percentil
 zero-overlap days in 20: NVDA 7 regular / 1 whole day, list average 3.8 / 1.2. Path ÷ range among the 60 most traded: p10 3.70,
 median 3.98, p90 4.30. Trend efficiency median 0.20 (p90 0.41); Choppiness Index median 48.3. The regular-session overlap from
 Alpaca bars equals the one from the night job's stored highs / lows (0.419 both).
+
+## Whole day, 4 am–8 pm (user, 28 Nov 04:41 ET: "I want whole day data ... included in these calculations"; `wholeday.py`)
+
+Ranges = `wholeday_ranges` (the 3-trades-or-$100k rule); path = 5-minute closes 4:00–20:00 (17:00 on the 27 Nov early close);
+trend efficiency on the last 5-minute close by 8 pm; Choppiness Index on whole-day true ranges (vs the previous official close,
+as Whole-day ATR). NVDA, Prev = Wed 25 Nov, Last = Fri 27 Nov:
+
+| | 20d | 10d | 5d | 3d | Prev | Last | 20d context |
+|---|---|---|---|---|---|---|---|
+| overlap | 0.56 | 0.57 | 0.42 | 0.60 | 0.18 | 0.61 | 350 names p10 0.47 / median 0.55 / p90 0.63 |
+| path ÷ range | 5.14 | 5.18 | 4.80 | 5.48 | 6.37 | 3.95 | 60 names p10 5.40 / median 5.85 / p90 6.57 |
+| trend efficiency (8 pm) | 0.33 | 0.17 | 0.08 | 1.00 | 0.02* | 0.14* | 60 names p10 0.03 / median 0.23 / p90 0.37 |
+| Choppiness Index | 43.1 | 55.4 | 51.6 | 47.7 | – | – | 350 names p10 40.3 / median 50.6 / p90 60.3 |
+
+\* single day: 4 am price to 8 pm price ÷ that day's 5-minute travel. Wed 25 Nov: the raw 5-minute high was $155.77, left out by
+the rule (high $152.50 at 04:01 ET), so path ÷ range reads 6.37 on the rule's range and 4.94 on the raw one.
+
+**Persistence, whole day vs regular hours** (60 names, 5-minute bars 20 May – 27 Nov 2026, raw bar highs / lows, not the rule;
+5 pairs of 20-session windows, 22 of 5-session): overlap 0.28 vs 0.43 (5-day 0.09 vs 0.17); path ÷ range 0.46 vs 0.42 (0.23 vs
+0.22); trend efficiency 0.09 vs 0.06; Choppiness Index −0.04 vs 0.02; ATR% 0.96 vs 0.96. Small sample: the rule-based whole-day
+overlap has only 25 stored sessions and was not tested for persistence.
