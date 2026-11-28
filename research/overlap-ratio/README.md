@@ -1,0 +1,47 @@
+# Overlap ratio: which "back and forth vs trending" measures carry forward (Nov 28 2026)
+
+**Question (user, 28 Nov 04:20 ET):** an overlap ratio in the Stock Selection ladder format (20 / 10 / 5 / 3-day, previous day,
+last session) showing whether price moves back and forth or trends. Options measured before discussing them.
+
+**Data:** Alpaca SIP daily bars (`split,spin-off`) for the 350 ADV-list names, 1 Aug 2025 – 27 Nov 2026 (334 sessions); 5-minute
+bars, regular session 9:30–16:00 ET, for the 60 names with the highest snapshot ADV (SNXX included), 20 May – 27 Nov 2026.
+`fetch.py` then `measure.py` (keys read at run time from `get_app_client_keys`, kept in memory).
+
+**Candidates** (per day, then averaged over the window, unless "window"):
+- `ov` range overlap = share of the day's high–low inside the previous day's high–low (the Narrow Range Screener's overlap, v691)
+- `body` = |close − open| ÷ (high − low)
+- `chop` Choppiness Index (window) = log10(Σ true range ÷ (window high − window low)) ÷ log10(N)
+- `stack` (window) = Σ (high − low) ÷ (window high − window low)
+- `erc` trend efficiency on closes (window) = |C_end − C_start| ÷ Σ |daily change| (the oscillation-vs-trend score at day steps)
+- `ier` intraday efficiency = |close − open| ÷ path of 5-minute closes; `ipr` intraday path ÷ (high − low) (times the range was walked)
+- `atr` = mean true range ÷ previous close (the positive control)
+
+**Persistence** = Spearman rank correlation across names between consecutive non-overlapping windows, averaged over the pairs in
+the last 252 sessions; "ex ATR" = the same after removing each window's ATR% rank (is it only volatility?). Names with ATR% under
+0.3% (cash funds) left out. 20-day: 12 pairs, 341 names; intraday: 5 pairs, 58 names.
+
+| measure | 20-day | ex ATR | 5-day | 3-day | rank corr with ATR% |
+|---|---|---|---|---|---|
+| ATR% (control) | 0.94 | — | 0.88 | 0.84 | 1 |
+| **range overlap** | **0.44** | **0.44** | 0.15 | 0.06 | −0.05 |
+| **intraday path ÷ range** (58 names) | **0.37** | **0.34** | 0.15 | 0.12 | −0.26 |
+| stack | 0.08 | 0.09 | 0.09 | 0.06 | −0.09 |
+| trend efficiency, closes | 0.03 | 0.04 | 0.02 | 0.02 | 0.01 |
+| Choppiness Index | 0.01 | 0.01 | 0.02 | 0.01 | −0.10 |
+| intraday efficiency (58 names) | 0.01 | −0.01 | −0.01 | 0.02 | 0.23 |
+| body share | 0.01 | 0.01 | −0.01 | 0.00 | 0.07 |
+
+Day to day (yesterday's value vs today's): overlap −0.05, body 0.00, intraday efficiency 0.05, path ÷ range 0.08, ATR% 0.74.
+
+**Reading:** the two measures of a stock's *habit* carry forward and are not volatility under another name: how much each day
+overlaps the day before (20-day average), and how many times price walks its own range inside a day. The measures of whether a
+*window trended* (efficiency, Choppiness Index, stacking, body share) do not carry forward at all, the same as direction (§9a,
+and the 30-minute result in the lab's oscillation score). Single days and 3–5-day averages are mostly noise for every measure.
+
+**Spread of 20-day range overlap** (latest window, 350 names): p10 0.34, median 0.46, p90 0.58. Per day (87,523 name-days):
+median 0.52; 13% of days have no overlap (a gap or a clean break), 11% sit fully inside the day before.
+Checked against raw bars: SPY 27 Nov 719.61–729.15 vs 25 Nov 695.45–718.43 = 0; NVDA 27 Nov 145.39–151.98 vs 141.17–150.37 = 0.756.
+
+**Not measured yet:** whether a high 20-day overlap or path ÷ range goes with better cycles bot returns (the per-stock reports in
+`cached_cycles_reports` could test it); path ÷ range on all 350 names and over more than 6 months; whole-day (4 am–8 pm) ranges
+instead of regular-session ones.
