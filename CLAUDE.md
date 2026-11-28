@@ -1643,6 +1643,8 @@ failed-read status line name the group.
   for this name yet"): 49 checks, 0 failures; the read answering 500: status line and every cell "could not be loaded", 0 failures.
 - Fold suite (`ss_test740f.js`): 0 failures on phone, phone sideways, iPad, laptop (folded to the 20-day figure on a phone, right after
   Close → next-day high). The v739 column suite still passes (16,422 checks).
+- **Live**, deployed v740 (commit `e487405`): column suite 0 failures at 390 px (18,256 checks); fold suite 0 failures on phone and laptop;
+  the recompute on the live page's rows 5,250 values, 0 mismatches.
 
 FULL SWEEP: app_v739 → app_v740, banner v740, package.json 7.4.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
