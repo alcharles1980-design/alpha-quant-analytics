@@ -9,13 +9,13 @@ trust `git log` over it.
 
 ---
 
-## Status: RESEARCH, awaiting a decision — Nov 27 2026 (whole-day ATR)
+## Status: SHIPPED, one watch item — Nov 27 2026 (v736, whole-day ATR)
 
-The user wants ATR measured on the whole day, 4 am–8 pm. Measured and written up in `research/whole-day-atr/README.md`: NVDA ATR20
-+15%, 30 list names a median +11%; thin extended-hours prints carry about half of the extra range in the $500m–1bn band (6% in
-$1bn–5bn). Proposed rule: a pre-market / after-hours price counts if at least 3 trades or $100k traded at or beyond it. **Next:** the
-user picks the rule and whether it goes on Stock Selection (beside the current ATR set, or replacing it). A page version needs a nightly
-job for the thin-trade rule (the raw version is cheap from hourly bars). Nothing built yet.
+Shipped: the Whole-day ATR group on Stock Selection, table `wholeday_ranges`, Edge Function `wholeday-publish`, workflow `wholeday.yml`,
+pg_cron jobs 92 (`wholeday-nightly`, `23 1 * * 2-6`) and 93 (`purge_wholeday_ranges`, `53 3 * * *`). CLAUDE.md §9 v736.
+**Watch:** the first scheduled run, Tue 1 Dec 01:23 UTC (Mon 30 Nov session): `workflow_dispatch_status` 204, the run green, and
+`select session_date, count(*) from wholeday_ranges group by 1 order by 1 desc limit 2` shows 30 Nov with every list name (the lists
+are rebuilt Sat 28 Nov, so names new to them get their 25 sessions in that run too).
 
 ## Status: WATCH ONLY — Nov 22 2026, late (chop retention fix shipped, commit bb86c34)
 

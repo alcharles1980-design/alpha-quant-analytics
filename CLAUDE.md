@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v735 · Nov 27 2026
+**Status at last update:** v736 · Nov 27 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1229,7 +1229,7 @@ not a bug to "fix".
 with the public anon key; it refuses any call whose token does not hash to `app_config.regime_writer_sha256` (app_config is
 RLS-forced and not anon-readable, and `get_app_client_keys` returns only its three keys). Proven: wrong or missing token 401.
 
-**A GitHub job that must write a protected table: OIDC + an INVOKER function, no secret** (v725, `adv-lists-publish`). The workflows'
+**A GitHub job that must write a protected table: OIDC + an INVOKER function, no secret** (v725, `adv-lists-publish`; v736, `wholeday-publish`). The workflows'
 `SUPABASE_KEY` is the anon key, so it cannot write an RLS table. Do not add a token or the service key to the repo: give the job
 `permissions: id-token: write`, send its OIDC token (fixed audience) to an Edge Function that verifies it against GitHub's JWKS and checks
 `repository`, `workflow_ref` and `ref`, and let that function call the writer with the service role. Make the writer **SECURITY INVOKER**
@@ -1386,6 +1386,7 @@ order by l.id desc limit 20;      -- every row should reach 204 within 10 minute
 | `nrs-refresh-dispatch` | 22:40 Mon–Fri | NRS refresh | ~4.5 min | after the 17:10–17:30 ET post-close cluster in both seasons |
 | `cycles-nightly` | 02:11 Tue–Sat | `cycles.yml` mode nightly (v700) | 1 min 38 s on a warm cache (Nov 1, with roll22); DB load = 3 row writes | after the 20:00 ET close in both seasons; minute 11 shares nothing with the `*/2 */3 */5 */10` jobs |
 | `cycles-weekly` | 13:11 Sat | `cycles.yml` mode full (v700) | 18 min on an empty cache (Nov 1) | needs Friday's Polygon grouped bars, refused before "end of day" (§5.9) |
+| `wholeday-nightly` | 01:23 Tue–Sat | `wholeday.yml` (v736): whole-day ranges for the list names | ~3 min (25-session backfill 2 min 35 s); DB load = one 350-row upsert | after the extended session ends at 20:00 ET in both seasons; minute 23 is free at 01 UTC |
 
 **Session scanners** (`premarket-actives` v3, `aftermarket-actives` v2, `overnight-actives` v7; sources
 in `supabase/functions/`). All three take their target date, window, partial flag and "session over"
@@ -1520,7 +1521,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1581,6 +1582,71 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v736 — Stock Selection: a Whole-day ATR group (4 am–8 pm, 3 trades or $100k) and its night job (Nov 27 2026)
+
+**User requests** (27 Nov, evening): "measuring the ATR, including the complete range from 4 a.m. to 8 p.m."; after a first reading that
+used the 8 pm close: "the whole day ... taking the lowest point and the highest point throughout the whole day ... the whole 3 sessions
+ATR should be higher"; then, after the thin-trade test: "1. Yes use 3 trades or 100k filter 2. Add it next to it as a whole day atr segment".
+
+**Research first** (`research/whole-day-atr/README.md`, commits cc9248b, 80af617, d5c02b5). Daily bars' high / low are the regular
+session only (re-measured on 350 names, §5.9). Whole-day true range = max(4 am–8 pm high, previous official close) − min(4 am–8 pm low,
+previous official close), so never below the regular one; overnight (8 pm–4 am) not included. NVDA ATR20 +15%; 30 list names median +11%.
+Thin extended-hours prints carry about half of the extra range in the $500m–1bn band, so the rule: an extended price counts if **at least
+3 trades or $100,000** traded at or beyond it, from the SIP tape with odd lots and prints outside their own minute bar left out (§5.9).
+
+**Night job** (commit 97348ea). `wholeday/wholeday.py` + `.github/workflows/wholeday.yml`: for every list name, the last 25 finished
+sessions are kept complete (missing (name, session) pairs filled each run, so a new list name or a failed night is caught up). Per side it
+reads only the extended minutes beyond the regular extreme, highest first, and stops once the confirmed price is at or beyond the next
+minute's bar extreme (early-stopping top-k: 20 s instead of 9 min on the 30-name test). Writes through the Edge Function
+**`wholeday-publish`** (GitHub OIDC, audience `aqa-wholeday`, the v725 pattern, §8) into **`wholeday_ranges`** (RLS read-only; writer
+`wholeday_publish`, SECURITY INVOKER, validates ticker, weekday, not future, raw_h ≥ wd_h ≥ reg_h ≥ reg_l ≥ wd_l ≥ raw_l, the source label,
+no duplicates, ≤5,000 rows; upsert, no delete), then reads every row back. Prices stored **as traded** with the raw close, so the page
+scales them with adjusted ÷ raw close. Reader **`wholeday_recent(p_n)`**: one row per ticker with arrays (under the 1,000-row cap).
+SQL: `docs/sql/2026-11-27-wholeday-ranges.sql`. pg_cron **job 92 `wholeday-nightly`** `23 1 * * 2-6` (20:23 EST / 21:23 EDT) dispatches
+it; **job 93 `purge_wholeday_ranges`** `53 3 * * *` keeps 60 sessions and raises if more remain. Backfill: 350 names × 25 sessions
+(23 Oct–27 Nov), 8,750 rows, 1.7 MB, run 46098436993 (2 min 35 s).
+
+**Page (`StockSelectionPage`).** Group **Whole-day ATR** (chooser group after Volatility; fold group `wd`, short "WD ATR", lead
+`watr20`; folded on a phone like the others). Standard view, right after Relative true range: `watr20` **Whole-day ATR20**, `watr5`,
+`watr3`, `wtrprev` **Whole-day previous day true range** (dated), `wtr` **Whole-day last session true range** (dated), `wrtr` **Whole-day
+relative true range** (= wtr ÷ watr20, dated, gold from 1.50x). In the chooser also `watr14` and the $ versions (`watr20d` … `wtrd`).
+- **Finished sessions only**: during the trading day the last session is yesterday (the header date says so), because the whole day
+  ends at 8 pm. A window needs every one of its sessions; a gap leaves it blank with "Needs N finished sessions of whole-day ranges".
+- **Hover** on the last session / previous day: where the high and the low traded (regular session, or pre-market / after-hours with
+  the time of the first qualifying trade in ET), any more extreme price the rule left out, the previous close and that day's
+  regular-session true range. A name with no rows: "No whole-day ranges for this name yet (the night job adds every list name)"; a
+  failed read: a status line, a footer note and "Whole-day ranges could not be loaded" on every cell.
+- The page re-reads the ranges when the finished-session boundary moves and checks the newest stored session every 10 minutes while
+  visible, so the night's run appears without a reload. A plain-words box (`ss-wd-explain`) heads the definitions when the group is on
+  screen; the footer names the last stored session and the count.
+
+**On 27 Nov:** whole-day ATR20 $ is above the regular ATR20 $ over the same 20 sessions by a median **+8.5%** (p10 +2.4%, p90 +15.9%,
+max +23.8% EMB, min +0.0% DLR); 220 of 350 names had a wider whole day on Fri 27 Nov. NVDA: ATR20 9.37% → 10.79%; last session 4.41% →
+7.76% (pre-market high $156.98 at 04:01 ET, $156.99 left out by the rule, regular low $145.39, previous close $149.30). SNXX ATR20 50.60%
+→ 55.21%.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Independent recompute** (`ss_check736wd.py`): the table read straight over REST (not the RPC), Alpaca daily bars fetched separately
+  (split,spin-off and raw), 1-minute bars for 27 Nov: stored regular high / low / close = raw daily bars on **8,750 of 8,750** rows;
+  27 Nov unfiltered 4 am–8 pm high / low = 1-minute bars on **350 of 350**; the page's 18 whole-day fields on 350 names, **6,300 values,
+  0 mismatches** (worst relative difference 4.7e-16). Positive control: the same check on the table with the extended prices replaced by
+  the regular ones flags 3,627 values on 349 names.
+- Column suite (`ss_test736.js`) at 1280 and 390 px, **0 failures each**: Standard order; headers; date lines (last session / relative
+  Fri 27 Nov, previous day Wed 25 Nov, averages undated); on all five tabs every whole-day cell = the page value (2,100 on All) and the
+  hover = the stored row's high / low, source, ET time of the first qualifying trade and what the rule left out (700 on All); whole-day
+  ≥ regular on the last session (350), previous day (350) and ATR20 over the same sessions (350); wrtr = wtr ÷ watr20; sorts; definitions;
+  footer "finished sessions to 2026-11-27 for 350 names"; every v735 check.
+- **Controls:** (drop) AAPL's last stored session removed and NVDA removed from the reply: AAPL's three dated cells show their own dates
+  in gold and its last session equals the normal run's previous day (3.2818…%), NVDA blank with the reason; (fail) a 500 from the RPC:
+  status line, footer, every whole-day cell blank with "could not be loaded", the rest of the table filled.
+- Fold suite (`ss_test736f.js`, devices run separately): 0 failures on phone, phone sideways, iPad, laptop; six headings $ vol | Trades |
+  ATR | WD ATR | Range | MAs running on; tapping Whole-day ATR folds / opens only it and is remembered. Phone, folded: 1,042 px (3.0
+  screens); laptop / iPad open 3,121 px, 51 columns.
+- pg_cron dispatch path: `ops.dispatch_workflow('wholeday.yml', '{}')` by hand (request 75) started run 46099949649: green in 15 s,
+  "0 name-sessions to compute (350 names, last 25 sessions)", as it should be with everything stored.
+
+FULL SWEEP: app_v735 → app_v736, banner v736, package.json 7.3.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v735 — Stock Selection: a Moving averages group, 200 / 100 / 50 / 20 / 10 / 5 / 3-day (Nov 27 2026)
 
@@ -5792,7 +5858,7 @@ xargs -0` worked.)*
 Everything running without anyone present. **Re-verify with `./scripts/prod-check.sh` plus the cron
 query below; do not trust this list on its own.**
 
-**64 pg_cron jobs active (Nov 22 2026: job 91 `cleanup_chop_screener` added; 63 on Nov 1, when `cycles-nightly`
+**66 pg_cron jobs active (Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
 and `cycles-weekly` were added for v700; 61 after
 job 88 `purge_hidden_levels` on Oct 31; 60 after removing `pipeline-nightly-onon` on Oct 29; 44 on
 Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in §8y. The ones most often relevant:
@@ -5811,6 +5877,9 @@ Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in 
 | 26 | `20 */6 * * *` | db size guard |
 
 **Written from the browser (v718): `stock_selector_views`**, the Stock Selection page's saved column views (a few rows, layout only).
+
+**Written by a GitHub job through OIDC (v736): `wholeday_ranges`**, whole-day (4 am–8 pm) high / low per list name and finished session,
+via the Edge Function `wholeday-publish` (job 92 dispatches `wholeday.yml`; job 93 keeps 60 sessions; ~1.7 MB for 25 sessions).
 
 **Outside the database: the `db-watchdog` Cloudflare Worker** (Nov 24 2026; `db-watchdog-worker.js`, `wrangler-dbwatch.toml`,
 KV namespace `aqa-db-watchdog` `35c8732ac55e441b947c60bec18dfff0`, Worker cron `*/5 * * * *`, deployed by `deploy.yml`). It
