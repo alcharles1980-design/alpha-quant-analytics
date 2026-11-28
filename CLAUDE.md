@@ -5637,6 +5637,12 @@ stay byte-identical to `cycles/reference_outputs/` for day, week and 52 weeks. *
 week figures were computed on a partial overnight file and are low** (see that folder's README); they
 check the code, not the market.
 
+**The count, checked independently (Nov 28 2026, `research/cycles-vs-swings/`):** a 15-line rule (bought when the path falls to a free
+level, sold when it rises to the target) reproduces botsim's cycles on 50 of 50 name-days and the published "cycles at 0.5%" on 49 of 49.
+Every cycle lies inside one up-move of the zigzag at the profit taker. **"At 0.5%" is not 0.5% on 45 of the 350 names**: the step is
+0.1% rounded to the cent, so the profit taker runs at 0.34-0.67% on names under about $45 and 1.1-3.0% on SNXX. Not changed (the
+simulator changes only when the user asks).
+
 ---
 
 ## 10. Known open items
