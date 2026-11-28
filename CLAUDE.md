@@ -1645,6 +1645,8 @@ max +23.8% EMB, min +0.0% DLR); 220 of 350 names had a wider whole day on Fri 27
   screens); laptop / iPad open 3,121 px, 51 columns.
 - pg_cron dispatch path: `ops.dispatch_workflow('wholeday.yml', '{}')` by hand (request 75) started run 46099949649: green in 15 s,
   "0 name-sessions to compute (350 names, last 25 sessions)", as it should be with everything stored.
+- **Live**, deployed v736 (commit `a0c31a9`): column suite 0 failures at 390 px (120 checks); fold suite 0 failures on phone and laptop;
+  the recompute on the live page's rows 6,300 values, 0 mismatches.
 
 FULL SWEEP: app_v735 → app_v736, banner v736, package.json 7.3.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
