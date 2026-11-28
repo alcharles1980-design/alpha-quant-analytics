@@ -16781,7 +16781,7 @@ function CompoundTrackerPage(p){
 //  - market cap (v719): shares outstanding x Last. Shares from market_universe_full, written each night by sector-refresh from
 //    Polygon (companies: weighted_shares_outstanding, every share class; list funds: the fund's shares, so the figure is its size).
 //    A count older than 10 days (shares_as_of) is greyed, and Polygon's own stored market cap stands in when a company has no count.
-//  - whole-day ranges (v736): wholeday_ranges via rpc wholeday_recent, written each night by .github/workflows/wholeday.yml
+//  - whole-day ranges (v736; close to next-day high v737): wholeday_ranges via rpc wholeday_recent, written each night by .github/workflows/wholeday.yml
 //    (wholeday/wholeday.py): each name's 4 am-8 pm ET high and low per finished session, a pre-market / after-hours price counted only
 //    with 3 trades or $100k at or beyond it (the user's rule, 27 Nov 2026; research/whole-day-atr/README.md), stored as traded.
 // v721: each tab is one BAND of 20-day average daily $ volume at the lists' snapshot, so a name appears only in its own band (its
@@ -16801,7 +16801,7 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // segmented-lists format's exact column names where one exists (Daily return, ATR14, Close, Last, Day low and Day high (Today’s low / high since v730),
 // Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
 // TipRanks target; the format's "True range" is "Today's true range" here since v720 and "Last session true range" since v730, at the user's request, dated in the header); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Volatility','Whole-day ATR','Volatility regime','Trend and position','Analysts'];
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Volatility','Whole-day ATR','Close to next-day high','Volatility regime','Trend and position','Analysts'];
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -16878,7 +16878,7 @@ var SS_COLS=[
   {k:'trd',h:'Last session true range $',g:'Volatility',f:'usd',dk:'trDate',d:'Last session true range, in dollars.'},
   {k:'atrx',h:'ATR5 vs ATR14',g:'Volatility',f:'x2',d:'ATR5 ÷ ATR14. Above 1 = the last week moved more than the last three weeks (volatility expanding).'},
   // v736: the whole-day set (Whole-day ATR group): each day's high and low from the whole day, 4 am-8 pm ET, with the user's thin-trade rule
-  {k:'watr20',h:'Whole-day ATR20',g:'Whole-day ATR',f:'p2',d:'Average true range over the last 20 finished sessions with each day’s high and low taken from the whole day, 4 am to 8 pm ET (pre-market, regular hours and after-hours) instead of the regular session only, as % of the close of the last of them. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. The previous close is the official close, as in ATR20, so it is never below the regular ATR over the same sessions. Finished sessions only: a night job adds each one (about 9:30 pm ET), so during the day these columns end on yesterday.'},
+  {k:'watr20',h:'Whole-day ATR20',g:'Whole-day ATR',f:'p2',d:'Average true range over the last 20 finished sessions with each day’s high and low taken from the whole day, 4 am to 8 pm ET (pre-market, regular hours and after-hours) instead of the regular session only, as % of the close of the last of them. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. The previous close is the official close, as in ATR20, so it is never below the regular ATR over the same sessions. Finished sessions only: a night job adds each one (about 8:30 pm ET, 9:30 pm in summer), so during the day these columns end on yesterday.'},
   {k:'watr14',h:'Whole-day ATR14',g:'Whole-day ATR',f:'p2',d:'The same as Whole-day ATR20 over the last 14 finished sessions.'},
   {k:'watr5',h:'Whole-day ATR5',g:'Whole-day ATR',f:'p2',d:'Whole-day average true range over the last 5 finished sessions (about a week): highs and lows from 4 am to 8 pm ET with the thin-trade rule, as % of the last of their closes.'},
   {k:'watr3',h:'Whole-day ATR3',g:'Whole-day ATR',f:'p2',d:'Whole-day average true range over the last 3 finished sessions, as % of the last of their closes.'},
@@ -16891,6 +16891,19 @@ var SS_COLS=[
   {k:'watr3d',h:'Whole-day ATR3 $',g:'Whole-day ATR',f:'usd',d:'The same over 3 sessions, in dollars.'},
   {k:'wtrprevd',h:'Whole-day previous day true range $',g:'Whole-day ATR',f:'usd',dk:'wtrprevDate',d:'Whole-day previous day true range, in dollars.'},
   {k:'wtrd',h:'Whole-day last session true range $',g:'Whole-day ATR',f:'usd',dk:'wtrDate',d:'Whole-day last session true range, in dollars.'},
+  // v737: close to next-day high (Close to next-day high group): how far each day's whole-day high (4 am-8 pm ET, the thin-trade rule) rose
+  // above the previous official close, the app's existing close-to-high rule (closeToHighPct: each day against its own previous close)
+  {k:'wch20',h:'Close → high (20 days)',g:'Close to next-day high',f:'chp',d:'Average over the last 20 finished sessions of how far each day’s whole-day high (4 am to 8 pm ET: pre-market, regular hours and after-hours) rose above the previous day’s official close: (high − previous close) ÷ previous close, each day against its own close, then averaged. A pre-market or after-hours high counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot set it. It is the highest price touched, not where the day closed; a day whose high never got back to the previous close counts as negative. Finished sessions only: a night job adds each one (about 8:30 pm ET, 9:30 pm in summer), so during the day these columns end on yesterday.'},
+  {k:'wch5',h:'Close → high (5 days)',g:'Close to next-day high',f:'chp',d:'The same over the last 5 finished sessions (about a week).'},
+  {k:'wch3',h:'Close → high (3 days)',g:'Close to next-day high',f:'chp',d:'The same over the last 3 finished sessions.'},
+  {k:'wchprev',h:'Previous day close → high',g:'Close to next-day high',f:'chp',dk:'wtrprevDate',d:'For the finished session before the last one (its day and date are under the header): how far its whole-day high (4 am to 8 pm ET) rose above the official close of the session before it, in %. A pre-market or after-hours high counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot set it. Hover for where the high traded and the regular-session figure.'},
+  {k:'wch',h:'Last session close → high',g:'Close to next-day high',f:'chp',dk:'wtrDate',d:'For the latest finished session (its day and date are under the header; during the trading day that is yesterday, because the whole day ends at 8 pm): how far its whole-day high (4 am to 8 pm ET) rose above the previous official close, in %. A pre-market or after-hours high counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot set it. Hover for where the high traded and the regular-session figure.'},
+  {k:'wrch',h:'Relative close → high',g:'Close to next-day high',f:'x2',dk:'wrchDate',d:'Last session close → high ÷ Close → high (20 days), the two % columns of this group (the last session is one of the 20). 1.00x = an ordinary day’s reach; gold from 1.50x; negative when the last session’s high stayed under the previous close.'},
+  {k:'wch20d',h:'Close → high (20 days) $',g:'Close to next-day high',f:'chd',d:'Close → high (20 days), in dollars: the average of (whole-day high − previous close).'},
+  {k:'wch5d',h:'Close → high (5 days) $',g:'Close to next-day high',f:'chd',d:'The same over 5 sessions, in dollars.'},
+  {k:'wch3d',h:'Close → high (3 days) $',g:'Close to next-day high',f:'chd',d:'The same over 3 sessions, in dollars.'},
+  {k:'wchprevd',h:'Previous day close → high $',g:'Close to next-day high',f:'chd',dk:'wtrprevDate',d:'Previous day close → high, in dollars.'},
+  {k:'wchd',h:'Last session close → high $',g:'Close to next-day high',f:'chd',dk:'wtrDate',d:'Last session close → high, in dollars.'},
   {k:'r5',h:'1-week return',g:'Volatility',f:'sp1',d:'Last vs the close 5 sessions before the current session. A price change: dividends are not added back.'},
   {k:'r21',h:'1-month return',g:'Volatility',f:'sp1',d:'Last vs the close 21 sessions before the current session. A price change: dividends are not added back.'},
   {k:'r63',h:'3-month return',g:'Volatility',f:'sp1',d:'Last vs the close 63 sessions before the current session. A price change: dividends are not added back.'},
@@ -16944,6 +16957,7 @@ var SS_FOLD=[
   {id:'tc',h:'Trades',sh:'Trades',lead:'tr20',ks:['tr20','tc5','tc3','tcprev','rtc','ntr','trades20l']},   // v730
   {id:'atr',h:'ATR & true range',sh:'ATR',lead:'atr20',ks:['atr20','atr14','atr5','atr3','trprev','tr','rtr','atr20d','atr14d','atr5d','atr3d','trprevd','trd','atrx']},
   {id:'wd',h:'Whole-day ATR',sh:'WD ATR',lead:'watr20',ks:['watr20','watr14','watr5','watr3','wtrprev','wtr','wrtr','watr20d','watr14d','watr5d','watr3d','wtrprevd','wtrd']},   // v736
+  {id:'ch',h:'Close → next-day high',sh:'C→H',lead:'wch20',ks:['wch20','wch5','wch3','wchprev','wch','wrch','wch20d','wch5d','wch3d','wchprevd','wchd']},   // v737
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
   {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
@@ -16951,7 +16965,7 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','watr20','watr5','watr3','wtrprev','wtr','wrtr','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','dayret','since','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','watr20','watr5','watr3','wtrprev','wtr','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','dayret','since','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -16961,7 +16975,9 @@ function ssEnd(){var n=cxEt(Date.now());return n.min>=1200?cxAddDays(n.date,1):n
 var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 20, 14, 5 or 3 sessions: the size of a typical day. Relative true range is the last session’s true range divided by ATR20.';
 
 // v736: the whole-day set, in plain words (shown above the column definitions whenever a Whole-day ATR column is on screen)
-var SS_WD_EXPLAIN='The Whole-day ATR group measures the same true range and ATR, but each day’s high and low come from the whole day, 4 am to 8 pm ET: pre-market, regular hours and after-hours. The overnight session (8 pm to 4 am) is not included. A pre-market or after-hours price counts only if at least 3 trades, or at least $100,000, traded at or beyond it, so a single small trade cannot stretch the range; trades under 100 shares and special-condition prints are left out, as on every bar. The previous close is still the official close, so a whole-day true range is never smaller than the regular one; a move outside the regular session adds only where it went beyond both the regular range and the previous close. A night job works out each finished session (about 9:30 pm ET), so these columns end on the last finished session.';
+var SS_WD_EXPLAIN='The Whole-day ATR group measures the same true range and ATR, but each day’s high and low come from the whole day, 4 am to 8 pm ET: pre-market, regular hours and after-hours. The overnight session (8 pm to 4 am) is not included. A pre-market or after-hours price counts only if at least 3 trades, or at least $100,000, traded at or beyond it, so a single small trade cannot stretch the range; trades under 100 shares and special-condition prints are left out, as on every bar. The previous close is still the official close, so a whole-day true range is never smaller than the regular one; a move outside the regular session adds only where it went beyond both the regular range and the previous close. A night job works out each finished session (about 8:30 pm ET, 9:30 pm in summer), so these columns end on the last finished session.';
+// v737: the close to next-day high set, in plain words
+var SS_CH_EXPLAIN='Close → next-day high measures how far each day’s whole-day high (4 am to 8 pm ET) got above the previous day’s official close: the reach a buy at the close had the next day. It is the highest price touched, not where the day closed, and it uses the same thin-trade rule as the Whole-day ATR group (a pre-market or after-hours high counts only with at least 3 trades or $100,000 at or beyond it). Each day is measured against its own previous close and the days are averaged; a day whose high never got back to the previous close counts as negative.';
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -17065,7 +17081,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W){
   if(W&&W.length&&nH>1){var wt={},iL=-1;
     W.forEach(function(w){var i=H.d.lastIndexOf(w.d);if(i<1||!(w.c>0)||!(H.c[i-1]>0))return;var f=H.c[i]/w.c,pc=H.c[i-1];
       var hh=Math.max(w.h*f,H.h[i]),ll=Math.min(w.l*f,H.l[i]);
-      wt[i]={tr:Math.max(hh,pc)-Math.min(ll,pc),pc:pc,hh:hh,ll:ll,rh:Math.max(w.rh*f,hh),rl:Math.min(w.rl*f,ll),w:w};if(i>iL)iL=i;});
+      wt[i]={tr:Math.max(hh,pc)-Math.min(ll,pc),pc:pc,hh:hh,ll:ll,rh:Math.max(w.rh*f,hh),rl:Math.min(w.rl*f,ll),w:w,ch:hh-pc};if(i>iL)iL=i;});   // v737: ch = whole-day high - previous close ($)
     if(iL>0){var nW=0;for(var jw=iL;jw>=0&&wt[jw];jw--)nW++;
       var watr=function(nn){if(nW<nn)return null;var sm=0;for(var j=iL-nn+1;j<=iL;j++)sm+=wt[j].tr;return sm/nn;};
       [[20,'watr20'],[14,'watr14'],[5,'watr5'],[3,'watr3']].forEach(function(x){var a=watr(x[0]);row[x[1]+'d']=a;row[x[1]]=a!=null?a/H.c[iL]*100:null;
@@ -17077,6 +17093,15 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W){
       row.wtrd=wt[iL].tr;row.wtr=row.wtrd/wt[iL].pc*100;row.wtrDate=H.d[iL];row.wtrNote=row.wtrdNote=wdTip(iL);
       if(wt[iL-1]){row.wtrprevd=wt[iL-1].tr;row.wtrprev=row.wtrprevd/wt[iL-1].pc*100;row.wtrprevDate=H.d[iL-1];row.wtrprevNote=row.wtrprevdNote=wdTip(iL-1);}
       if(row.wtr!=null&&row.watr20>0){row.wrtr=row.wtr/row.watr20;row.wrtrDate=row.wtrDate;}
+      // v737: close to next-day high, each day against its own previous close (closeToHighPct's rule), averaged over the same windows
+      var chTip=function(j){var e=wt[j],w=e.w,rgH=H.h[j];
+        return 'Close '+ssDay(H.d[j-1])+' '+ssPx(e.pc)+' → '+ssDay(H.d[j])+' whole-day high '+ssPx(e.hh)+' ('+(w.hs==='reg'?'regular session':(w.hs==='pre'?'pre-market':'after-hours')+(w.ha?' '+ssEtHm(w.ha)+' ET':''))+'): '+ssSp(e.ch/e.pc*100,2)+
+          (Math.abs(e.rh-e.hh)>1e-9?', '+ssPx(e.rh)+' left out (fewer than 3 trades and under $100k)':'')+' · regular-session high '+ssPx(rgH)+': '+ssSp((rgH-e.pc)/e.pc*100,2);};
+      [[20,'wch20'],[5,'wch5'],[3,'wch3']].forEach(function(x){if(nW<x[0]){row[x[1]+'Note']=row[x[1]+'dNote']='Needs '+x[0]+' finished sessions of whole-day ranges ('+nW+' so far)';return;}
+        var sp=0,sd=0;for(var j=iL-x[0]+1;j<=iL;j++){sp+=wt[j].ch/wt[j].pc*100;sd+=wt[j].ch;}row[x[1]]=sp/x[0];row[x[1]+'d']=sd/x[0];});
+      row.wchd=wt[iL].ch;row.wch=row.wchd/wt[iL].pc*100;row.wchNote=row.wchdNote=chTip(iL);
+      if(wt[iL-1]){row.wchprevd=wt[iL-1].ch;row.wchprev=row.wchprevd/wt[iL-1].pc*100;row.wchprevNote=row.wchprevdNote=chTip(iL-1);}
+      if(row.wch!=null&&row.wch20!=null&&row.wch20!==0){row.wrch=row.wch/row.wch20;row.wrchDate=row.wtrDate;}
       row.wdEnd=H.d[iL];row.wdN=nW;}}
   if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded':(W==null?'Whole-day ranges are still loading':'No whole-day ranges for this name yet (the night job adds every list name)');
   // returns: Last vs the close N sessions before the current session (N = 1 is Change since close)
@@ -17455,11 +17480,13 @@ function StockSelectionPage(p){
       case 'susd':txt=v==null||!isFinite(v)?'–':((v>0?'+':(v<0?'-':''))+ssPx(Math.abs(v)));st.color=sgnCol(v);break;
       case 'sp1':txt=ssSp(v,1);st.color=sgnCol(v);break;
       case 'p2':txt=ssPc(v,2);break;
+      case 'chp':txt=ssSp(v,2);if(v!=null&&v<0)st.color=C.red;break;   // v737: close to next-day high, red when the high stayed under the close
+      case 'chd':txt=v==null||!isFinite(v)?'–':(v<0?'−':'+')+ssPx(Math.abs(v));if(v!=null&&v<0)st.color=C.red;break;
       case 'p0':txt=v==null||!isFinite(v)?'–':Math.round(v)+'%';break;
       case 'big':txt=ssBig(v);break;
       case 'cap':txt=ssCap(v);if(r0.mcapOld)st.opacity=0.55;st.title=r0.mcapNote;break;
       case 'int':txt=ssInt(v);break;
-      case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&(c.k==='rvol'||c.k==='rtr'||c.k==='rtc'||c.k==='wrtr')&&v>=1.5)st.color=C.gold;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
+      case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&(c.k==='rvol'||c.k==='rtr'||c.k==='rtc'||c.k==='wrtr'||c.k==='wrch')&&v>=1.5)st.color=C.gold;if(c.k==='wrch'&&v!=null&&v<0)st.color=C.red;if(c.k==='atrx'&&v!=null)st.color=v>1.15?C.gold:(v<0.85?C.blue:C.txt);break;
       case 'last':txt=ssPx(v);st.color=C.txtBright;st.fontWeight=700;
         if(r0.lastMs){var ag=(now-r0.lastMs)/1000;if(ag>SS_STALE_S)st.opacity=0.55;
           st.title='Last trade '+ssEtClock(r0.lastMs)+' ET'+(r0.lastFeed==='boats'?' (overnight, Blue Ocean)':'')+(ag>SS_STALE_S?' · '+Math.round(ag/60)+' min ago':'');}break;
@@ -17478,9 +17505,10 @@ function StockSelectionPage(p){
         return <td key={c.k} style={st}>{ssPx(r0.plo)+'–'+ssPx(r0.phi)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{'('+Math.round(v)+'%)'}</span></td>;
       default:txt=v==null?'–':String(v);}
     if(txt==='–'&&col.f!=='last')st.color=C.txtDim;
-    if(col.g==='Whole-day ATR'&&!st.title)st.title=r0[c.k+'Note']||(v==null?r0.wdMiss:null)||undefined;   // v736: where the whole-day high / low traded
+    var wdG=col.g==='Whole-day ATR'||col.g==='Close to next-day high';   // v737
+    if(wdG&&!st.title)st.title=r0[c.k+'Note']||(v==null?r0.wdMiss:null)||undefined;   // v736: where the whole-day high / low traded
     if(col.dk&&txt!=='–'){var od=r0[col.dk];
-      if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={col.g==='Whole-day ATR'&&st.title?st.title:'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}
+      if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={wdG&&st.title?st.title:'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}
     return <td key={c.k} style={st} title={st.title}>{txt}</td>;};
 
   var pill=function(on){return {cursor:on?'default':'pointer',padding:'4px 11px',borderRadius:5,fontSize:10,fontFamily:F,fontWeight:700,
@@ -17631,6 +17659,8 @@ function StockSelectionPage(p){
           <b style={{color:C.gold}}>True range, in plain words. </b>{SS_TR_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Whole-day ATR';})&&<div data-testid="ss-wd-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Whole-day ATR, in plain words. </b>{SS_WD_EXPLAIN}</div>}
+        {cols.some(function(c){return SS_BYK[c.k].g==='Close to next-day high';})&&<div data-testid="ss-ch-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Close → next-day high, in plain words. </b>{SS_CH_EXPLAIN}</div>}
         {cols.map(function(c){return <div key={c.k} data-ss-def={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
           <b style={{color:C.txtBright}}>{hdr(c)}</b>{dateLine(c.k)?<span style={{color:C.txt}}>{' ('+dateLine(c.k)+')'}</span>:null}{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}
           <span style={{color:C.txtDim}}>{': '+SS_BYK[c.k].d}</span></div>;})}
