@@ -1623,6 +1623,8 @@ TipRanks row older than 14 days, the reports' rule). A plain-words box (`ss-an-e
   fixed, then 0.
 - Fold suite (`ss_test738f.js`): 0 failures on phone, phone sideways, iPad, laptop (folded to the consensus on a phone, the heading over its
   columns, a tap folds / opens only that group, remembered after a reload).
+- **Live**, deployed v738 (commit `e7690c0`): column suite 0 failures at 390 px (14,925 checks); fold suite 0 failures on phone and
+  laptop; the recompute on the live page's rows 5,129 values, 0 mismatches.
 
 FULL SWEEP: app_v737 → app_v738, banner v738, package.json 7.3.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 

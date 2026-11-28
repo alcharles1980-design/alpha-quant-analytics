@@ -9,7 +9,13 @@ trust `git log` over it.
 
 ---
 
-## Status: SHIPPED, one watch item — Nov 27 2026 (v736, whole-day ATR)
+## Status: SHIPPED, one watch item — Nov 28 2026 (v738, analyst groups; watch item from v736)
+
+v738 shipped: Yahoo and TipRanks analyst groups on Stock Selection (CLAUDE.md §9 v738). Open, offered to the user, not done: the daily
+TipRanks sync reads only `stocks_watchlist` (Stocks at a Glance), so 140 of the 268 list stocks have no TipRanks figures; extending it means
+~270 TipRanks requests a day instead of ~160 (the ~4 s pace is proven only for ~160, §5.9).
+
+### v736, whole-day ATR (Nov 27 2026)
 
 Shipped: the Whole-day ATR group on Stock Selection, table `wholeday_ranges`, Edge Function `wholeday-publish`, workflow `wholeday.yml`,
 pg_cron jobs 92 (`wholeday-nightly`, `23 1 * * 2-6`) and 93 (`purge_wholeday_ranges`, `53 3 * * *`). CLAUDE.md §9 v736.
