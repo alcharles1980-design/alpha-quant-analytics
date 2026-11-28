@@ -15,7 +15,7 @@ concurrency:
 jobs:
   tipranks:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120   # Nov 28 2026: ~65 min at 10 s per TipRanks call for ~380 tickers (was 40 at 2.5 s)
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

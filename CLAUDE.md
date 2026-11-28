@@ -1130,8 +1130,9 @@ live app and inspect it:
   (SPY, QQQ, TLT, the XL sector funds). The proxy passes TipRanks' status through as
   `{error:true, status}`, so `404` means *no coverage*, while `403` (often "Non-JSON response, likely
   blocked"), `429` and `5xx` mean *refused*. A 146-ticker burst (~60 requests in 20 s) was refused
-  from about the 60th request on, and a single request a few minutes later succeeded. The ~4 s sequential
-  pace works daily for ~160 tickers. Treat that as a budget, not a guarantee. The proxy edge-caches
+  from about the 60th request on, and a single request a few minutes later succeeded. The 2.5 s sequential
+  pace worked daily for 285 tickers (Oct 30–Nov 27 2026: 0–1 refusals a day). Since Nov 28 2026 the daily sync runs at a
+  quarter of that, 10 s a call, for 381 tickers (user's choice). Treat either as a budget, not a guarantee. The proxy edge-caches
   successes for 10 minutes only.
   `mark_glance_tipranks_nocoverage(ticker)` records a 404 without ever touching a row that has data.
 - **CORS preflight**: custom headers trigger it — use query params instead (v500).
@@ -1382,7 +1383,7 @@ order by l.id desc limit 20;      -- every row should reach 204 within 10 minute
 | `chop-scan-daily` | 01:30 Tue–Sat | chop-screener ALL | ≤43 min | reads the screener's universe |
 | `pipeline-sector-refresh` | 02:45 Tue–Sat | sector-refresh ALL | ≤12 min | also uses yesterday's bars |
 | `pipeline-yahoo-ratings` | 15:40 daily | yahoo-ratings ALL | ~20 min | session-independent |
-| `pipeline-tipranks` | 16:10 Mon–Fri | tipranks-sync | ~15 min | session-independent |
+| `pipeline-tipranks` | 16:10 Mon–Fri | tipranks-sync: watchlists + the ADV-list stocks, 10 s a call (Nov 28 2026) | ~65 min expected for 381 (26 min for 285 at 2.5 s before); job limit 120 min | session-independent |
 | `nrs-refresh-dispatch` | 22:40 Mon–Fri | NRS refresh | ~4.5 min | after the 17:10–17:30 ET post-close cluster in both seasons |
 | `cycles-nightly` | 02:11 Tue–Sat | `cycles.yml` mode nightly (v700) | 1 min 38 s on a warm cache (Nov 1, with roll22); DB load = 3 row writes | after the 20:00 ET close in both seasons; minute 11 shares nothing with the `*/2 */3 */5 */10` jobs |
 | `cycles-weekly` | 13:11 Sat | `cycles.yml` mode full (v700) | 18 min on an empty cache (Nov 1) | needs Friday's Polygon grouped bars, refused before "end of day" (§5.9) |
@@ -1582,6 +1583,34 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### OPS — TipRanks daily sync: a quarter of the speed, and every ADV-list stock (Nov 28 2026)
+
+*No app version; `pipeline.js` (`runTipRanksSync`), `.github/workflows/tipranks-pipeline.yml`, `scripts/test-tipranks-sync-stub.js`.*
+**User request** (28 Nov, 02:00 ET): "slow down the tip rank sync. And yes, increase it to 270 odd, but ... drop the speed to a quarter of
+the current between requests, etc." The "270" was the figure I had given (v738 reply: "about 270 instead of about 160"); it was wrong.
+Measured: the sync already asked for **285** watchlist tickers a day (240 with data, 45 TipRanks 404s, ~26 min, 0–1 refusals a day).
+
+**Change.**
+- **Pacing x4:** 10 s between calls (was 2.5 s), 60 s after a refusal (15 s), 240 s before the retry pass (60 s). Polygon phase unchanged.
+- **Ticker set:** the watchlist tickers minus funds (ETF / ETV / ETN / ETS in `market_universe_full`: 44 of the 45 daily 404s; Stocks
+  at a Glance re-checks its own no-coverage rows weekly, v699), then every **stock** on the four ADV lists that no watchlist holds
+  (`segmented_lists`, funds by `asset_type` left out): **381 = 241 + 140**. List-only stocks get TipRanks only (no Polygon phase) and are
+  written to `tipranks_cache` only, never `stocks_glance_cache`; a 404 on one is not marked. A failed read of either table falls back to
+  the old behaviour for that part and says so in the final `pipeline_status` message ("LIST READ FAILED").
+- **Job limit** 40 → 120 minutes (expected ~65: 381 × 10 s plus Polygon and setup).
+
+**Verified.**
+- Stub test (`scripts/test-tipranks-sync-stub.js`, the real `pipeline.js` with fetch stubbed, its own waits recorded and sped up 100x;
+  the progress writer's 10 s abort timers told apart by the call stack): request order, delays `[10000 … 60000 … 240000, 10000]`,
+  Polygon for every watchlist ticker, glance writes and no-coverage marks for watchlist tickers only, `tipranks_cache` for list-only
+  stocks, funds skipped: **PASS** in all three modes (normal, `segmented_lists` refused, `market_universe_full` refused). Positive
+  control: the same checks on the previous `pipeline.js` fail on the pacing (2.5 / 15 / 60 s), the funds and the missing list stocks.
+- The real sync code against the real database (Supabase reads passed through with the public key, every write and outside call
+  stubbed, stopped at the first TipRanks request): "TipRanks tickers: 381 (241 watchlist, 44 watchlist funds skipped, 140 list-only
+  stocks)", the same as SQL.
+
+**Cost:** ~40 more GitHub Actions minutes per weekday (~850 a month); `tipranks_cache` ~+140 rows (~10 MB; DB 354 MB of 500 MB).
 
 ### v738 — Stock Selection: Yahoo and TipRanks analyst groups (Nov 28 2026)
 

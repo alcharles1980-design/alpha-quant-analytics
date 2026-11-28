@@ -11,9 +11,10 @@ trust `git log` over it.
 
 ## Status: SHIPPED, one watch item — Nov 28 2026 (v738, analyst groups; watch item from v736)
 
-v738 shipped: Yahoo and TipRanks analyst groups on Stock Selection (CLAUDE.md §9 v738). Open, offered to the user, not done: the daily
-TipRanks sync reads only `stocks_watchlist` (Stocks at a Glance), so 140 of the 268 list stocks have no TipRanks figures; extending it means
-~270 TipRanks requests a day instead of ~160 (the ~4 s pace is proven only for ~160, §5.9).
+v738 shipped: Yahoo and TipRanks analyst groups on Stock Selection (CLAUDE.md §9 v738). TipRanks sync (Nov 28, §9 OPS entry): 10 s a
+call, 381 tickers (watchlist stocks + every ADV-list stock). Watch: the first full run (dispatched by hand Nov 28, then pg_cron Mon 30 Nov
+16:10 UTC) completes inside the 120-minute limit, with few refusals, and Stock Selection's TipRanks read (20 rows a request, anon 3 s
+limit) still loads with ~268 list stocks covered.
 
 ### v736, whole-day ATR (Nov 27 2026)
 

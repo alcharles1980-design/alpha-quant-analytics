@@ -1,19 +1,61 @@
-// USAGE (from the repo root, ~2 s):
+// USAGE (from the repo root, ~6 s):
 //   STUB_OUT=/tmp/sync.json SUPABASE_URL=https://stub.supabase.co SUPABASE_KEY=stub POLYGON_API_KEY=stub \
 //     node -r ./scripts/test-tipranks-sync-stub.js pipeline.js --tipranks-sync --tickers ALL
-// Expected delays: [2500,2500,15000,2500,15000,2500,2500,60000,2500]; saves AAA BBB CCC DDD GGG; marks EEE FFF.
+//   then: node scripts/test-tipranks-sync-stub.js --check /tmp/sync.json
 // Preloaded with `node -r` before the REAL pipeline.js --tipranks-sync. Replaces fetch so nothing
-// leaves the sandbox, scripts TipRanks per ticker, and runs timers 100x faster while recording the
-// delay the code ASKED for (that is what the spacing assertions read). Writes a report on exit.
+// leaves the sandbox, scripts TipRanks per ticker, and runs the sync's own waits 100x faster while recording
+// the delay the code ASKED for (that is what the spacing assertions read). Writes a report on exit.
+// Nov 28 2026: pacing x4 (10 s / 60 s / 240 s), watchlist funds skipped, list-only stocks added (TipRanks cache only).
+// STUB_MODE=nolist makes the segmented_lists read fail; STUB_MODE=nouniverse makes the market_universe_full read fail.
 const fs = require('fs');
-const OUT = process.env.STUB_OUT;
+const WATCH = ['AAA', 'EEE', 'FND1', 'GGG', 'BBB', 'HHH', 'CCC', 'FFF', 'DDD', 'FND2'];
+const TYPES = { AAA: 'CS', GGG: 'CS', BBB: 'CS', HHH: 'CS', CCC: 'CS', DDD: 'ADRC', FND1: 'ETF', FND2: 'ETV' };   // EEE, FFF: not in the universe
+const LIST = [{ ticker: 'AAA', asset_type: 'CS' }, { ticker: 'LST1', asset_type: 'CS' }, { ticker: 'LFND', asset_type: 'ETF' },
+  { ticker: 'BRK.B', asset_type: 'CS' }, { ticker: 'LST3', asset_type: 'ADRC' }, { ticker: 'BBB', asset_type: 'CS' }, { ticker: 'LST1', asset_type: 'CS' }];
+
+if (process.argv[2] === '--check') {
+  const R = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')), mode = process.argv[4] || '';
+  const fails = []; const ok = (c, m) => { if (!c) fails.push(m); };
+  const trq = R.ev.filter(e => e.kind === 'tr_request').map(e => e.tk);
+  const want = mode === 'nolist' ? ['AAA', 'EEE', 'GGG', 'BBB', 'HHH', 'CCC', 'FFF', 'DDD', 'GGG', 'HHH']
+    : mode === 'nouniverse' ? ['AAA', 'EEE', 'FND1', 'GGG', 'BBB', 'HHH', 'CCC', 'FFF', 'DDD', 'FND2', 'LST1', 'BRK.B', 'LST3', 'GGG', 'HHH']
+    : ['AAA', 'EEE', 'GGG', 'BBB', 'HHH', 'CCC', 'FFF', 'DDD', 'LST1', 'BRK.B', 'LST3', 'GGG', 'HHH'];
+  ok(JSON.stringify(trq) === JSON.stringify(want), 'TipRanks request order ' + trq.join(','));
+  const wantD = mode === 'nolist' ? [10000, 10000, 60000, 10000, 60000, 10000, 10000, 240000, 10000]
+    : mode === 'nouniverse' ? [10000, 10000, 10000, 60000, 10000, 60000, 10000, 10000, 10000, 10000, 10000, 10000, 240000, 10000]
+    : [10000, 10000, 60000, 10000, 60000, 10000, 10000, 10000, 10000, 10000, 240000, 10000];
+  ok(JSON.stringify(R.delays) === JSON.stringify(wantD), 'delays ' + JSON.stringify(R.delays));
+  const poly = [...new Set(R.ev.filter(e => e.kind === 'poly').map(e => e.tk))].sort();
+  ok(JSON.stringify(poly) === JSON.stringify(WATCH.slice().sort()), 'Polygon = every watchlist ticker ' + poly.join(','));
+  const glance = R.ev.filter(e => e.kind === 'save_tr').map(e => e.tk).sort();
+  const wantG = mode === 'nouniverse' ? ['AAA', 'BBB', 'CCC', 'DDD', 'FND1', 'FND2', 'GGG'] : ['AAA', 'BBB', 'CCC', 'DDD', 'GGG'];
+  ok(JSON.stringify(glance) === JSON.stringify(wantG), 'glance saves (watchlist only) ' + glance.join(','));
+  const cache = R.ev.filter(e => e.kind === 'tr_cache').map(e => e.tk).sort();
+  const wantC = mode === 'nolist' ? ['AAA', 'BBB', 'CCC', 'DDD', 'GGG'] : (mode === 'nouniverse' ? ['AAA', 'BBB', 'BRK.B', 'CCC', 'DDD', 'FND1', 'FND2', 'GGG', 'LST1']
+    : ['AAA', 'BBB', 'BRK.B', 'CCC', 'DDD', 'GGG', 'LST1']);
+  ok(JSON.stringify(cache) === JSON.stringify(wantC), 'tipranks_cache writes ' + cache.join(','));
+  const marks = R.ev.filter(e => e.kind === 'mark_nocov').map(e => e.tk).sort();
+  ok(JSON.stringify(marks) === JSON.stringify(['EEE', 'FFF']), 'no-coverage marks (watchlist only; LST3 404 not marked) ' + marks.join(','));
+  ok(!R.ev.some(e => e.kind === 'unexpected'), 'unexpected calls ' + JSON.stringify(R.ev.filter(e => e.kind === 'unexpected')));
+  const last = R.ev.filter(e => e.kind === 'progress').pop();
+  ok(last && last.status === 'done', 'final status done');
+  ok(last && (mode === 'nolist' ? /LIST READ FAILED/.test(last.msg) : /\(3 list-only, /.test(last.msg)), 'final message ' + (last && last.msg));
+  ok(last && new RegExp(mode === 'nouniverse' ? ' 0 funds skipped' : ' 2 funds skipped').test(last.msg), 'funds skipped in message');
+  console.log(fails.length ? 'FAIL\n  ' + fails.join('\n  ') : 'PASS (' + (mode || 'normal') + '): ' + trq.length + ' TipRanks requests, delays ' + JSON.stringify(R.delays));
+  console.log('final message: ' + (last && last.msg));
+  process.exit(fails.length ? 1 : 0);
+}
+
+const OUT = process.env.STUB_OUT, MODE = process.env.STUB_MODE || '';
 const ev = []; const tries = {}; const delays = [];
 const T0 = Date.now();
 const rec = (kind, o) => ev.push(Object.assign({ kind, t: Date.now() - T0 }, o || {}));
 const realST = global.setTimeout;
 global.setTimeout = function (fn, ms) {
-  if (ms >= 1000 && ms !== 10000) delays.push(ms);   // 10000 = reportProgress's abort timer
-  return realST(fn, ms >= 1000 && ms !== 10000 ? Math.ceil(ms / 100) : ms);
+  // only the sync's own waits (pipeline.js sleep()) are recorded and sped up; reportProgress's 10 s abort timers are not
+  const fromSleep = /\bat sleep \(/.test(new Error().stack || '');
+  if (fromSleep && ms >= 1000) { delays.push(ms); return realST(fn, Math.ceil(ms / 100)); }
+  return realST(fn, ms);
 };
 const resp = (status, obj) => ({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj) });
 const OK = { experts: [{ includedInConsensus: true, ratings: [{ date: '2026-10-01', ratingId: 1, priceTarget: 120 }] }],
@@ -23,13 +65,23 @@ global.fetch = async function (url, opts) {
   if (url.includes('tipranks-proxy')) {
     const tk = new URL(url).searchParams.get('ticker'); tries[tk] = (tries[tk] || 0) + 1;
     rec('tr_request', { tk, attempt: tries[tk] });
-    if (tk === 'EEE' || tk === 'FFF') return resp(404, { error: true, status: 404, message: 'TipRanks returned 404' });
+    if (tk === 'EEE' || tk === 'FFF' || tk === 'LST3') return resp(404, { error: true, status: 404, message: 'TipRanks returned 404' });
     if (tk === 'GGG' && tries[tk] === 1) return resp(403, { error: true, status: 403, message: 'Non-JSON response (likely blocked)' });
     if (tk === 'HHH') return resp(429, { error: true, status: 429, message: 'TipRanks returned 429' });
     return resp(200, OK);
   }
-  if (url.includes('api.polygon.io')) return resp(200, {});
-  if (url.includes('/rest/v1/stocks_watchlist')) return resp(200, ['AAA','EEE','GGG','BBB','HHH','CCC','FFF','DDD'].map(t => ({ ticker: t })));
+  if (url.includes('api.polygon.io')) { const m = url.match(/tickers\/([^/?]+)/) || url.match(/ticker\/([^/?]+)/); if (m) rec('poly', { tk: decodeURIComponent(m[1]) }); return resp(200, {}); }
+  if (url.includes('/rest/v1/stocks_watchlist')) return resp(200, url.includes('offset=0') ? WATCH.map(t => ({ ticker: t })) : []);
+  if (url.includes('/rest/v1/market_universe_full')) {
+    if (MODE === 'nouniverse') return resp(500, { message: 'stub: refused' });
+    const inl = decodeURIComponent(url).match(/ticker=in\.\(([^)]*)\)/);
+    const asked = inl ? inl[1].split(',').map(x => x.replace(/"/g, '')) : [];
+    return resp(200, asked.filter(t => TYPES[t]).map(t => ({ ticker: t, type: TYPES[t] })));
+  }
+  if (url.includes('/rest/v1/segmented_lists')) {
+    if (MODE === 'nolist') return resp(503, { message: 'stub: refused' });
+    return resp(200, url.includes('offset=0') ? LIST : []);
+  }
   if (url.includes('/rest/v1/pipeline_status')) { if (body && body.message) rec('progress', { msg: body.message, status: body.status }); return resp(200, []); }
   if (url.includes('rpc/mark_glance_tipranks_nocoverage')) { rec('mark_nocov', { tk: body.p_ticker }); return resp(200, true); }
   if (url.includes('rpc/save_glance_tipranks')) { rec('save_tr', { tk: body.p_ticker }); return resp(200, null); }

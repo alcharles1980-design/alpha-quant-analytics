@@ -5568,9 +5568,9 @@ async function getLatestScreenerDate() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// TipRanks Daily Sync — fetches TipRanks data for all watchlist tickers
-// via the CF Worker proxy, saves to stocks_glance_cache + tipranks_cache.
-// Runs with 2.5s delays between calls to avoid rate limiting.
+// TipRanks Daily Sync — fetches TipRanks data for the watchlist tickers and (Nov 28 2026) every stock on
+// the four ADV lists, via the CF Worker proxy, saves to tipranks_cache (+ stocks_glance_cache for
+// watchlist tickers). Since Nov 28 2026 at a quarter of the old speed: 10 s between calls (was 2.5 s).
 // ═══════════════════════════════════════════════════════════════════════════════
 async function runTipRanksSync() {
   console.log('\n=== DAILY DATA SYNC (Polygon + TipRanks) ===\n');
@@ -5594,8 +5594,40 @@ async function runTipRanksSync() {
     if (!seen[row.ticker]) { seen[row.ticker] = true; tickers.push(row.ticker); }
   });
 
-  console.log('Unique tickers to sync: ' + tickers.length);
+  console.log('Unique watchlist tickers: ' + tickers.length);
   if (tickers.length === 0) { console.log('No tickers found.'); return; }
+
+  // Nov 28 2026 (user request): TipRanks is also read for every STOCK on the four ADV lists that no watchlist holds, so Stock
+  // Selection and the cycles reports have TipRanks figures for the whole list; and funds are no longer asked at all.
+  //   - funds (ETF / ETV / ETN / ETS in market_universe_full, or asset_type in segmented_lists): TipRanks answers 404 for them
+  //     every day (44 of the 45 daily "no coverage" answers were ETFs / ETVs), so asking cost a request and 10 s each. Stocks at
+  //     a Glance still re-checks its own no-coverage rows weekly (v699), so its funds keep their marker.
+  //   - list-only stocks: TipRanks only (no Polygon phase) and only tipranks_cache, not stocks_glance_cache, which belongs to
+  //     the watchlists. Watchlist tickers go first, as before.
+  // A failed read of either table leaves the old behaviour for that part (all watchlist tickers asked / no list stocks added).
+  var FUND_TYPES = { ETF: 1, ETV: 1, ETN: 1, ETS: 1 };
+  var fundSkip = {};
+  try {
+    for (var fi = 0; fi < tickers.length; fi += 100) {
+      var fq = encodeURIComponent('(' + tickers.slice(fi, fi + 100).map(function(t) { return '"' + t + '"'; }).join(',') + ')');
+      var frows = await sbFetch('market_universe_full?select=ticker,type&ticker=in.' + fq);
+      frows.forEach(function(r0) { if (FUND_TYPES[r0.type]) fundSkip[r0.ticker] = true; });
+    }
+  } catch (e) { fundSkip = {}; console.log('market_universe_full read failed (' + e.message + '): watchlist funds asked as before'); }
+  var listOnly = [], listErr = null;
+  try {
+    var lrows = await sbFetchPaginated('segmented_lists?select=ticker,asset_type&order=ticker.asc');
+    var lseen = {};
+    lrows.forEach(function(r0) {
+      if (!r0.ticker || lseen[r0.ticker] || seen[r0.ticker]) return;
+      lseen[r0.ticker] = true;
+      if (!FUND_TYPES[r0.asset_type]) listOnly.push(r0.ticker);
+    });
+  } catch (e) { listErr = e.message; console.log('segmented_lists read failed (' + e.message + '): list stocks not added today'); }
+  var trTickers = tickers.filter(function(t) { return !fundSkip[t]; }).concat(listOnly);
+  var glanceOf = {}; tickers.forEach(function(t) { glanceOf[t] = true; });
+  console.log('TipRanks tickers: ' + trTickers.length + ' (' + (tickers.length - Object.keys(fundSkip).length) + ' watchlist, ' +
+    Object.keys(fundSkip).length + ' watchlist funds skipped, ' + listOnly.length + ' list-only stocks' + (listErr ? '; LIST READ FAILED' : '') + ')');
 
   // ═══════════════════════════════════════════════════════════════════════
   // PHASE 1: POLYGON DATA (price, mkt cap, ranges, ATR)
@@ -5706,13 +5738,14 @@ async function runTipRanksSync() {
 
   // ═══════════════════════════════════════════════════════════════════════
   // PHASE 2: TIPRANKS DATA (Smart Score, PT, B/H/S)
-  // Sequential, 2.5s delay. ~5 min for 130 tickers.
+  // Sequential, 10 s between calls (a quarter of the old 2.5 s pace, Nov 28 2026): ~64 min for ~380 tickers.
   // ═══════════════════════════════════════════════════════════════════════
   console.log('\n--- Phase 2: TipRanks refresh ---');
   var PROXY_URL = 'https://tipranks-proxy.alcharles1980.workers.dev';
-  var DELAY_MS = 2500;          // after a success or a 404
-  var FAIL_DELAY_MS = 15000;    // after a refusal: back off before asking again
-  var RETRY_WAIT_MS = 60000;    // refused tickers get one more pass after this
+  // Nov 28 2026 (user request): a quarter of the previous speed, every wait x4 (was 2.5 s / 15 s / 60 s).
+  var DELAY_MS = 10000;         // after a success or a 404
+  var FAIL_DELAY_MS = 60000;    // after a refusal: back off before asking again
+  var RETRY_WAIT_MS = 240000;   // refused tickers get one more pass after this
   var success = 0, failed = 0, nocov = 0, retried = 0;
   var refused = [];
 
@@ -5725,16 +5758,17 @@ async function runTipRanksSync() {
   //          never written, so cached data is not overwritten; retried once after the main pass.
   // Before this, all three were counted as "skip" and the refusals were simply lost until tomorrow.
   async function syncOne(tk, label) {
+    var glance = !!glanceOf[tk];   // list-only stocks: tipranks_cache only
     try {
       // Fetch from CF Worker proxy
       var resp = await fetch(PROXY_URL + '?ticker=' + tk + '&endpoint=getData');
       var data = await resp.json();
 
       if (data && data.error && (data.status === 404 || resp.status === 404)) {
-        await fetch(SB_URL + '/rest/v1/rpc/mark_glance_tipranks_nocoverage', {
+        if (glance) await fetch(SB_URL + '/rest/v1/rpc/mark_glance_tipranks_nocoverage', {
           method: 'POST', headers: sbHeaders(), body: JSON.stringify({ p_ticker: tk })
         }).catch(function() {});
-        console.log('  ' + label + ' ' + tk + ': no TipRanks coverage (404), marked');
+        console.log('  ' + label + ' ' + tk + ': no TipRanks coverage (404)' + (glance ? ', marked' : ''));
         return 'none';
       }
       if (!data || data.error || !data.experts) {
@@ -5788,8 +5822,8 @@ async function runTipRanksSync() {
 
       var ptAvg = ptN > 0 ? Math.round(ptSum / ptN * 100) / 100 : null;
 
-      // Save to stocks_glance_cache via RPC
-      await fetch(SB_URL + '/rest/v1/rpc/save_glance_tipranks', {
+      // Save to stocks_glance_cache via RPC (watchlist tickers only)
+      if (glance) await fetch(SB_URL + '/rest/v1/rpc/save_glance_tipranks', {
         method: 'POST',
         headers: sbHeaders(),
         body: JSON.stringify({
@@ -5824,19 +5858,19 @@ async function runTipRanksSync() {
     }
   }
 
-  for (var i = 0; i < tickers.length; i++) {
-    var tk = tickers[i];
-    var pct = 30 + Math.round((i / tickers.length) * 65);
-    var res = await syncOne(tk, '[' + (i+1) + '/' + tickers.length + ']');
+  for (var i = 0; i < trTickers.length; i++) {
+    var tk = trTickers[i];
+    var pct = 30 + Math.round((i / trTickers.length) * 65);
+    var res = await syncOne(tk, '[' + (i+1) + '/' + trTickers.length + ']');
     if (res === 'ok') success++; else if (res === 'none') nocov++; else refused.push(tk);
 
     // Progress update every 10 tickers
     if (i % 10 === 0) {
-      await reportProgress({ mode: 'tipranks-sync', ticker: tk, status: 'running', progress_pct: pct, message: (i+1) + '/' + tickers.length + ' (' + success + ' ok, ' + refused.length + ' refused, ' + nocov + ' no coverage)' });
+      await reportProgress({ mode: 'tipranks-sync', ticker: tk, status: 'running', progress_pct: pct, message: (i+1) + '/' + trTickers.length + ' (' + success + ' ok, ' + refused.length + ' refused, ' + nocov + ' no coverage)' });
     }
 
     // Delay between calls; longer after a refusal so a burst limit can clear
-    if (i < tickers.length - 1) await sleep(res === 'fail' ? FAIL_DELAY_MS : DELAY_MS);
+    if (i < trTickers.length - 1) await sleep(res === 'fail' ? FAIL_DELAY_MS : DELAY_MS);
   }
 
   // One retry pass for refusals, after a pause. A ticker refused twice is left for tomorrow.
@@ -5854,7 +5888,7 @@ async function runTipRanksSync() {
   console.log('\nDaily sync complete:');
   console.log('  Polygon:  ' + polyOk + ' ok, ' + polyFail + ' fail');
   console.log('  TipRanks: ' + success + ' ok, ' + nocov + ' no coverage, ' + failed + ' refused (' + retried + ' recovered on retry)');
-  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'done', progress_pct: 100, message: 'Polygon ' + polyOk + '/' + tickers.length + ' · TipRanks ' + success + '/' + tickers.length + ' (' + failed + ' fail, ' + nocov + ' no coverage, ' + retried + ' recovered on retry)' });
+  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'done', progress_pct: 100, message: 'Polygon ' + polyOk + '/' + tickers.length + ' · TipRanks ' + success + '/' + trTickers.length + ' (' + listOnly.length + ' list-only' + (listErr ? ', LIST READ FAILED' : '') + ', ' + Object.keys(fundSkip).length + ' funds skipped; ' + failed + ' fail, ' + nocov + ' no coverage, ' + retried + ' recovered on retry)' });
 }
 
 async function main() {
