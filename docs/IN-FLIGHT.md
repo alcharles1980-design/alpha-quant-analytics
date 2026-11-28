@@ -9,6 +9,14 @@ trust `git log` over it.
 
 ---
 
+## Status: RESEARCH, awaiting a decision — Nov 27 2026 (whole-day ATR)
+
+The user wants ATR measured on the whole day, 4 am–8 pm. Measured and written up in `research/whole-day-atr/README.md`: NVDA ATR20
++15%, 30 list names a median +11%; thin extended-hours prints carry about half of the extra range in the $500m–1bn band (6% in
+$1bn–5bn). Proposed rule: a pre-market / after-hours price counts if at least 3 trades or $100k traded at or beyond it. **Next:** the
+user picks the rule and whether it goes on Stock Selection (beside the current ATR set, or replacing it). A page version needs a nightly
+job for the thin-trade rule (the raw version is cheap from hourly bars). Nothing built yet.
+
 ## Status: WATCH ONLY — Nov 22 2026, late (chop retention fix shipped, commit bb86c34)
 
 ### Watch items

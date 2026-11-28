@@ -1,0 +1,35 @@
+snapshot 2026-11-24 {'$1bn-5bn': 139, '$500m-1bn': 186}
+sample: IVV(1), BE(11), COST(21), QCOM(31), KLAC(40), APP(50), VRT(60), IREN(70), CBRS(80), NET(90), DIS(100), AGG(109), PM(119), CEG(129), VZ(139), OKTA(1), ABNB(14), NU(27), CMI(41), DHR(54), VTEB(67), DUK(80), ORLY(93), HON(107), ROST(120), SLB(133), IYR(146), FISV(160), CCL(173), CDE(186)
+minute bars loaded 311617
+IVV    $1bn-5bn  ADV $   4605m  ATR20 reg  16.3805 ( 2.28%) page 16.3805 OK  whole-day  18.2815 (+11.6%)  ext days 13  tape so far 12,800  35s
+BE     $1bn-5bn  ADV $   3292m  ATR20 reg  22.2027 (14.52%) page 22.2027 OK  whole-day  25.5112 (+14.9%)  ext days 15  tape so far 179,654  52s
+COST   $1bn-5bn  ADV $   2804m  ATR20 reg  21.0152 ( 1.93%) page 21.0152 OK  whole-day  25.8724 (+23.1%)  ext days 14  tape so far 200,549  93s
+QCOM   $1bn-5bn  ADV $   2555m  ATR20 reg  11.0177 ( 6.53%) page 11.0177 OK  whole-day  12.7417 (+15.6%)  ext days 16  tape so far 260,529  123s
+KLAC   $1bn-5bn  ADV $   2292m  ATR20 reg  11.7445 ( 8.75%) page 11.7445 OK  whole-day  13.6230 (+16.0%)  ext days 15  tape so far 277,627  156s
+APP    $1bn-5bn  ADV $   2171m  ATR20 reg  27.6064 ( 7.28%) page 27.6064 OK  whole-day  32.8388 (+19.0%)  ext days 12  tape so far 443,088  183s
+VRT    $1bn-5bn  ADV $   1779m  ATR20 reg  19.2632 (11.11%) page 19.2632 OK  whole-day  21.7046 (+12.7%)  ext days 16  tape so far 477,356  205s
+IREN   $1bn-5bn  ADV $   1576m  ATR20 reg   2.6727 (20.80%) page 2.6727 OK  whole-day   2.9617 (+10.8%)  ext days 12  tape so far 635,856  217s
+CBRS   $1bn-5bn  ADV $   1374m  ATR20 reg  11.3954 (12.71%) page 11.3954 OK  whole-day  13.0310 (+14.4%)  ext days 12  tape so far 752,515  242s
+NET    $1bn-5bn  ADV $   1272m  ATR20 reg  23.5983 ( 8.33%) page 23.5983 OK  whole-day  28.2389 (+19.7%)  ext days 13  tape so far 805,675  266s
+DIS    $1bn-5bn  ADV $   1211m  ATR20 reg   3.3463 ( 2.66%) page 3.3463 OK  whole-day   3.6117 ( +7.9%)  ext days 10  tape so far 811,067  281s
+AGG    $1bn-5bn  ADV $   1182m  ATR20 reg   0.3932 ( 0.41%) page 0.3932 OK  whole-day   0.5030 (+27.9%)  ext days 13  tape so far 811,310  287s
+PM     $1bn-5bn  ADV $   1116m  ATR20 reg   5.3595 ( 2.91%) page 5.3595 OK  whole-day   5.9214 (+10.5%)  ext days 11  tape so far 813,332  301s
+CEG    $1bn-5bn  ADV $   1050m  ATR20 reg  13.8182 ( 5.87%) page 13.8182 OK  whole-day  14.6622 ( +6.1%)  ext days 11  tape so far 816,142  316s
+VZ     $1bn-5bn  ADV $   1005m  ATR20 reg   1.0223 ( 2.16%) page 1.0223 OK  whole-day   1.0831 ( +5.9%)  ext days 9  tape so far 820,512  327s
+OKTA   $500m-1bn ADV $    989m  ATR20 reg  15.7140 ( 7.79%) page 15.714 OK  whole-day  17.2931 (+10.0%)  ext days 10  tape so far 830,180  349s
+ABNB   $500m-1bn ADV $    937m  ATR20 reg   7.6007 ( 4.42%) page 7.6007 OK  whole-day   9.1426 (+20.3%)  ext days 12  tape so far 856,468  362s
+NU     $500m-1bn ADV $    874m  ATR20 reg   0.5780 ( 4.68%) page 0.578 OK  whole-day   0.6291 ( +8.8%)  ext days 13  tape so far 863,873  383s
+CMI    $500m-1bn ADV $    838m  ATR20 reg  17.8120 ( 4.23%) page 17.812 OK  whole-day  18.8015 ( +5.6%)  ext days 7  tape so far 864,748  390s
+DHR    $500m-1bn ADV $    797m  ATR20 reg   6.3087 ( 2.77%) page 6.3087 OK  whole-day   6.8015 ( +7.8%)  ext days 12  tape so far 864,966  396s
+VTEB   $500m-1bn ADV $    759m  ATR20 reg   0.2103 ( 0.43%) page 0.2103 OK  whole-day   0.3062 (+45.6%)  ext days 14  tape so far 865,028  406s
+DUK    $500m-1bn ADV $    685m  ATR20 reg   2.3537 ( 1.78%) page 2.3537 OK  whole-day   2.9535 (+25.5%)  ext days 16  tape so far 865,539  418s
+ORLY   $500m-1bn ADV $    656m  ATR20 reg   2.3179 ( 2.40%) page 2.3179 OK  whole-day   2.9673 (+28.0%)  ext days 14  tape so far 866,460  430s
+HON    $500m-1bn ADV $    620m  ATR20 reg   7.1099 ( 3.16%) page 7.1099 OK  whole-day   7.4390 ( +4.6%)  ext days 11  tape so far 867,085  440s
+ROST   $500m-1bn ADV $    593m  ATR20 reg   8.5629 ( 3.84%) page 8.5629 OK  whole-day  11.0119 (+28.6%)  ext days 10  tape so far 874,951  452s
+SLB    $500m-1bn ADV $    571m  ATR20 reg   1.7173 ( 3.54%) page 1.7173 OK  whole-day   1.8418 ( +7.3%)  ext days 9  tape so far 875,214  458s
+IYR    $500m-1bn ADV $    557m  ATR20 reg   1.6972 ( 1.67%) page 1.6972 OK  whole-day   1.7712 ( +4.4%)  ext days 8  tape so far 875,786  462s
+FISV   $500m-1bn ADV $    531m  ATR20 reg   2.5498 ( 4.27%) page 2.5498 OK  whole-day   2.7834 ( +9.2%)  ext days 15  tape so far 877,092  479s
+CCL    $500m-1bn ADV $    515m  ATR20 reg   1.2674 ( 4.53%) page 1.2674 OK  whole-day   1.3396 ( +5.7%)  ext days 9  tape so far 879,534  499s
+CDE    $500m-1bn ADV $    500m  ATR20 reg   0.9741 ( 8.29%) page 0.9741 OK  whole-day   1.0503 ( +7.8%)  ext days 8  tape so far 881,770  525s
+control (tape extreme without odd lots / off-bar prints = bar extreme) mismatches: 0 []
+tape trades read 881770
