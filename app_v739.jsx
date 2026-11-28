@@ -16802,8 +16802,9 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
 // TipRanks target; the format's "True range" is "Today's true range" here since v720 and "Last session true range" since v730, at the user's request, dated in the header;
 // since v738 the analyst columns are two groups, Yahoo consensus / ratings / buy / hold / sell / avg target / upside / lowest / highest target and the
-// same for TipRanks, with upside measured from Last); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Volatility','Whole-day ATR','Close to next-day high','Volatility regime','Trend and position','Yahoo analysts','TipRanks analysts'];   // v738: one group per source
+// same for TipRanks, with upside measured from Last; since v739 the returns are the Returns group, each ending at the Last session's
+// close); the user renames any of them in the chooser.
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Volatility','Whole-day ATR','Close to next-day high','Volatility regime','Trend and position','Yahoo analysts','TipRanks analysts'];   // v738: one group per source
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -16906,12 +16907,21 @@ var SS_COLS=[
   {k:'wch3d',h:'Close → high (3 days) $',g:'Close to next-day high',f:'chd',d:'The same over 3 sessions, in dollars.'},
   {k:'wchprevd',h:'Previous day close → high $',g:'Close to next-day high',f:'chd',dk:'wtrprevDate',d:'Previous day close → high, in dollars.'},
   {k:'wchd',h:'Last session close → high $',g:'Close to next-day high',f:'chd',dk:'wtrDate',d:'Last session close → high, in dollars.'},
-  {k:'r5',h:'1-week return',g:'Volatility',f:'sp1',d:'Last vs the close 5 sessions before the current session. A price change: dividends are not added back.'},
-  {k:'r21',h:'1-month return',g:'Volatility',f:'sp1',d:'Last vs the close 21 sessions before the current session. A price change: dividends are not added back.'},
-  {k:'r63',h:'3-month return',g:'Volatility',f:'sp1',d:'Last vs the close 63 sessions before the current session. A price change: dividends are not added back.'},
-  {k:'r84',h:'4-mo return',g:'Volatility',f:'sp1',d:'Last vs the close 84 sessions before the current session (the lists’ momentum score). A price change: dividends are not added back.'},
-  {k:'r126',h:'6-month return',g:'Volatility',f:'sp1',d:'Last vs the close 126 sessions before the current session. A price change: dividends are not added back.'},
-  {k:'r252',h:'1-year return',g:'Volatility',f:'sp1',d:'Last vs the close 252 sessions before the current session. A price change: dividends are not added back.'},
+  // v739: the Returns group. Every return ends at the Last session's close (the latest session: live while it trades, its official
+  // close once it has closed) and starts at the close N sessions before it, so the 3-day return is the last 3 sessions compounded and
+  // Last session return is the 1-session one. The after-hours and overnight move is in Change since close. Until v739 r5 ... r252 measured
+  // Last (after-hours included) from the close N sessions before the current session, in the Volatility group.
+  {k:'r252',h:'12-month return',g:'Returns',f:'sp1',d:'How much the price changed over the last 252 sessions (about 12 months): the Last session’s close (live while it trades) ÷ the close 252 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Called 1-year return, and measured from Last, until v739.'},
+  {k:'r126',h:'6-month return',g:'Returns',f:'sp1',d:'How much the price changed over the last 126 sessions (about 6 months): the Last session’s close (live while it trades) ÷ the close 126 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Measured from Last until v739.'},
+  {k:'r63',h:'3-month return',g:'Returns',f:'sp1',d:'How much the price changed over the last 63 sessions (about 3 months): the Last session’s close (live while it trades) ÷ the close 63 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Measured from Last until v739.'},
+  {k:'r20',h:'20-day return',g:'Returns',f:'sp1',d:'How much the price changed over the last 20 sessions: the Last session’s close (live while it trades) ÷ the close 20 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs).'},
+  {k:'r10',h:'10-day return',g:'Returns',f:'sp1',d:'How much the price changed over the last 10 sessions: the Last session’s close (live while it trades) ÷ the close 10 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs).'},
+  {k:'r5',h:'5-day return',g:'Returns',f:'sp1',d:'How much the price changed over the last 5 sessions: the Last session’s close (live while it trades) ÷ the close 5 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Called 1-week return, and measured from Last, until v739.'},
+  {k:'r3',h:'3-day return',g:'Returns',f:'sp1',d:'How much the price changed over the last 3 sessions: the Last session’s close (live while it trades) ÷ the close 3 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs).'},
+  {k:'rprev',h:'Previous day return',g:'Returns',f:'sp1',dk:'rprevDate',d:'The session before the Last session (its day and date are under the header; the same session as Previous day true range): its close ÷ the close before it − 1. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs).'},
+  {k:'rls',h:'Last session return',g:'Returns',f:'sp1',dk:'rlsDate',d:'The Last session (its day and date are under the header): its close (live while it trades) ÷ the previous close − 1, the same as Daily return. The after-hours and overnight move since that close is in Change since close. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs).'},
+  {k:'r21',h:'1-month return',g:'Returns',f:'sp1',d:'How much the price changed over the last 21 sessions (about 1 month): the Last session’s close (live while it trades) ÷ the close 21 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Measured from Last until v739.'},
+  {k:'r84',h:'4-mo return',g:'Returns',f:'sp1',d:'How much the price changed over the last 84 sessions (about 4 months; the lists’ momentum score): the Last session’s close (live while it trades) ÷ the close 84 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Measured from Last until v739.'},
   {k:'reg',h:'Regime',g:'Volatility regime',f:'reg',d:'The research lab’s volatility regime (compression, normal, elevated, extreme), set each weeknight. Hover for the four odds.'},
   {k:'regd',h:'Days in regime',g:'Volatility regime',f:'int',d:'Sessions since the label last changed.'},
   {k:'regs',h:'Shift',g:'Volatility regime',f:'shift',d:'The lab’s expected direction of the next change (up, down, steady); published only where its tests passed.'},
@@ -16976,6 +16986,7 @@ var SS_FOLD=[
   {id:'ch',h:'Close → next-day high',sh:'C→H',lead:'wch20',ks:['wch20','wch5','wch3','wchprev','wch','wrch','wch20d','wch5d','wch3d','wchprevd','wchd']},   // v737
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
   {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']},
+  {id:'ret',h:'Returns',sh:'Returns',lead:'r252',ks:['r252','r126','r63','r20','r10','r5','r3','rprev','rls','r21','r84']},   // v739
   {id:'ya',h:'Yahoo analysts',sh:'Yahoo',lead:'yr',ks:['yr','yan','yab','yah','yas','ytg','yup','yalo','yahi']},   // v738
   {id:'tpa',h:'TipRanks analysts',sh:'TipRanks',lead:'trr',ks:['trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
@@ -16983,7 +16994,7 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','watr20','watr5','watr3','wtrprev','wtr','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','dayret','since','rpos','reg','regd','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','watr20','watr5','watr3','wtrprev','wtr','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','since','rpos','reg','regd','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -16996,6 +17007,8 @@ var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one sess
 var SS_WD_EXPLAIN='The Whole-day ATR group measures the same true range and ATR, but each day’s high and low come from the whole day, 4 am to 8 pm ET: pre-market, regular hours and after-hours. The overnight session (8 pm to 4 am) is not included. A pre-market or after-hours price counts only if at least 3 trades, or at least $100,000, traded at or beyond it, so a single small trade cannot stretch the range; trades under 100 shares and special-condition prints are left out, as on every bar. The previous close is still the official close, so a whole-day true range is never smaller than the regular one; a move outside the regular session adds only where it went beyond both the regular range and the previous close. A night job works out each finished session (about 8:30 pm ET, 9:30 pm in summer), so these columns end on the last finished session.';
 // v737: the close to next-day high set, in plain words
 var SS_CH_EXPLAIN='Close → next-day high measures how far each day’s whole-day high (4 am to 8 pm ET) got above the previous day’s official close: the reach a buy at the close had the next day. It is the highest price touched, not where the day closed, and it uses the same thin-trade rule as the Whole-day ATR group (a pre-market or after-hours high counts only with at least 3 trades or $100,000 at or beyond it). Each day is measured against its own previous close and the days are averaged; a day whose high never got back to the previous close counts as negative.';
+// v739: the Returns group, in plain words
+var SS_RET_EXPLAIN='Every return in the Returns group runs from a close to the Last session’s close: the latest session, live while it trades, its official close once it has closed. The 20-day return compares it with the close 20 sessions earlier, so it covers the last 20 sessions; the 3-day return is the last three sessions compounded; Last session return is the latest session alone and Previous day return the session before it. The after-hours and overnight move since the last close is not in them: it is in Change since close. 12, 6 and 3 months are 252, 126 and 63 sessions. Prices are as traded, so dividends are not added back.';
 // v738: the two analyst groups, in plain words
 var SS_AN_EXPLAIN='Both analyst groups come from the app’s own snapshots, not from Yahoo or TipRanks live. Yahoo’s is refreshed each day at about 10:40 am ET (11:40 in summer), TipRanks’ each weekday at about 11:10 am ET (12:10 in summer). TipRanks is read only for the stocks in the Stocks at a Glance lists, so many list stocks have no TipRanks figures; funds have no ratings in either. Yahoo counts the ratings of the current month, with strong buy added to Buy and strong sell to Sell; its price targets come from the analysts who publish one, often a different number. TipRanks counts the ratings of the last 3 months, and its targets cover the same 3 months. Upside and the lowest and highest targets are measured from Last, the current price. A price target is an analyst’s view of where the price will be in about 12 months; it is an opinion, and targets change.';
 
@@ -17124,9 +17137,16 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W){
       if(row.wch!=null&&row.wch20!=null&&row.wch20!==0){row.wrch=row.wch/row.wch20;row.wrchDate=row.wtrDate;}
       row.wdEnd=H.d[iL];row.wdN=nW;}}
   if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded':(W==null?'Whole-day ranges are still loading':'No whole-day ranges for this name yet (the night job adds every list name)');
-  // returns: Last vs the close N sessions before the current session (N = 1 is Change since close)
-  [[5,'r5'],[21,'r21'],[63,'r63'],[84,'r84'],[126,'r126'],[252,'r252']].forEach(function(x){var j=iRef!=null?iRef-(x[0]-1):-1;
-    row[x[1]]=j>=0&&cl[j]>0&&last!=null?(last/cl[j]-1)*100:null;});
+  // v739: returns end at the Last session's close (dates / cl index iE: the snapshot's session while it trades, else the last finished
+  // one) and start at the close N sessions before it. Previous day = the session before (the same as the true-range Previous day).
+  var iE=iD>=0?iD:dates.length-1;
+  var lsOpen=!!(dB&&dDate&&iE===dates.length-1&&dates[iE]===dDate&&H.d.lastIndexOf(dDate)<0&&Date.now()<Date.parse(etIso(dDate,+cc.slice(0,2),+cc.slice(3,5),0)));
+  var cLab=function(j){return (j===iE&&lsOpen?'Price so far ':'Close ')+ssDay(dates[j])+(j<iE-4?' '+String(dates[j]).slice(0,4):'')+' '+ssPx(cl[j]);};
+  if(iE>=0)[[252,'r252'],[126,'r126'],[84,'r84'],[63,'r63'],[21,'r21'],[20,'r20'],[10,'r10'],[5,'r5'],[3,'r3']].forEach(function(x){var j=iE-x[0];
+    if(j>=0&&cl[j]>0&&cl[iE]>0){row[x[1]]=(cl[iE]/cl[j]-1)*100;row[x[1]+'Note']=cLab(iE)+' vs '+cLab(j).replace(/^C/,'c')+' ('+x[0]+' sessions earlier)';}
+    else{row[x[1]]=null;row[x[1]+'Note']='Needs '+x[0]+' sessions before the last session ('+iE+' so far)';}});
+  if(iE>=1&&cl[iE-1]>0&&cl[iE]>0){row.rls=(cl[iE]/cl[iE-1]-1)*100;row.rlsDate=dates[iE];row.rlsNote=cLab(iE)+' vs '+cLab(iE-1).replace(/^C/,'c');}
+  if(iE>=2&&cl[iE-2]>0&&cl[iE-1]>0){row.rprev=(cl[iE-1]/cl[iE-2]-1)*100;row.rprevDate=dates[iE-1];row.rprevNote=cLab(iE-1)+' vs '+cLab(iE-2).replace(/^C/,'c');}
   // moving averages of finished closes
   var ab=0,nab=0;[3,5,10,20,50,100,200].forEach(function(nn){var m=nH>=nn?ssMean(H.c.slice(nH-nn)):null;row['ma'+nn]=m;
     row['vs'+nn]=m>0&&last!=null?(last/m-1)*100:null;row['mv'+nn]=row['vs'+nn];   // v735: the MA column's sort value = its distance
@@ -17490,7 +17510,7 @@ function StockSelectionPage(p){
   var todayEt=cxEt(Date.now()).date;
   var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
   var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
-  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate'||dk==='rtrDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate')&&d!==todayEt?' · latest session':'');};
+  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='trDate'||dk==='rvolDate'||dk==='rtrDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate'||dk==='rlsDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
@@ -17567,9 +17587,10 @@ function StockSelectionPage(p){
     if(txt==='–'&&col.f!=='last')st.color=C.txtDim;
     var wdG=col.g==='Whole-day ATR'||col.g==='Close to next-day high';   // v737
     if(wdG&&!st.title)st.title=r0[c.k+'Note']||(v==null?r0.wdMiss:null)||undefined;   // v736: where the whole-day high / low traded
+    if(col.g==='Returns'&&!st.title)st.title=r0[c.k+'Note']||undefined;   // v739: the two closes and their dates
     if(col.g==='Yahoo analysts'||col.g==='TipRanks analysts'){if(!st.title)st.title=r0[c.k+'Note']||(txt==='–'?(col.g==='Yahoo analysts'?r0.yaMiss:r0.tpMiss):null)||undefined;}   // v738
     if(col.dk&&txt!=='–'){var od=r0[col.dk];
-      if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={wdG&&st.title?st.title:'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}
+      if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={(wdG||col.g==='Returns')&&st.title?st.title:'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}
     return <td key={c.k} style={st} title={st.title}>{txt}</td>;};
 
   var pill=function(on){return {cursor:on?'default':'pointer',padding:'4px 11px',borderRadius:5,fontSize:10,fontFamily:F,fontWeight:700,
@@ -17724,6 +17745,8 @@ function StockSelectionPage(p){
           <b style={{color:C.gold}}>Close → next-day high, in plain words. </b>{SS_CH_EXPLAIN}</div>}
         {cols.some(function(c){var g=SS_BYK[c.k].g;return g==='Yahoo analysts'||g==='TipRanks analysts';})&&<div data-testid="ss-an-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Analyst ratings, in plain words. </b>{SS_AN_EXPLAIN}</div>}
+        {cols.some(function(c){return SS_BYK[c.k].g==='Returns';})&&<div data-testid="ss-ret-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Returns, in plain words. </b>{SS_RET_EXPLAIN}</div>}
         {cols.map(function(c){return <div key={c.k} data-ss-def={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
           <b style={{color:C.txtBright}}>{hdr(c)}</b>{dateLine(c.k)?<span style={{color:C.txt}}>{' ('+dateLine(c.k)+')'}</span>:null}{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}
           <span style={{color:C.txtDim}}>{': '+SS_BYK[c.k].d}</span></div>;})}
