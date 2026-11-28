@@ -173,14 +173,18 @@ def existing(first):
 def swings(px, thr):
     """Moves of at least thr (a fraction) between turning points of px. The first move starts at px[0] once price has gone thr either way;
     a move ends at its extreme when price comes back at least thr x that extreme; the move still running at the end counts."""
+    # A move of exactly thr counts ("at least"). Prices move in whole cents, so they land on the threshold exactly ($46.00 -> $46.23 is
+    # 0.5%), and plain float tests round such a move either way (p >= x * 1.005 and p / x - 1 >= 0.005 disagree). The tolerance (1e-9 of
+    # the price) is far below one cent on any price, so it only settles exact ties.
+    t = thr - 1e-9
     piv = ext = px[0]; d = 0; legs = 0
     for p in px[1:]:
         if d == 0:
-            if p >= piv * (1 + thr): d, ext = 1, p
-            elif p <= piv * (1 - thr): d, ext = -1, p
+            if p - piv >= t * piv: d, ext = 1, p
+            elif piv - p >= t * piv: d, ext = -1, p
             continue
         if (d == 1 and p > ext) or (d == -1 and p < ext): ext = p; continue
-        if (d == 1 and p <= ext * (1 - thr)) or (d == -1 and p >= ext * (1 + thr)):
+        if (d == 1 and ext - p >= t * ext) or (d == -1 and p - ext >= t * ext):
             legs += 1; piv, ext, d = ext, p, -d
     return legs + (1 if d else 0)
 
