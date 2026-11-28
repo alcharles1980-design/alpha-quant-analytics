@@ -5738,7 +5738,8 @@ async function runTipRanksSync() {
 
   // ═══════════════════════════════════════════════════════════════════════
   // PHASE 2: TIPRANKS DATA (Smart Score, PT, B/H/S)
-  // Sequential, 10 s between calls (a quarter of the old 2.5 s pace, Nov 28 2026): ~64 min for ~380 tickers.
+  // Sequential, 10 s between calls (a quarter of the old 2.5 s pace, Nov 28 2026). Each call itself takes ~3 s, so a ticker
+  // takes ~13 s (measured on the first run: median 12.9 s between writes) and ~380 tickers ~85 min.
   // ═══════════════════════════════════════════════════════════════════════
   console.log('\n--- Phase 2: TipRanks refresh ---');
   var PROXY_URL = 'https://tipranks-proxy.alcharles1980.workers.dev';

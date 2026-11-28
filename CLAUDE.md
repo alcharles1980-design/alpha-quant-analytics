@@ -1383,7 +1383,7 @@ order by l.id desc limit 20;      -- every row should reach 204 within 10 minute
 | `chop-scan-daily` | 01:30 Tue–Sat | chop-screener ALL | ≤43 min | reads the screener's universe |
 | `pipeline-sector-refresh` | 02:45 Tue–Sat | sector-refresh ALL | ≤12 min | also uses yesterday's bars |
 | `pipeline-yahoo-ratings` | 15:40 daily | yahoo-ratings ALL | ~20 min | session-independent |
-| `pipeline-tipranks` | 16:10 Mon–Fri | tipranks-sync: watchlists + the ADV-list stocks, 10 s a call (Nov 28 2026) | ~65 min expected for 381 (26 min for 285 at 2.5 s before); job limit 120 min | session-independent |
+| `pipeline-tipranks` | 16:10 Mon–Fri | tipranks-sync: watchlists + the ADV-list stocks, 10 s a call (Nov 28 2026) | ~85 min for 381 (~13 s a ticker; 26 min for 285 at 2.5 s before); job limit 120 min | session-independent |
 | `nrs-refresh-dispatch` | 22:40 Mon–Fri | NRS refresh | ~4.5 min | after the 17:10–17:30 ET post-close cluster in both seasons |
 | `cycles-nightly` | 02:11 Tue–Sat | `cycles.yml` mode nightly (v700) | 1 min 38 s on a warm cache (Nov 1, with roll22); DB load = 3 row writes | after the 20:00 ET close in both seasons; minute 11 shares nothing with the `*/2 */3 */5 */10` jobs |
 | `cycles-weekly` | 13:11 Sat | `cycles.yml` mode full (v700) | 18 min on an empty cache (Nov 1) | needs Friday's Polygon grouped bars, refused before "end of day" (§5.9) |
@@ -1598,7 +1598,7 @@ Measured: the sync already asked for **285** watchlist tickers a day (240 with d
   (`segmented_lists`, funds by `asset_type` left out): **381 = 241 + 140**. List-only stocks get TipRanks only (no Polygon phase) and are
   written to `tipranks_cache` only, never `stocks_glance_cache`; a 404 on one is not marked. A failed read of either table falls back to
   the old behaviour for that part and says so in the final `pipeline_status` message ("LIST READ FAILED").
-- **Job limit** 40 → 120 minutes (expected ~65: 381 × 10 s plus Polygon and setup).
+- **Job limit** 40 → 120 minutes. A call itself takes ~3 s, so a ticker takes ~13 s and the run ~85 minutes (first estimate, 65, left that out).
 
 **Verified.**
 - Stub test (`scripts/test-tipranks-sync-stub.js`, the real `pipeline.js` with fetch stubbed, its own waits recorded and sped up 100x;
