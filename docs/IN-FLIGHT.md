@@ -9,26 +9,21 @@ trust `git log` over it.
 
 ---
 
-## Status: SHIPPED, watch items — Nov 28 2026 (v739 Returns group; TipRanks sync)
+## Status: SHIPPED, watch items — Nov 28 2026 (v740 Back and forth; v739 Returns; TipRanks sync)
 
-v739 shipped: the Returns group on Stock Selection (CLAUDE.md §9 v739). TipRanks sync (§9 OPS entry, Nov 28): 381 tickers; the
-hand-dispatched run at 10 s finished 380/381, 0 refused, 82 min; then set to 19 s between calls (job limit 300 min). Watch: the first
-scheduled run at 19 s (pg_cron Mon 30 Nov 16:10 UTC): done in ~140 min, write gaps ~22 s, 0 refusals; and, during pre-market, which session the snapshot's daily bar holds (it sets the Last session for the
-Returns group and every Last session column).
-
-### Overlap ratio research (Nov 28 2026), decision pending
-
-User asked for an overlap ratio (back and forth vs trending) in the Stock Selection ladder, on 4 am–8 pm data. Measured on 350
-names, 1 May – 27 Nov 2026 (research/overlap-ratio/README.md): path ÷ range 4 am–8 pm carries forward 0.75 at 20 days (0.46 at 5,
-0.34 at 3), not bid-ask bounce; overlap 4 am–8 pm 0.30 (regular hours 0.46); trend efficiency and Choppiness Index ~0.
-Recommended: build option 2 (path ÷ range, 5-minute closes, rule range) via the night job; waiting for the user's choice.
+v740 shipped: the Back-and-forth group on Stock Selection (path ÷ range 4 am–8 pm and 0.5 / 1 / 1.5 / 2% swings), with the night job and
+`wholeday_ranges` columns behind it (CLAUDE.md §9 v740). v739 shipped: the Returns group (§9 v739). TipRanks sync (§9 OPS entry, Nov 28):
+381 tickers; the hand-dispatched run at 10 s finished 380/381, 0 refused, 82 min; then set to 19 s between calls (job limit 300 min).
+Watch: the first scheduled run at 19 s (pg_cron Mon 30 Nov 16:10 UTC): done in ~140 min, write gaps ~22 s, 0 refusals; and, during
+pre-market, which session the snapshot's daily bar holds (it sets the Last session for the Returns group and every Last session column).
 
 ### v736, whole-day ATR (Nov 27 2026)
 
 Shipped: the Whole-day ATR group on Stock Selection, table `wholeday_ranges`, Edge Function `wholeday-publish`, workflow `wholeday.yml`,
 pg_cron jobs 92 (`wholeday-nightly`, `23 1 * * 2-6`) and 93 (`purge_wholeday_ranges`, `53 3 * * *`). CLAUDE.md §9 v736.
 **Watch:** the first scheduled run, Tue 1 Dec 01:23 UTC (Mon 30 Nov session): `workflow_dispatch_status` 204, the run green, and
-`select session_date, count(*) from wholeday_ranges group by 1 order by 1 desc limit 2` shows 30 Nov with every list name (the lists
+`select session_date, count(*), count(path5) from wholeday_ranges group by 1 order by 1 desc limit 2` shows 30 Nov with every list name
+and a path on every row (v740) (the lists
 are rebuilt Sat 28 Nov, so names new to them get their 25 sessions in that run too).
 
 ## Status: WATCH ONLY — Nov 22 2026, late (chop retention fix shipped, commit bb86c34)

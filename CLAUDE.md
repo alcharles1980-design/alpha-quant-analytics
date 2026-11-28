@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v739 · Nov 28 2026
+**Status at last update:** v740 · Nov 28 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -859,7 +859,12 @@ reports (`consist_report`, split-adjusted) show **HON Peak $496.08, From peak �
   undefined behaviour — *nothing* reorders. Guard every comparator; Pearson on a
   constant feature gives 0/0.
 - **PostgREST serialises `numeric` as STRINGS** (ints as numbers). Without `Number()`
-  coercion, `"9" > "100"` and bar scaling breaks (v539).
+  coercion, `"9" > "100"` and bar scaling breaks (v539). **And `+null` is 0**: a nullable array element read with `+a[i]` turns
+  "not computed" into a real zero; map `null` to `null` first (v740 loader).
+- **A threshold on prices that move in cents is hit exactly, and float tests split the tie** (v740, any language). A swing of "at
+  least 0.5%" from $46.00 is exactly $46.23; `p >= x * 1.005` counted it and `p / x - 1 >= 0.005` did not, so two correct-looking
+  implementations disagreed on 11 of 35,000 counts, and each form also misses ties in some direction. Test against `thr - 1e-9` (of
+  the price): far below a cent, it only settles exact ties. Found only because the check was written a second, different way (§4a rule 1).
 
 ### 5.6 Ordering and scoping bugs
 
@@ -1391,7 +1396,7 @@ order by l.id desc limit 20;      -- every row should reach 204 within 10 minute
 | `nrs-refresh-dispatch` | 22:40 Mon–Fri | NRS refresh | ~4.5 min | after the 17:10–17:30 ET post-close cluster in both seasons |
 | `cycles-nightly` | 02:11 Tue–Sat | `cycles.yml` mode nightly (v700) | 1 min 38 s on a warm cache (Nov 1, with roll22); DB load = 3 row writes | after the 20:00 ET close in both seasons; minute 11 shares nothing with the `*/2 */3 */5 */10` jobs |
 | `cycles-weekly` | 13:11 Sat | `cycles.yml` mode full (v700) | 18 min on an empty cache (Nov 1) | needs Friday's Polygon grouped bars, refused before "end of day" (§5.9) |
-| `wholeday-nightly` | 01:23 Tue–Sat | `wholeday.yml` (v736): whole-day ranges for the list names | ~3 min (25-session backfill 2 min 35 s); DB load = one 350-row upsert | after the extended session ends at 20:00 ET in both seasons; minute 23 is free at 01 UTC |
+| `wholeday-nightly` | 01:23 Tue–Sat | `wholeday.yml` (v736): whole-day ranges for the list names; v740 adds the 5-minute path and swing counts | ~3 min (25-session backfill with paths 4.5 min, 14,384 Alpaca requests); DB load = one 350-row upsert | after the extended session ends at 20:00 ET in both seasons; minute 23 is free at 01 UTC |
 
 **Session scanners** (`premarket-actives` v3, `aftermarket-actives` v2, `overnight-actives` v7; sources
 in `supabase/functions/`). All three take their target date, window, partial flag and "session over"
@@ -1526,7 +1531,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v739** (Nov 28 2026): Stock Selection gains a **Returns** group after Moving averages: **12-month, 6-month, 3-month, 20-day, 10-day, 5-day, 3-day, Previous day and Last session return**, every return ending at the Last session's close (live while it trades). See the v739 entry. **v738** (Nov 28 2026): Stock Selection's analyst columns become two fold-up groups, **Yahoo analysts** and **TipRanks analysts**, each with **consensus, number of ratings, buy / hold / sell (count and share), average target, upside, lowest and highest target** (distance from Last on top, the target under it); upside is now measured from **Last**, not Close. See the v738 entry. **v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v740** (Nov 28 2026): Stock Selection gains a **Back and forth** group after Close → next-day high: **Back and forth (20 / 10 / 5 / 3 days), Previous day and Last session (dated), Relative**: how many times price walked across its own day's range, 4 am–8 pm in 5-minute steps ÷ the whole-day high − low, plus **0.5% / 1% / 1.5% / 2% swings a day (20 days)**. See the v740 entry. **v739** (Nov 28 2026): Stock Selection gains a **Returns** group after Moving averages: **12-month, 6-month, 3-month, 20-day, 10-day, 5-day, 3-day, Previous day and Last session return**, every return ending at the Last session's close (live while it trades). See the v739 entry. **v738** (Nov 28 2026): Stock Selection's analyst columns become two fold-up groups, **Yahoo analysts** and **TipRanks analysts**, each with **consensus, number of ratings, buy / hold / sell (count and share), average target, upside, lowest and highest target** (distance from Last on top, the target under it); upside is now measured from **Last**, not Close. See the v738 entry. **v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1587,6 +1592,59 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v740 — Stock Selection: a Back and forth group, with 0.5 / 1 / 1.5 / 2% swings (Nov 28 2026)
+
+**User request** (28 Nov, after the overlap-ratio research, research/overlap-ratio/README.md): "Go ahead and add that [option 2, on the
+whole day, 4 am to 8 pm]. And yes, let's add the 0.5% column, and also let's add a 1% column and a 1.5% column and a 2% column."
+
+**What it measures.** Per finished session: the distance price walked from 4 am to 8 pm ET in 5-minute steps (|first close − first open|
++ the sum of |close − previous close| over the 5-minute SIP bars, as traded) ÷ that day's whole-day high − low (the Whole-day ATR group's
+confirmed high and low, 3 trades or $100k). 1 = one way across; 5 = across its range five times. It is the shape of the day, not its size
+(NVDA 5.14 with a 9.0% day, MDLZ 5.23 with 2.5%, 20 sessions to 27 Nov). Swings = moves of at least 0.5 / 1 / 1.5 / 2% between turning
+points on the same prices (first open, then every close; a turning point needs price to come back that much from it; the move still
+running at 8 pm counts). In the research the 20-day count carried forward 0.75 (0.73 with ATR taken out); 0.5% swings rank almost like ATR
+(0.97), which is why both are shown.
+
+**Data (night job, commits 1d1cca0, 9c55295).** `wholeday_ranges` gains `path5`, `sw05`, `sw10`, `sw15`, `sw20`, `bars5` (all-or-none,
+constraint `wholeday_ranges_path_swings_all`); `wholeday_publish` takes them (a row sent without them keeps the stored ones); new reader
+`wholeday_recent2` (`wholeday_recent` stays for older pages). SQL: `docs/sql/2026-11-28-wholeday-path-swings.sql`. `wholeday.py` fetches the
+session's 5-minute bars (50 names a request) and treats a stored row without `path5` as missing. Rolled-back writer test: an incomplete row
+was accepted at first (a NULL comparison is unknown, and WHERE and CHECK both pass unknown), fixed with `coalesce(..., false)` plus the
+constraint; after it: incomplete refused, full row stored, a row without the fields keeps them, negative swing refused, 250 bars refused,
+direct update refused (23514). Backfill 25 sessions × 350 names (run 06:10–06:14 ET, 14,384 Alpaca requests): the ranges recomputed equal to
+the stored ones on all 8,750 rows. **The independent check then found 11 swing counts off by 1–2**: moves of exactly 0.5% (BKR $46.00 →
+$46.23) that the two float forms round opposite ways; both now count a tie (lesson in §5.5), and a `--day` rerun changed 3 stored counts.
+
+**Page (`StockSelectionPage`).** Group **Back and forth** (chooser group after Close to next-day high; fold group `bf`, short "B&F", lead
+`bf20`). Standard view right after Relative close → high: `bf20`, `bf10`, `bf5`, `bf3`, `bfprev` (dated, = Whole-day previous day TR's
+session), `bfls` (dated, the last whole-day session), `rbf` (= bfls ÷ bf20, gold from 1.50x), `sw05`, `sw10`, `sw15`, `sw20` (20-day averages
+of swings a day, 1 decimal); in the chooser `sw05ls` … `sw20ls` (last session counts). Each day's ratio uses its own raw path and range (no
+scaling). A window needs every one of its sessions with a path ("Needs 20 finished sessions with a 5-minute path (9 so far)"). Hovers: the
+day's dollars walked, its range and low–high, the four swing counts; window cells give the least and most day; swing cells the last 5
+sessions. **Names whose average day spans under $0.08 (`SS_BF_TICK`) are greyed with a note**: there the count measures one-cent ticks
+(BIL $0.02 a day scores 33, SGOV 44, BOXX 17; GOVT at $0.10 scores 6, like most names). Plain-words box `ss-bf-explain`; footer and the
+failed-read status line name the group.
+
+**On 27 Nov:** NVDA 20 days 5.14, 10 days 5.18, 5 days 4.80, 3 days 5.48, Wed 25 Nov 6.37, Fri 27 Nov 3.95 (0.77x); swings 20.4 / 8.9 /
+4.8 / 3.5 a day. Across the list the 20-day figure is 5.6 at the median and 6.5 at p90.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Independent recompute** (`ss_check740.py`: 5-minute bars fetched separately, path with numpy, a second zigzag written with ratio tests,
+  high / low read from the table over REST): stored values **52,500, 0 mismatches**; page values **5,250, 0 mismatches** (worst 4.8e-13).
+  Controls: the regular-session range flags 2,107 page values; a zigzag without the first open flags 5,038 stored counts.
+- Column suite (`ss_test740.js`) at 1280 and 390 px, **18,256 checks, 0 failures each**: Standard order and headers; dates (Previous day =
+  Wed 25 Nov = Whole-day previous day TR, Last session and Relative = Fri 27 Nov); 3,850 cells = the page values; 700 day hovers whose dollars
+  give the value within their rounding and whose swing counts equal the last-session columns; 1,400 swing hovers starting with the last
+  session; rbf = bfls ÷ bf20, gold from 1.50x (7); 21 cells greyed exactly on the three cash-like names; swing averages never rise with the
+  size; sorts; definitions; plain-words box; footer; no sideways scroll.
+- Controls (`ss_test740c.js`): NVDA's last session without a path (its windows and last session blank with "No 5-minute path for Fri 27 Nov
+  yet", previous day kept), MSFT's 10th-from-last without one ("Needs 20 … (9 so far)", 5 / 3 days kept), AAPL removed ("No whole-day ranges
+  for this name yet"): 49 checks, 0 failures; the read answering 500: status line and every cell "could not be loaded", 0 failures.
+- Fold suite (`ss_test740f.js`): 0 failures on phone, phone sideways, iPad, laptop (folded to the 20-day figure on a phone, right after
+  Close → next-day high). The v739 column suite still passes (16,422 checks).
+
+FULL SWEEP: app_v739 → app_v740, banner v740, package.json 7.4.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v739 — Stock Selection: a Returns group (Nov 28 2026)
 
@@ -6053,7 +6111,7 @@ Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in 
 
 **Written from the browser (v718): `stock_selector_views`**, the Stock Selection page's saved column views (a few rows, layout only).
 
-**Written by a GitHub job through OIDC (v736): `wholeday_ranges`**, whole-day (4 am–8 pm) high / low per list name and finished session,
+**Written by a GitHub job through OIDC (v736): `wholeday_ranges`**, whole-day (4 am–8 pm) high / low (v740: plus the 5-minute path and swing counts) per list name and finished session,
 via the Edge Function `wholeday-publish` (job 92 dispatches `wholeday.yml`; job 93 keeps 60 sessions; ~1.7 MB for 25 sessions).
 
 **Outside the database: the `db-watchdog` Cloudflare Worker** (Nov 24 2026; `db-watchdog-worker.js`, `wrangler-dbwatch.toml`,

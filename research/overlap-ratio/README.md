@@ -3,6 +3,11 @@
 **Question (user, 28 Nov 04:20 ET):** an overlap ratio in the Stock Selection ladder format (20 / 10 / 5 / 3-day, previous day,
 last session) showing whether price moves back and forth or trends. Options measured before discussing them.
 
+**Outcome:** the user chose option 2 (path ÷ range, 4 am–8 pm, 5-minute closes, the thin-trade range) plus swing columns at 0.5 / 1 /
+1.5 / 2%; built as AQA v740 (Stock Selection's Back-and-forth group; CLAUDE.md §9 v740). The live zigzag counts an exact-threshold move
+(a tolerance of 1e-9 of the price); the research's `zigzag.py` did not settle such ties, which changes a handful of counts and none of
+the conclusions.
+
 **Data:** Alpaca SIP daily bars (`split,spin-off`) for the 350 ADV-list names, 1 Aug 2025 – 27 Nov 2026 (334 sessions); 5-minute
 bars, regular session 9:30–16:00 ET, for the 60 names with the highest snapshot ADV (SNXX included), 20 May – 27 Nov 2026.
 `fetch.py` then `measure.py` (keys read at run time from `get_app_client_keys`, kept in memory).
