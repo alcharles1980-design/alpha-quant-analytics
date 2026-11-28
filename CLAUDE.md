@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v737 · Nov 27 2026
+**Status at last update:** v738 · Nov 28 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -1521,7 +1521,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v738** (Nov 28 2026): Stock Selection's analyst columns become two fold-up groups, **Yahoo analysts** and **TipRanks analysts**, each with **consensus, number of ratings, buy / hold / sell (count and share), average target, upside, lowest and highest target** (distance from Last on top, the target under it); upside is now measured from **Last**, not Close. See the v738 entry. **v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1582,6 +1582,49 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v738 — Stock Selection: Yahoo and TipRanks analyst groups (Nov 28 2026)
+
+**User request** (27 Nov, late; voice): "for the rating section, I want to have Yahoo ratings, Anthropic ratings. So we have total number of
+ratings, number of buy, sell, and hold, along with the price target, and showing the upside potential from the current price to the average
+price. I also need to show the lowest and the highest, and I need the same data for tip ranks." "Anthropic ratings" read as analyst ratings.
+
+**Data, checked first (connector SQL).** Everything was already stored, nothing new is fetched from Yahoo or TipRanks:
+- `yahoo_ratings`: the five recommendation counts (`recommendationTrend` trend[0], the current month; `yahoo_ratings.js`), `target_mean`,
+  `target_low`, `target_high`, `num_analysts` (= analysts with a price target, Yahoo's `numberOfAnalystOpinions`). The two counts differ on
+  251 of 267 list stocks (NVDA 63 ratings, 59 targets): ratings = the five counts, the target count goes in the hover.
+- `tipranks_cache`: `consensuses` (bench 1, period 3 = last 3 months; isLatest; **mStars 1 = all analysts**, 2-5 = TipRanks' subsets by
+  analyst star rating) gives nB / nH / nS; `ptConsensus` (bench 1, period 3) gives `priceTarget`, `low`, `high`. The page took the first
+  isLatest entry, which is mStars 1 only by array order; it now picks mStars 1 explicitly (same result today on every name).
+- Coverage of the 350 list names: Yahoo 267 (every stock but one), TipRanks 128 (only 128 of the 268 list stocks: the daily TipRanks sync
+  reads the Stocks at a Glance watchlists, `stocks_watchlist`), funds none.
+
+**Change (`StockSelectionPage` only).** Chooser group 'Analysts' split into **Yahoo analysts** and **TipRanks analysts**; fold groups `ya`
+(lead `yr`) and `tpa` (lead `trr`), folded on a phone like the others. Standard view, after Days in regime: `yr` **Yahoo consensus** (was
+Analyst rating (#); the label only, the mean score in the hover), `yan` **Yahoo ratings**, `yab` / `yah` / `yas` **Yahoo buy / hold / sell**
+(strong buy + buy, hold, sell + strong sell; format `vote`: the count on top, green / red when over 0, its share of the ratings under it),
+`ytg` **Yahoo avg target**, `yup` **Yahoo upside**, `yalo` / `yahi` **Yahoo lowest / highest target** (format `tgt`, the moving-average layout:
+target ÷ Last − 1 on top, the target under it, sorting by the distance); then the same for TipRanks (`trr`, `tpn`, `tpb`, `tph`, `tps`, `trt`,
+`trup`, `tplo`, `tphi`; counts over the last 3 months). **Upside and the target distances are now from Last, the current price** (they were
+avg target ÷ Close − 1 until v737, as `cycles/analyst_snapshot.py` does). Hover on every cell: the five Yahoo counts, the target count, the
+TipRanks consensus date, the read date, the lowest / highest beside the average; a blank cell says why (fund, not in the snapshot, or a
+TipRanks row older than 14 days, the reports' rule). A plain-words box (`ss-an-explain`). The device cache key moved to `ss_anl2` (the
+6-hour copy kept by v737 has no counts or low / high targets).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Independent recompute** (`ss_check738.py`: both tables read over REST and parsed in Python, mStars 1 / bench 1 / period 3 picked
+  explicitly, the page's Last as the input): 350 names, **5,129 values, 0 mismatches**. Positive controls: upside from Close instead of Last
+  flags 1,020; TipRanks' 5-star subset instead of all analysts flags 655.
+- Column suite (`ss_test738.js`) at 1280 and 390 px, **14,925 checks, 0 failures each**: Standard order and headers; on the All tab every
+  analyst cell = the page value (6,300 cells; 1,185 vote cells, 788 target cells), buy + hold + sell = ratings, lowest ≤ average ≤ highest,
+  upside and target distances = target ÷ Last − 1, buy green and sell red, 3,156 hovers with their numbers, blank-cell reasons (164 fund cells,
+  423 not covered), sorts by count and by distance (blanks last), definitions, plain-words box, footer, no sideways scroll. The first run
+  failed 788 hover checks: a real bug (the target hover helper's arguments were in a different order from its callers: "Lowest 43 target –");
+  fixed, then 0.
+- Fold suite (`ss_test738f.js`): 0 failures on phone, phone sideways, iPad, laptop (folded to the consensus on a phone, the heading over its
+  columns, a tap folds / opens only that group, remembered after a reload).
+
+FULL SWEEP: app_v737 → app_v738, banner v738, package.json 7.3.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v737 — Stock Selection: a Close → next-day high group, whole day (Nov 27 2026)
 

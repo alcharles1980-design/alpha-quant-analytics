@@ -16800,8 +16800,10 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // Column catalogue. k = row key, h = default header, g = group, f = format, d = what it is. Default headers follow the
 // segmented-lists format's exact column names where one exists (Daily return, ATR14, Close, Last, Day low and Day high (Today’s low / high since v730),
 // Peak (date), From peak, Price range, 4-mo return, the moving-average differences, Analyst rating (#), Avg target, Upside, TipRanks (#),
-// TipRanks target; the format's "True range" is "Today's true range" here since v720 and "Last session true range" since v730, at the user's request, dated in the header); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Volatility','Whole-day ATR','Close to next-day high','Volatility regime','Trend and position','Analysts'];
+// TipRanks target; the format's "True range" is "Today's true range" here since v720 and "Last session true range" since v730, at the user's request, dated in the header;
+// since v738 the analyst columns are two groups, Yahoo consensus / ratings / buy / hold / sell / avg target / upside / lowest / highest target and the
+// same for TipRanks, with upside measured from Last); the user renames any of them in the chooser.
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Volatility','Whole-day ATR','Close to next-day high','Volatility regime','Trend and position','Yahoo analysts','TipRanks analysts'];   // v738: one group per source
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -16942,12 +16944,26 @@ var SS_COLS=[
   {k:'dvol',h:'Last session $ volume',g:'Size and liquidity',f:'big',dk:'lsDate',d:'$ traded in the latest session (shares × VWAP, 4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called $ volume (latest session) until v731): the figure Relative $ volume divides by Avg daily $ volume (20 days). Live while the session trades.'},
   {k:'ntr',h:'Last session trades',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Number of trades in the latest session (4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Trades (latest session) until v731): the figure Relative trades divides by Avg daily trades (20 days). Live while the session trades.'},
   {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',dk:'rvolDate',d:'Last session $ volume ÷ Avg daily $ volume (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
-  {k:'yr',h:'Analyst rating (#)',g:'Analysts',f:'rating',d:'Yahoo consensus rating and number of ratings, from the app’s periodic snapshot; "fund" for funds.'},
-  {k:'ytg',h:'Avg target',g:'Analysts',f:'px',d:'Yahoo average price target.'},
-  {k:'yup',h:'Upside',g:'Analysts',f:'sp1',d:'Avg target ÷ Close − 1.'},
-  {k:'trr',h:'TipRanks (#)',g:'Analysts',f:'rating',d:'TipRanks 3-month consensus and number of ratings, from the app’s cache (rows older than 14 days left out, as in the reports).'},
-  {k:'trt',h:'TipRanks target',g:'Analysts',f:'px',d:'TipRanks average price target.'},
-  {k:'trup',h:'TipRanks upside',g:'Analysts',f:'sp1',d:'TipRanks target ÷ Close − 1.'}
+  // v738: one set per source, from the app's own snapshots (yahoo_ratings, tipranks_cache; never Yahoo or TipRanks directly). Upside
+  // and the lowest / highest targets are measured from Last, the current price (until v738 Upside was against Close).
+  {k:'yr',h:'Yahoo consensus',g:'Yahoo analysts',f:'rating',d:'Yahoo’s consensus rating (Strong Buy, Buy, Hold, Underperform, Sell), from the app’s daily Yahoo snapshot; "fund" for funds. Hover for Yahoo’s mean score (1 = strong buy, 5 = strong sell). Called Analyst rating (#) until v738; the number of ratings is now its own column.'},
+  {k:'yan',h:'Yahoo ratings',g:'Yahoo analysts',f:'int',d:'Number of analyst ratings in Yahoo’s count for the current month: strong buy + buy + hold + sell + strong sell. Hover for the five counts and how many analysts give a price target (often a different number).'},
+  {k:'yab',h:'Yahoo buy',g:'Yahoo analysts',f:'vote',d:'Strong buy + buy ratings, with their share of Yahoo ratings under the number.'},
+  {k:'yah',h:'Yahoo hold',g:'Yahoo analysts',f:'vote',d:'Hold ratings, with their share of Yahoo ratings under the number.'},
+  {k:'yas',h:'Yahoo sell',g:'Yahoo analysts',f:'vote',d:'Sell + strong sell ratings, with their share of Yahoo ratings under the number.'},
+  {k:'ytg',h:'Yahoo avg target',g:'Yahoo analysts',f:'px',d:'Yahoo’s average analyst price target (analysts’ 12-month targets). Called Avg target until v738.'},
+  {k:'yup',h:'Yahoo upside',g:'Yahoo analysts',f:'sp1',d:'Yahoo avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Called Upside, and measured from Close, until v738.'},
+  {k:'yalo',h:'Yahoo lowest target',g:'Yahoo analysts',f:'tgt',d:'How far the lowest Yahoo analyst price target is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance.'},
+  {k:'yahi',h:'Yahoo highest target',g:'Yahoo analysts',f:'tgt',d:'How far the highest Yahoo analyst price target is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance.'},
+  {k:'trr',h:'TipRanks consensus',g:'TipRanks analysts',f:'rating',d:'TipRanks’ consensus rating over the last 3 months (Strong Buy, Moderate Buy, Hold, Moderate Sell, Strong Sell), from the app’s TipRanks cache; rows read more than 14 days ago are left out, as in the reports. Called TipRanks (#) until v738.'},
+  {k:'tpn',h:'TipRanks ratings',g:'TipRanks analysts',f:'int',d:'Number of analyst ratings behind the TipRanks consensus over the last 3 months: buy + hold + sell. Hover for the counts and the date of TipRanks’ consensus.'},
+  {k:'tpb',h:'TipRanks buy',g:'TipRanks analysts',f:'vote',d:'Buy ratings over the last 3 months, with their share of TipRanks ratings under the number.'},
+  {k:'tph',h:'TipRanks hold',g:'TipRanks analysts',f:'vote',d:'Hold ratings over the last 3 months, with their share of TipRanks ratings under the number.'},
+  {k:'tps',h:'TipRanks sell',g:'TipRanks analysts',f:'vote',d:'Sell ratings over the last 3 months, with their share of TipRanks ratings under the number.'},
+  {k:'trt',h:'TipRanks avg target',g:'TipRanks analysts',f:'px',d:'TipRanks’ average analyst price target over the last 3 months. Called TipRanks target until v738.'},
+  {k:'trup',h:'TipRanks upside',g:'TipRanks analysts',f:'sp1',d:'TipRanks avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Measured from Close until v738.'},
+  {k:'tplo',h:'TipRanks lowest target',g:'TipRanks analysts',f:'tgt',d:'How far the lowest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance.'},
+  {k:'tphi',h:'TipRanks highest target',g:'TipRanks analysts',f:'tgt',d:'How far the highest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance.'}
 ];
 var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 // v728: fold-up column groups. A run of 2+ adjacent columns of one group in the view gets a heading above its headers with a Fold /
@@ -16959,13 +16975,15 @@ var SS_FOLD=[
   {id:'wd',h:'Whole-day ATR',sh:'WD ATR',lead:'watr20',ks:['watr20','watr14','watr5','watr3','wtrprev','wtr','wrtr','watr20d','watr14d','watr5d','watr3d','wtrprevd','wtrd']},   // v736
   {id:'ch',h:'Close → next-day high',sh:'C→H',lead:'wch20',ks:['wch20','wch5','wch3','wchprev','wch','wrch','wch20d','wch5d','wch3d','wchprevd','wchd']},   // v737
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
-  {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
+  {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']},
+  {id:'ya',h:'Yahoo analysts',sh:'Yahoo',lead:'yr',ks:['yr','yan','yab','yah','yas','ytg','yup','yalo','yahi']},   // v738
+  {id:'tpa',h:'TipRanks analysts',sh:'TipRanks',lead:'trr',ks:['trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
 var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','watr20','watr5','watr3','wtrprev','wtr','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','dayret','since','rpos','reg','regd','yr','yup'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','atr20','atr5','atr3','trprev','tr','rtr','watr20','watr5','watr3','wtrprev','wtr','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','dayret','since','rpos','reg','regd','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -16978,6 +16996,8 @@ var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one sess
 var SS_WD_EXPLAIN='The Whole-day ATR group measures the same true range and ATR, but each day’s high and low come from the whole day, 4 am to 8 pm ET: pre-market, regular hours and after-hours. The overnight session (8 pm to 4 am) is not included. A pre-market or after-hours price counts only if at least 3 trades, or at least $100,000, traded at or beyond it, so a single small trade cannot stretch the range; trades under 100 shares and special-condition prints are left out, as on every bar. The previous close is still the official close, so a whole-day true range is never smaller than the regular one; a move outside the regular session adds only where it went beyond both the regular range and the previous close. A night job works out each finished session (about 8:30 pm ET, 9:30 pm in summer), so these columns end on the last finished session.';
 // v737: the close to next-day high set, in plain words
 var SS_CH_EXPLAIN='Close → next-day high measures how far each day’s whole-day high (4 am to 8 pm ET) got above the previous day’s official close: the reach a buy at the close had the next day. It is the highest price touched, not where the day closed, and it uses the same thin-trade rule as the Whole-day ATR group (a pre-market or after-hours high counts only with at least 3 trades or $100,000 at or beyond it). Each day is measured against its own previous close and the days are averaged; a day whose high never got back to the previous close counts as negative.';
+// v738: the two analyst groups, in plain words
+var SS_AN_EXPLAIN='Both analyst groups come from the app’s own snapshots, not from Yahoo or TipRanks live. Yahoo’s is refreshed each day at about 10:40 am ET (11:40 in summer), TipRanks’ each weekday at about 11:10 am ET (12:10 in summer). TipRanks is read only for the stocks in the Stocks at a Glance lists, so many list stocks have no TipRanks figures; funds have no ratings in either. Yahoo counts the ratings of the current month, with strong buy added to Buy and strong sell to Sell; its price targets come from the analysts who publish one, often a different number. TipRanks counts the ratings of the last 3 months, and its targets cover the same 3 months. Upside and the lowest and highest targets are measured from Last, the current price. A price target is an analyst’s view of where the price will be in about 12 months; it is an opinion, and targets change.';
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -17143,12 +17163,39 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W){
   // regime
   if(G&&G.label){row.reg=G.label;row.regd=G.days_in_label!=null?+G.days_in_label:null;row.regs=G.shift||null;row.rego=G.p_down5!=null?100*G.p_down5:null;row.regRow=G;}
   else if(G){row.regRow=G;}
-  // analysts (upside against Close, as in cycles/analyst_snapshot.py against the latest official close)
-  var fund=!!SS_FUND[base.type];
-  if(Y){row.yr=Y.rating;row.yrn=Y.n;row.ytg=Y.target;row.yAt=Y.fetched;}
-  if(T){row.trr=T.rating;row.trrn=T.n;row.trt=T.target;row.trAt=T.fetched;}
+  // analysts. v738: counts, average / lowest / highest target per source; upside and the target distances from Last, the current
+  // price (until v738 against Close, as cycles/analyst_snapshot.py does against the latest official close).
+  var fund=!!SS_FUND[base.type],lp=last>0?last:null;
+  var dist=function(t){return t>0&&lp?(t/lp-1)*100:null;};
+  var pcS=function(x,n){return n>0?' ('+Math.round(100*x/n)+'%)':'';};
+  var vote=function(pre,k,cnt,n,note){row[pre+k]=cnt;row[pre+k+'W']=n>0&&cnt!=null?100*cnt/n:null;row[pre+k+'Note']=note;};
+  var tgtNote=function(word,src,t){var d=dist(t);return word+' '+src+' target '+ssPx(t)+(d==null?'':' is '+(+Math.abs(d).toFixed(1)===0?'at':ssPc(Math.abs(d),1)+(d>0?' above':' below'))+' Last '+ssPx(lp));};
+  if(Y){var yd=String(Y.fetched||'').slice(0,10),yn=Y.n;
+    row.yr=Y.rating;row.yrn=yn;row.yAt=Y.fetched;row.yan=yn;row.yrMean=Y.mean;
+    if(yn){row.yanNote=Y.sb+' strong buy · '+Y.b+' buy · '+Y.h+' hold · '+Y.s+' sell · '+Y.ss+' strong sell (Yahoo, current month)'+(Y.nT!=null?' · price targets from '+Y.nT+' analysts':'')+' · snapshot '+yd;
+      vote('ya','b',Y.sb+Y.b,yn,Y.sb+' strong buy + '+Y.b+' buy = '+(Y.sb+Y.b)+' of '+yn+' ratings'+pcS(Y.sb+Y.b,yn));
+      vote('ya','h',Y.h,yn,Y.h+' hold of '+yn+' ratings'+pcS(Y.h,yn));
+      vote('ya','s',Y.s+Y.ss,yn,Y.s+' sell + '+Y.ss+' strong sell = '+(Y.s+Y.ss)+' of '+yn+' ratings'+pcS(Y.s+Y.ss,yn));}
+    row.ytg=Y.target;row.yup=dist(Y.target);
+    if(Y.target>0){row.ytgNote='Average of '+(Y.nT!=null?Y.nT+' analysts’':'the analysts’')+' price targets · lowest '+ssPx(Y.lo)+' · highest '+ssPx(Y.hi)+' · snapshot '+yd;
+      row.yupNote='Yahoo avg target '+ssPx(Y.target)+' ÷ Last '+ssPx(lp)+' − 1';}
+    row.yaloP=Y.lo;row.yalo=dist(Y.lo);row.yaloNote=Y.lo>0?tgtNote('Lowest','Yahoo',Y.lo)+' · snapshot '+yd:null;
+    row.yahiP=Y.hi;row.yahi=dist(Y.hi);row.yahiNote=Y.hi>0?tgtNote('Highest','Yahoo',Y.hi)+' · snapshot '+yd:null;}
+  if(T&&!T.stale){var td=String(T.fetched||'').slice(0,10),tn=T.n;
+    row.trr=T.rating;row.trrn=tn;row.trAt=T.fetched;row.trDay=T.d;row.tpn=tn;
+    if(tn){row.tpnNote=T.nB+' buy · '+T.nH+' hold · '+T.nS+' sell over the last 3 months'+(T.d?' (TipRanks consensus of '+T.d+')':'')+' · read '+td;
+      vote('tp','b',T.nB,tn,T.nB+' buy of '+tn+' ratings'+pcS(T.nB,tn));
+      vote('tp','h',T.nH,tn,T.nH+' hold of '+tn+' ratings'+pcS(T.nH,tn));
+      vote('tp','s',T.nS,tn,T.nS+' sell of '+tn+' ratings'+pcS(T.nS,tn));}
+    row.trt=T.target;row.trup=dist(T.target);
+    if(T.target>0){row.trtNote='TipRanks average price target over the last 3 months · lowest '+ssPx(T.lo)+' · highest '+ssPx(T.hi)+' · read '+td;
+      row.trupNote='TipRanks avg target '+ssPx(T.target)+' ÷ Last '+ssPx(lp)+' − 1';}
+    row.tploP=T.lo;row.tplo=dist(T.lo);row.tploNote=T.lo>0?tgtNote('Lowest','TipRanks',T.lo)+' · read '+td:null;
+    row.tphiP=T.hi;row.tphi=dist(T.hi);row.tphiNote=T.hi>0?tgtNote('Highest','TipRanks',T.hi)+' · read '+td:null;}
+  // why a cell is blank
+  row.yaMiss=fund?'funds have no analyst ratings':(Y?null:'not in the app’s Yahoo snapshot');
+  row.tpMiss=fund?'funds have no analyst ratings':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?null:'not in the app’s TipRanks cache (the daily TipRanks sync reads the Stocks at a Glance lists)'));
   if(fund&&!row.yr)row.yr='fund';if(fund&&!row.trr)row.trr='fund';
-  row.yup=row.ytg>0&&close>0?(row.ytg/close-1)*100:null;row.trup=row.trt>0&&close>0?(row.trt/close-1)*100:null;
   return row;
 }
 function ssSortVal(row,k){
@@ -17306,16 +17353,18 @@ function StockSelectionPage(p){
   // (~55 KB a row) on this small database, so the result is kept on the device for 6 hours; Refresh reads them again. ----
   var anlForce=useRef(false);
   useEffect(function(){if(!tickers.length)return;var dead=false;
-    var cached=ssLs('ss_anl');
+    var cached=ssLs('ss_anl2');   // v738: a new key, the copy kept by v737 has no counts or low / high targets
     if(cached&&!anlForce.current&&Date.now()-cached.at<6*3600000&&tickers.every(function(tk){return cached.asked&&cached.asked[tk];})){setAnl(cached);return;}
     anlForce.current=false;
     (async function(){
       var qs=[];tickers.forEach(function(tk){qs.push(tk);if(tk.indexOf('.')>=0)qs.push(tk.replace(/\./g,'-'));});
       var inList=function(arr){return encodeURIComponent('('+arr.map(function(x){return '"'+x+'"';}).join(',')+')');};
       var Y={},T={},stale=0,errs=[];
-      try{for(var i=0;i<qs.length;i+=100){var rows=await sbAll('yahoo_ratings?select=ticker,reco_key,reco_mean,strong_buy,buy,hold,sell,strong_sell,num_analysts,target_mean,fetched_at&ticker=in.'+inList(qs.slice(i,i+100)));
+      var num=function(x){return x!=null&&isFinite(+x)?+x:null;};
+      try{for(var i=0;i<qs.length;i+=100){var rows=await sbAll('yahoo_ratings?select=ticker,reco_key,reco_mean,strong_buy,buy,hold,sell,strong_sell,num_analysts,target_mean,target_low,target_high,fetched_at&ticker=in.'+inList(qs.slice(i,i+100)));
         rows.forEach(function(r0){var tk=String(r0.ticker).replace(/-/g,'.');var nn=['strong_buy','buy','hold','sell','strong_sell'].reduce(function(a,k){return a+(+r0[k]||0);},0);
-          Y[tk]={rating:SS_YKEY[r0.reco_key]||null,n:nn||null,target:r0.target_mean!=null?+r0.target_mean:null,fetched:r0.fetched_at};});}}
+          Y[tk]={rating:SS_YKEY[r0.reco_key]||null,mean:num(r0.reco_mean),n:nn||null,sb:+r0.strong_buy||0,b:+r0.buy||0,h:+r0.hold||0,s:+r0.sell||0,ss:+r0.strong_sell||0,
+            nT:num(r0.num_analysts),target:num(r0.target_mean),lo:num(r0.target_low),hi:num(r0.target_high),fetched:r0.fetched_at};});}}
       catch(ex){errs.push('Yahoo ('+ex.message+')');}
       // 20 at a time under the anon 3 s timeout; a batch that fails with a server error is split and retried down to one ticker
       // (cycles/analyst_snapshot.py, v703). A ticker that still fails is counted, not fatal.
@@ -17325,18 +17374,21 @@ function StockSelectionPage(p){
         if(!rs.ok){trFail+=batch.length;return [];}return rs.json();};
       var now=Date.now();
       try{for(var j=0;j<qs.length;j+=20){if(dead)return;var tr=await getTr(qs.slice(j,j+20));
-        tr.forEach(function(r0){var c=(r0.cons||[]).filter(function(x){return x&&x.bench===1&&x.period===3;}).sort(function(a,b){return (b.isLatest||0)-(a.isLatest||0);})[0]||{};
+        // the latest 3-month consensus of all analysts (mStars 1; mStars 2-5 are TipRanks' subsets by analyst star rating)
+        tr.forEach(function(r0){var c=(r0.cons||[]).filter(function(x){return x&&x.bench===1&&x.period===3;}).sort(function(a,b){return ((b.isLatest||0)-(a.isLatest||0))||((+a.mStars||9)-(+b.mStars||9));})[0]||{};
           var pt=(r0.pt||[]).filter(function(x){return x&&x.bench===1&&x.period===3;})[0]||{};
-          if((now-Date.parse(r0.fetched_at))/86400000>14){stale++;return;}
+          var tk2=String(r0.ticker).replace(/-/g,'.');
+          if((now-Date.parse(r0.fetched_at))/86400000>14){stale++;T[tk2]={stale:true,fetched:r0.fetched_at};return;}
           var nn=(+c.nB||0)+(+c.nH||0)+(+c.nS||0);
-          T[String(r0.ticker).replace(/-/g,'.')]={rating:SS_TRKEY[c.rating]||null,n:nn||null,target:pt.priceTarget!=null?+pt.priceTarget:null,fetched:r0.fetched_at};});
+          T[tk2]={rating:SS_TRKEY[c.rating]||null,n:nn||null,nB:+c.nB||0,nH:+c.nH||0,nS:+c.nS||0,d:c.d||null,
+            target:num(pt.priceTarget),lo:num(pt.low),hi:num(pt.high),fetched:r0.fetched_at};});
         setSt('anl','Analysts: TipRanks '+Math.min(j+20,qs.length)+' of '+qs.length+'…');}}
       catch(ex){errs.push('TipRanks ('+ex.message+')');}
       if(trFail)errs.push('TipRanks: '+trFail+' tickers not read');
       if(dead)return;
       var yd=Object.keys(Y).map(function(k){return Y[k].fetched;}).filter(Boolean).sort(),asked={};tickers.forEach(function(tk){asked[tk]=1;});
       var res={y:Y,t:T,stale:stale,yFrom:yd[0],yTo:yd[yd.length-1],at:Date.now(),asked:asked,err:errs.length?errs.join('; '):null};
-      setAnl(res);if(!errs.length)ssLs('ss_anl',res);
+      setAnl(res);if(!errs.length)ssLs('ss_anl2',res);
       setSt('anl',errs.length?'Analyst data: could not read '+errs.join('; ')+'.':'');
     })();
     return function(){dead=true;};},[tickers,reload,endKey]);
@@ -17496,9 +17548,17 @@ function StockSelectionPage(p){
       case 'reg':txt=v||'–';st.textAlign='left';st.color=REGC[v]||C.txtDim;st.fontWeight=REGC[v]?700:400;
         var G=r0.regRow;st.title=G&&G.label?(['compression','normal','elevated','extreme'].map(function(k){return k+' '+Math.round(100*(Number(G['p_'+k])||0))+'%';}).join(' · ')+' · '+(G.source||'')+' · as of '+G.asof):((G&&G.note)||'no label');break;
       case 'shift':txt=v==='up'?'↑ up':v==='down'?'↓ down':v==='steady'?'steady':'–';st.textAlign='left';st.color=v==='up'?C.warn:(v==='down'?C.blue:C.txtDim);break;
-      case 'rating':txt=v?(v+(r0[c.k+'n']&&v!=='fund'?' ('+r0[c.k+'n']+')':'')):'–';st.textAlign='left';
+      case 'rating':txt=v||'–';st.textAlign='left';   // v738: the label only; the number of ratings is its own column
         st.color=SS_RATE[v]>=4?C.accent:(SS_RATE[v]<=2&&SS_RATE[v]!=null?C.red:(v?C.txt:C.txtDim));
-        var at=c.k==='yr'?r0.yAt:r0.trAt;if(at)st.title='snapshot '+String(at).slice(0,10);break;
+        if(v&&v!=='fund'){var rn=r0[c.k+'n'];st.title=c.k==='yr'?('Yahoo consensus'+(r0.yrMean!=null?', mean score '+r0.yrMean.toFixed(2)+' (1 = strong buy, 5 = strong sell)':'')+(rn?' · '+rn+' ratings':'')+' · snapshot '+String(r0.yAt||'').slice(0,10))
+          :('TipRanks consensus over the last 3 months'+(rn?' · '+rn+' ratings':'')+(r0.trDay?' · as of '+r0.trDay:'')+' · read '+String(r0.trAt||'').slice(0,10));}break;
+      case 'vote':{if(v==null){txt='–';break;}var vw=r0[c.k+'W'],side=c.k.slice(-1);   // v738: the count on top, its share of the ratings under it
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
+        return <td key={c.k} style={st} title={r0[c.k+'Note']||undefined}><div data-ss-vn={v} style={{color:v>0?(side==='b'?C.accent:(side==='s'?C.red:C.txt)):C.txtDim,fontWeight:600}}>{ssInt(v)}</div><div data-ss-vw={vw==null?'':vw} style={{fontSize:8.5,color:C.txtDim}}>{vw==null?'':Math.round(vw)+'%'}</div></td>;}
+      case 'tgt':{var tp=r0[c.k+'P'];   // v738: the distance from Last on top (green + above, red − below), the target under it
+        if(tp==null){txt='–';break;}
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
+        return <td key={c.k} style={st} title={r0[c.k+'Note']||undefined}><div data-ss-td={v==null?'':v} style={{color:sgnCol(v),fontWeight:600}}>{ssSp(v,1)}</div><div data-ss-tp={tp} style={{fontSize:8.5,color:C.txtDim}}>{ssPx(tp)}</div></td>;}
       case 'peak':if(v==null||!isFinite(v)){txt='–';break;}
         return <td key={c.k} style={st}>{ssPx(v)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{ssDmy(r0.peakDate)}</span></td>;
       case 'prange':if(r0.plo==null||!isFinite(r0.plo)){txt='–';break;}
@@ -17507,6 +17567,7 @@ function StockSelectionPage(p){
     if(txt==='–'&&col.f!=='last')st.color=C.txtDim;
     var wdG=col.g==='Whole-day ATR'||col.g==='Close to next-day high';   // v737
     if(wdG&&!st.title)st.title=r0[c.k+'Note']||(v==null?r0.wdMiss:null)||undefined;   // v736: where the whole-day high / low traded
+    if(col.g==='Yahoo analysts'||col.g==='TipRanks analysts'){if(!st.title)st.title=r0[c.k+'Note']||(txt==='–'?(col.g==='Yahoo analysts'?r0.yaMiss:r0.tpMiss):null)||undefined;}   // v738
     if(col.dk&&txt!=='–'){var od=r0[col.dk];
       if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={wdG&&st.title?st.title:'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}
     return <td key={c.k} style={st} title={st.title}>{txt}</td>;};
@@ -17649,7 +17710,7 @@ function StockSelectionPage(p){
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, a pre-market or after-hours price counts with 3 trades or $100k at or beyond it): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
-      {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
+      {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return !anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>
 
     <div style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
@@ -17661,6 +17722,8 @@ function StockSelectionPage(p){
           <b style={{color:C.gold}}>Whole-day ATR, in plain words. </b>{SS_WD_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Close to next-day high';})&&<div data-testid="ss-ch-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Close → next-day high, in plain words. </b>{SS_CH_EXPLAIN}</div>}
+        {cols.some(function(c){var g=SS_BYK[c.k].g;return g==='Yahoo analysts'||g==='TipRanks analysts';})&&<div data-testid="ss-an-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Analyst ratings, in plain words. </b>{SS_AN_EXPLAIN}</div>}
         {cols.map(function(c){return <div key={c.k} data-ss-def={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
           <b style={{color:C.txtBright}}>{hdr(c)}</b>{dateLine(c.k)?<span style={{color:C.txt}}>{' ('+dateLine(c.k)+')'}</span>:null}{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}
           <span style={{color:C.txtDim}}>{': '+SS_BYK[c.k].d}</span></div>;})}
