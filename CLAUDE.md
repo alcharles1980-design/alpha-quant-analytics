@@ -1619,6 +1619,8 @@ previous day −1.85% (Wed's whole-day high $152.50 never got back to Tuesday's 
 - Controls: drop (AAPL's latest session dropped: its six dated cells show their own dates; NVDA blank with the reason) and fail (every
   whole-day and close-to-high cell blank with the reason): 0 failures. Fold suite (`ss_test737f.js`): 0 failures on phone, phone sideways,
   iPad, laptop; seven headings; phone folded 1,111 px (3.2 screens), laptop open 3,470 px, 57 columns.
+- **Live**, deployed v737 (commit `3ff1021`): column suite 0 failures at 390 px (146 checks); fold suite 0 failures on phone and laptop;
+  the recompute on the live page's rows 10,500 values, 0 mismatches.
 
 FULL SWEEP: app_v736 → app_v737, banner v737, package.json 7.3.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
