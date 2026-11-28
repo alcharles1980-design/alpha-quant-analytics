@@ -16,6 +16,13 @@ hand-dispatched run at 10 s finished 380/381, 0 refused, 82 min; then set to 19 
 scheduled run at 19 s (pg_cron Mon 30 Nov 16:10 UTC): done in ~140 min, write gaps ~22 s, 0 refusals; and, during pre-market, which session the snapshot's daily bar holds (it sets the Last session for the
 Returns group and every Last session column).
 
+### Overlap ratio research (Nov 28 2026), decision pending
+
+User asked for an overlap ratio (back and forth vs trending) in the Stock Selection ladder, on 4 am–8 pm data. Measured on 350
+names, 1 May – 27 Nov 2026 (research/overlap-ratio/README.md): path ÷ range 4 am–8 pm carries forward 0.75 at 20 days (0.46 at 5,
+0.34 at 3), not bid-ask bounce; overlap 4 am–8 pm 0.30 (regular hours 0.46); trend efficiency and Choppiness Index ~0.
+Recommended: build option 2 (path ÷ range, 5-minute closes, rule range) via the night job; waiting for the user's choice.
+
 ### v736, whole-day ATR (Nov 27 2026)
 
 Shipped: the Whole-day ATR group on Stock Selection, table `wholeday_ranges`, Edge Function `wholeday-publish`, workflow `wholeday.yml`,
