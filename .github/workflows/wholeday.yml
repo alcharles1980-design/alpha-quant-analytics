@@ -1,0 +1,45 @@
+name: Whole-day ranges
+
+# Stock Selection's Whole-day ATR group (v736, 27 Nov 2026). Works out each ADV-list name's whole-day (4 am - 8 pm ET) high and low per
+# finished session with the user's thin-trade rule (a pre-market / after-hours price counts with at least 3 trades or $100k at or beyond
+# it) and writes them to public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub
+# OIDC token (permissions: id-token: write). Code and rules: wholeday/wholeday.py; research: research/whole-day-atr/README.md.
+# NO `schedule:` here: pg_cron dispatches it through ops.dispatch_workflow (CLAUDE.md 8y):
+#   wholeday-nightly  Tue-Sat 01:23 UTC  (20:23 EST / 21:23 EDT: after the extended session ends at 8 pm ET in both seasons)
+# Every run makes every current list name complete for the last 25 finished sessions, so a name new to the lists is filled in on its
+# first night and a night that failed is caught up by the next one.
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: 'Recompute these sessions for every name (YYYY-MM-DD, comma-separated); empty = fill what is missing'
+        required: false
+        default: ''
+      sessions:
+        description: 'Sessions kept complete per name'
+        required: false
+        default: '25'
+
+permissions:
+  contents: read
+  id-token: write          # the OIDC token wholeday-publish checks; nothing else uses it
+
+concurrency:
+  group: wholeday
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install requests
+      - name: Run
+        run: python3 wholeday/wholeday.py --sessions ${{ inputs.sessions || '25' }} ${{ inputs.day && format('--day {0}', inputs.day) || '' }}

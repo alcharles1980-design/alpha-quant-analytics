@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Whole-day (4 am - 8 pm ET) high and low of every ADV-list name, per finished session (AQA v736, 27 Nov 2026).
+
+For Stock Selection's Whole-day ATR group. The user's definition (27 Nov 2026):
+  * the whole day = pre-market + regular + after-hours, 4 am to 8 pm ET (the overnight session is not included);
+  * a pre-market or after-hours price counts only if at least 3 trades OR at least $100,000 traded at or beyond it
+    ("3 trades or $100k"), so a single small print cannot stretch the range;
+  * trades come from the SIP tape with odd lots (condition I) and any print outside its own 1-minute bar left out, which is what
+    the bars themselves do (checked on 600 sessions: the tape's extremes then equal the bars' extremes exactly).
+The regular-session high and low are the daily bar's (regular session only, CLAUDE.md 5.9). The page keeps the official previous close,
+so a whole-day true range is never below the regular one. Research and the rule's test: research/whole-day-atr/README.md.
+
+How it stays cheap: per name and side, the extended-hours minutes whose bar goes beyond the regular high (or low) are read from the
+tape highest first, and reading stops as soon as the confirmed price is at or beyond the next minute's bar extreme (no later minute
+can then change it). Most names need one or two minutes of tape per side.
+
+Prices are stored AS TRADED that day (adjustment=raw) with the day's raw close, so the page can scale them to its split-adjusted
+history (f = adjusted close / raw close), which stays right after a later split.
+
+Writes public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub OIDC token
+(permissions: id-token: write; the v725 pattern). Alpaca keys come from the app (rpc get_app_client_keys) into this process only.
+
+  python3 wholeday/wholeday.py                    # nightly: every current list name complete for the last 25 finished sessions
+  python3 wholeday/wholeday.py --day 2026-11-25   # recompute these sessions for every name
+  python3 wholeday/wholeday.py --local out.json --tickers NVDA,DUK --sessions 20   # compute only, no publish (testing)
+"""
+import os, sys, json, time, argparse, threading, datetime as dt, concurrent.futures as cf
+import requests
+from zoneinfo import ZoneInfo
+
+ET, UTC = ZoneInfo('America/New_York'), dt.timezone.utc
+DATA = 'https://data.alpaca.markets/v2/stocks'
+TRADING = 'https://paper-api.alpaca.markets/v2'          # market calendar only (GET)
+MIN_TRADES, MIN_USD = 3, 100_000.0
+FN, AUD = 'wholeday-publish', 'aqa-wholeday'
+NEED = 25                                               # sessions kept complete per list name (ATR20 needs 20)
+WORKERS = 8
+
+
+def sb_headers():
+    k = os.environ['SUPABASE_KEY']
+    return {'apikey': k, 'Authorization': f'Bearer {k}', 'Content-Type': 'application/json'}
+
+
+def load_keys():
+    url = os.environ['SUPABASE_URL']
+    if not os.environ.get('APCA_API_KEY_ID'):
+        r = requests.post(f'{url}/rest/v1/rpc/get_app_client_keys', headers=sb_headers(), data='{}', timeout=30); r.raise_for_status()
+        kv = {x['key']: x['value'] for x in r.json()}
+        if not kv.get('alpaca_key') or not kv.get('alpaca_secret'): sys.exit('alpaca_key / alpaca_secret not returned by get_app_client_keys')
+        os.environ['APCA_API_KEY_ID'] = kv['alpaca_key']; os.environ['APCA_API_SECRET_KEY'] = kv['alpaca_secret']
+    print('keys loaded (alpaca from app_config, not printed)', flush=True)
+
+
+STATUS_ID = None
+
+
+def status(st, msg, pct=0):
+    """pipeline_status row (mode 'wholeday'), so a failed night is visible like every other pipeline job."""
+    global STATUS_ID
+    print(f'[{st}] {msg}', flush=True)
+    if os.environ.get('WHOLEDAY_LOCAL'): return
+    try:
+        url = os.environ['SUPABASE_URL']; h = dict(sb_headers(), Prefer='return=representation')
+        body = dict(mode='wholeday', ticker='ALL', status=st, message=msg[:500], progress_pct=pct, run_id=os.environ.get('GITHUB_RUN_ID'),
+                    updated_at=dt.datetime.now(UTC).isoformat())
+        if STATUS_ID is None:
+            r = requests.post(f'{url}/rest/v1/pipeline_status', headers=h, json=body, timeout=30)
+            if r.ok and r.json(): STATUS_ID = r.json()[0]['id']
+        else:
+            requests.patch(f'{url}/rest/v1/pipeline_status?id=eq.{STATUS_ID}', headers=h, json=body, timeout=30)
+    except Exception as e:
+        print('status write failed:', e, flush=True)
+
+
+_tl = threading.local()
+LOCK = threading.Lock()
+STATS = dict(req=0, trades=0, ctrl=0)
+
+
+def session():
+    s = getattr(_tl, 's', None)
+    if s is None:
+        s = _tl.s = requests.Session()
+        s.headers.update({'APCA-API-KEY-ID': os.environ['APCA_API_KEY_ID'], 'APCA-API-SECRET-KEY': os.environ['APCA_API_SECRET_KEY']})
+    return s
+
+
+def aget(url, params):
+    for a in range(7):
+        try:
+            r = session().get(url, params=params, timeout=90)
+            if r.status_code == 200:
+                with LOCK: STATS['req'] += 1
+                return r.json()
+            if r.status_code not in (429, 500, 502, 503, 504): raise RuntimeError(f'{url} HTTP {r.status_code} {r.text[:200]}')
+        except (requests.ConnectionError, requests.Timeout):
+            pass
+        time.sleep(min(60, 2 * 2 ** a))
+    raise RuntimeError(f'{url}: no answer after 7 tries')
+
+
+def pages(url, params, key):
+    """Every page (next_page_token followed); returns [(symbol, item)] for a dict reply, [item] for a list."""
+    out, tok, n = [], None, 0
+    while True:
+        q = dict(params)
+        if tok: q['page_token'] = tok
+        j = aget(url, q); n += 1
+        x = j.get(key) or {}
+        if isinstance(x, dict):
+            for s, v in x.items(): out.extend((s, i) for i in v)
+        else: out.extend(x)
+        tok = j.get('next_page_token')
+        if not tok: return out
+        if n > 400: raise RuntimeError(f'{url}: more than 400 pages')
+
+
+def et_at(d, hh, mm):
+    return dt.datetime(int(d[:4]), int(d[5:7]), int(d[8:]), hh, mm, tzinfo=ET)
+
+
+def iso(x):
+    return x.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def et_min(ts):
+    x = dt.datetime.fromisoformat(ts[:19] + '+00:00').astimezone(ET); return x.hour * 60 + x.minute
+
+
+def finished_sessions(n):
+    """The last n sessions finished by now (a session is finished at 8 pm ET, the page's rule), with each one's close time."""
+    now = dt.datetime.now(ET); today = now.date().isoformat()
+    cal = aget(f'{TRADING}/calendar', dict(start=(now.date() - dt.timedelta(days=60)).isoformat(), end=today))
+    fin = [(c['date'], c['close']) for c in cal if c['date'] < today or (c['date'] == today and now.hour >= 20)]
+    return fin[-n:]
+
+
+def universe():
+    url = os.environ['SUPABASE_URL']; out = set(); off = 0
+    while True:                                   # Range pages: the REST cap is 1,000 rows (CLAUDE.md 5.1b)
+        r = requests.get(f'{url}/rest/v1/segmented_lists', params={'select': 'ticker'},
+                         headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
+        r.raise_for_status(); pg = r.json(); out |= {x['ticker'] for x in pg}
+        if len(pg) < 1000: break
+        off += 1000
+    if len(out) < 100: raise RuntimeError(f'segmented_lists returned only {len(out)} names')
+    return sorted(out)
+
+
+def existing(first):
+    url = os.environ['SUPABASE_URL']; have = set(); off = 0
+    while True:
+        r = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,session_date', 'session_date': f'gte.{first}'},
+                         headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
+        r.raise_for_status(); pg = r.json(); have |= {(x['ticker'], x['session_date']) for x in pg}
+        if len(pg) < 1000: break
+        off += 1000
+    return have
+
+
+def confirmed(got, hi):
+    """The furthest price with at least MIN_TRADES trades or MIN_USD traded at or beyond it, among the trades read; None if none."""
+    n, usd = 0, 0.0
+    for p, s, _ in sorted(got, key=(lambda g: -g[0]) if hi else (lambda g: g[0])):
+        n += 1; usd += p * s
+        if n >= MIN_TRADES or usd >= MIN_USD: return p
+    return None
+
+
+def side(sym, ext, hi, edge):
+    """Confirmed extended-hours extreme beyond the regular high (hi) or low; (price, src, first time) or (edge, 'reg', None)."""
+    if hi: cands = sorted(((b['h'], t0, b) for t0, b in ext if b['h'] > edge + 1e-9), key=lambda x: -x[0])
+    else: cands = sorted(((b['l'], t0, b) for t0, b in ext if b['l'] < edge - 1e-9), key=lambda x: x[0])
+    got, best = [], None
+    for i, (bx, t0, b) in enumerate(cands):
+        tt = pages(f'{DATA}/{sym}/trades', dict(start=iso(t0), end=iso(t0 + dt.timedelta(minutes=1)), limit=10000, feed='sip'), 'trades')
+        found = False
+        for t in tt:
+            c = t.get('c') or []; c = c if isinstance(c, list) else [c]
+            if 'I' in c: continue                                       # odd lots do not set a bar's high / low
+            p = t['p']
+            if p > b['h'] + 1e-9 or p < b['l'] - 1e-9: continue           # a print the bar itself leaves out
+            if abs(p - bx) < 1e-9: found = True
+            if (hi and p > edge + 1e-9) or (not hi and p < edge - 1e-9): got.append((p, t['s'], t['t']))
+        with LOCK:
+            STATS['trades'] += len(tt)
+            if not found: STATS['ctrl'] += 1                               # the tape did not show the bar's own extreme
+        best = confirmed(got, hi)
+        if i + 1 >= len(cands): break
+        nxt = cands[i + 1][0]
+        if best is not None and ((hi and best >= nxt - 1e-12) or (not hi and best <= nxt + 1e-12)): break
+    if best is None: return edge, 'reg', None
+    first = min(ts for p, s, ts in got if (p >= best - 1e-9 if hi else p <= best + 1e-9))
+    return best, ('pre' if et_min(first) < 570 else 'post'), first
+
+
+def compute_session(d, close, tickers):
+    t_0 = time.time(); r0, tr0, c0 = STATS['req'], STATS['trades'], STATS['ctrl']
+    ch, cm = int(close[:2]), int(close[3:5])
+    daily = {}
+    for i in range(0, len(tickers), 100):
+        for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(tickers[i:i + 100]), timeframe='1Day', start=d, end=d + 'T23:59:59Z',
+                                               limit=10000, adjustment='raw', feed='sip'), 'bars'):
+            if dt.datetime.fromisoformat(b['t'][:19] + '+00:00').astimezone(ET).date().isoformat() == d: daily[s] = b
+    win = [(et_at(d, 4, 0), et_at(d, 9, 29)), (et_at(d, ch, cm), et_at(d, 19, 59))]   # extended hours; `end` is inclusive for bars
+    ext = {}
+    names = [t for t in tickers if t in daily]
+    for i in range(0, len(names), 50):
+        for a, z in win:
+            for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(names[i:i + 50]), timeframe='1Min', start=iso(a), end=iso(z), limit=10000,
+                                                   adjustment='raw', feed='sip'), 'bars'):
+                m = et_min(b['t'])
+                if 240 <= m < 1200 and not (570 <= m < ch * 60 + cm):
+                    ext.setdefault(s, []).append((dt.datetime.fromisoformat(b['t'][:19] + '+00:00'), b))
+
+    def one(sym):
+        db = daily[sym]; e = ext.get(sym, [])
+        h, hs, ha = side(sym, e, True, db['h'])
+        l, ls, la = side(sym, e, False, db['l'])
+        return dict(ticker=sym, session_date=d, reg_h=db['h'], reg_l=db['l'], c=db['c'], wd_h=h, wd_l=l,
+                    raw_h=max([db['h']] + [b['h'] for _, b in e]), raw_l=min([db['l']] + [b['l'] for _, b in e]),
+                    wd_h_src=hs, wd_l_src=ls, wd_h_at=ha, wd_l_at=la)
+
+    with cf.ThreadPoolExecutor(WORKERS) as ex:
+        rows = list(ex.map(one, names))
+    info = dict(session=d, names=len(rows), no_bar=len(tickers) - len(names), requests=STATS['req'] - r0, trades=STATS['trades'] - tr0,
+                ctrl=STATS['ctrl'] - c0, ext_hi=sum(1 for r in rows if r['wd_h_src'] != 'reg'), ext_lo=sum(1 for r in rows if r['wd_l_src'] != 'reg'),
+                seconds=round(time.time() - t_0, 1))
+    print('session', json.dumps(info), flush=True)
+    return rows, info
+
+
+def oidc_token(aud):
+    u, t = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL'), os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN')
+    if not u or not t: raise RuntimeError('no GitHub OIDC token: rows are published only from the wholeday workflow (permissions: id-token: write)')
+    r = requests.get(u, params={'audience': aud}, headers={'Authorization': f'bearer {t}'}, timeout=30); r.raise_for_status()
+    return r.json()['value']
+
+
+def publish(rows):
+    """Upsert through the Edge Function, then read the session back: every row must be there with these values."""
+    url = os.environ['SUPABASE_URL']; d = rows[0]['session_date']
+    r = requests.post(f'{url}/functions/v1/{FN}', headers=dict(sb_headers(), **{'x-github-oidc': oidc_token(AUD)}), json={'rows': rows}, timeout=120)
+    if not r.ok: raise RuntimeError(f'publish {d}: HTTP {r.status_code} {r.text[:300]}')
+    got = {}; off = 0
+    while True:
+        g = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,wd_h,wd_l', 'session_date': f'eq.{d}'},
+                         headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
+        g.raise_for_status(); pg = g.json(); got.update({x['ticker']: x for x in pg})
+        if len(pg) < 1000: break
+        off += 1000
+    bad = [x['ticker'] for x in rows if x['ticker'] not in got or abs(float(got[x['ticker']]['wd_h']) - x['wd_h']) > 1e-9
+           or abs(float(got[x['ticker']]['wd_l']) - x['wd_l']) > 1e-9]
+    if bad: raise RuntimeError(f'publish {d}: {len(bad)} rows not read back as sent ({", ".join(bad[:8])})')
+    print(f'published {d}: {r.json()}; {len(rows)} rows read back', flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--sessions', type=int, default=NEED)
+    ap.add_argument('--day', default='', help='recompute these sessions (comma-separated) for every name')
+    ap.add_argument('--tickers', default='', help='restrict to these names (testing)')
+    ap.add_argument('--local', default='', help='compute only and write the rows to this JSON file (no publish)')
+    a = ap.parse_args()
+    if a.local: os.environ['WHOLEDAY_LOCAL'] = '1'
+    load_keys()
+    status('running', 'whole-day ranges: planning', 1)
+    tickers = [t.strip().upper() for t in a.tickers.split(',') if t.strip()] or universe()
+    fin = finished_sessions(max(a.sessions, 1))
+    close_of = dict(fin)
+    if a.day:
+        todo = {d: list(tickers) for d in a.day.split(',')}
+        for d in todo:
+            if d not in close_of: close_of.update(dict(finished_sessions(60)))
+            if d not in close_of: raise SystemExit(f'{d} is not a finished session in the last 60')
+    elif a.local:
+        todo = {d: list(tickers) for d, _ in fin}
+    else:
+        have = existing(fin[0][0])
+        todo = {d: [t for t in tickers if (t, d) not in have] for d, _ in fin}
+        todo = {d: v for d, v in todo.items() if v}
+    total = sum(len(v) for v in todo.values())
+    status('running', f'whole-day ranges: {total} name-sessions to compute over {len(todo)} sessions ({len(tickers)} names, last {len(fin)} sessions)', 3)
+    out, infos, err = [], [], []
+    for k, d in enumerate(sorted(todo)):
+        try:
+            rows, info = compute_session(d, close_of[d], todo[d])
+            infos.append(info)
+            if a.local: out.extend(rows)
+            elif rows: publish(rows)
+        except Exception as e:
+            err.append(f'{d}: {e}'); print('ERROR', d, e, flush=True)
+        status('running', f'whole-day ranges: {k + 1} of {len(todo)} sessions done', 5 + int(90 * (k + 1) / max(1, len(todo))))
+    if a.local: json.dump(dict(rows=out, sessions=infos), open(a.local, 'w')); print('wrote', a.local, len(out), 'rows', flush=True)
+    msg = (f'whole-day ranges: {sum(i["names"] for i in infos)} rows over {len(infos)} sessions; {STATS["req"]:,} Alpaca requests, '
+           f'{STATS["trades"]:,} tape trades read; tape check misses {STATS["ctrl"]}')
+    if err:
+        status('error', msg + '; FAILED: ' + '; '.join(err)[:300], 100); sys.exit(1)
+    status('complete', msg, 100)
+
+
+if __name__ == '__main__':
+    main()
