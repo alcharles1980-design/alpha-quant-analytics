@@ -68,12 +68,11 @@ if the steps below have not been run start to finish in an empty directory, do n
 phrase.**
 
 ```bash
-# 1. Clone. The repo is PRIVATE — a PAT is REQUIRED. Ask the user for a fresh
-#    short-lived token and tell them to revoke it when the session ends.
-git clone https://x-access-token:<PAT>@github.com/alcharles1980-design/alpha-quant-analytics.git \
-  && cd alpha-quant-analytics
-git remote set-url origin https://github.com/alcharles1980-design/alpha-quant-analytics.git
-#    ^ strip the token from .git/config immediately; re-add it only for the push.
+# 1. Clone. The repo is PUBLIC (checked Nov 28 2026: unauthenticated API call -> "private": false),
+#    so cloning needs no token. PUSHING still needs one (or the session's git proxy): ask the user for
+#    a fresh short-lived PAT and tell them to revoke it when the session ends.
+git clone https://github.com/alcharles1980-design/alpha-quant-analytics.git && cd alpha-quant-analytics
+#    If you add a token for a push, strip it from .git/config straight after.
 
 # 2. This works IMMEDIATELY, before any install — it is pure bash:
 ./scripts/handoff-gap-check.sh          # any version shipped without a §9 entry
@@ -88,6 +87,10 @@ mkdir -p ~/pwtest && cd ~/pwtest && npm install playwright-core
 #    then use scripts/verify-app.js — it resolves playwright from ~/pwtest automatically
 ```
 
+> **Nov 28 2026: the repo is PUBLIC again** (unauthenticated `GET /repos/...` returned 200 with
+> `"private": false`, and the github.com page loads signed out). Everything committed is readable by
+> anyone, including the app source and this file. The paragraph below is the Jul 30 history.
+>
 > **This block said "the repo is PUBLIC — no credentials needed" until Jul 30 2026, and it was
 > wrong** — §2 said PRIVATE the whole time, so the file contradicted itself and §0 is the half a
 > cold start actually follows. Corrected after an unauthenticated clone failed on a fresh sandbox.
@@ -209,7 +212,8 @@ Single-file React 18 quant-analysis platform for oscillation/grid trading resear
 Measures how price oscillates so grid configs can be chosen empirically rather than
 guessed. Sister project: **mbot** (live grid bot on Alpaca, separate repo/Supabase).
 
-- **Repo:** `github.com/alcharles1980-design/alpha-quant-analytics` — **PRIVATE**
+- **Repo:** `github.com/alcharles1980-design/alpha-quant-analytics` — **PUBLIC** (checked Nov 28 2026; was private in July). GitHub Actions
+  on standard hosted runners is free for a public repo; the limit that matters is **6 h per job**.
 - **Live:** `https://alpha-quant-analytics.alcharles1980.workers.dev/`
 - **Scale:** **38,415 lines / 3.1 MB** in one `app_vN.jsx` (measured v681); **88 nav pages** + 2 hidden
   sub-pages (`cheatsheet`, `glanceapi`), 13 stage sections
@@ -1131,8 +1135,8 @@ live app and inspect it:
   `{error:true, status}`, so `404` means *no coverage*, while `403` (often "Non-JSON response, likely
   blocked"), `429` and `5xx` mean *refused*. A 146-ticker burst (~60 requests in 20 s) was refused
   from about the 60th request on, and a single request a few minutes later succeeded. The 2.5 s sequential
-  pace worked daily for 285 tickers (Oct 30–Nov 27 2026: 0–1 refusals a day). Since Nov 28 2026 the daily sync runs at a
-  quarter of that, 10 s a call, for 381 tickers (user's choice). Treat either as a budget, not a guarantee. The proxy edge-caches
+  pace worked daily for 285 tickers (Oct 30–Nov 27 2026: 0–1 refusals a day). Since Nov 28 2026 the daily sync waits 19 s
+  between calls for 381 tickers (user's choice): with ~3 s per call that is one request per ~22 s, a quarter of the old rate. Treat either as a budget, not a guarantee. The proxy edge-caches
   successes for 10 minutes only.
   `mark_glance_tipranks_nocoverage(ticker)` records a 404 without ever touching a row that has data.
 - **CORS preflight**: custom headers trigger it — use query params instead (v500).
@@ -1383,7 +1387,7 @@ order by l.id desc limit 20;      -- every row should reach 204 within 10 minute
 | `chop-scan-daily` | 01:30 Tue–Sat | chop-screener ALL | ≤43 min | reads the screener's universe |
 | `pipeline-sector-refresh` | 02:45 Tue–Sat | sector-refresh ALL | ≤12 min | also uses yesterday's bars |
 | `pipeline-yahoo-ratings` | 15:40 daily | yahoo-ratings ALL | ~20 min | session-independent |
-| `pipeline-tipranks` | 16:10 Mon–Fri | tipranks-sync: watchlists + the ADV-list stocks, 10 s a call (Nov 28 2026) | ~85 min for 381 (~13 s a ticker; 26 min for 285 at 2.5 s before); job limit 120 min | session-independent |
+| `pipeline-tipranks` | 16:10 Mon–Fri | tipranks-sync: watchlists + the ADV-list stocks, 19 s between calls (Nov 28 2026) | ~140 min for 381 (~22 s a ticker; 82 min at 10 s, 26 min for 285 at 2.5 s before); job limit 300 min | session-independent; ends ~18:30 UTC, by 21:10 at worst, before nrs-refresh 22:40 |
 | `nrs-refresh-dispatch` | 22:40 Mon–Fri | NRS refresh | ~4.5 min | after the 17:10–17:30 ET post-close cluster in both seasons |
 | `cycles-nightly` | 02:11 Tue–Sat | `cycles.yml` mode nightly (v700) | 1 min 38 s on a warm cache (Nov 1, with roll22); DB load = 3 row writes | after the 20:00 ET close in both seasons; minute 11 shares nothing with the `*/2 */3 */5 */10` jobs |
 | `cycles-weekly` | 13:11 Sat | `cycles.yml` mode full (v700) | 18 min on an empty cache (Nov 1) | needs Friday's Polygon grouped bars, refused before "end of day" (§5.9) |
@@ -1632,7 +1636,7 @@ the current between requests, etc." The "270" was the figure I had given (v738 r
 Measured: the sync already asked for **285** watchlist tickers a day (240 with data, 45 TipRanks 404s, ~26 min, 0–1 refusals a day).
 
 **Change.**
-- **Pacing x4:** 10 s between calls (was 2.5 s), 60 s after a refusal (15 s), 240 s before the retry pass (60 s). Polygon phase unchanged.
+- **Pacing x4** (first step; 19 s since, see below): 10 s between calls (was 2.5 s), 60 s after a refusal (15 s), 240 s before the retry pass (60 s). Polygon phase unchanged.
 - **Ticker set:** the watchlist tickers minus funds (ETF / ETV / ETN / ETS in `market_universe_full`: 44 of the 45 daily 404s; Stocks
   at a Glance re-checks its own no-coverage rows weekly, v699), then every **stock** on the four ADV lists that no watchlist holds
   (`segmented_lists`, funds by `asset_type` left out): **381 = 241 + 140**. List-only stocks get TipRanks only (no Polygon phase) and are
@@ -1657,7 +1661,14 @@ Measured: the sync already asked for **285** watchlist tickers a day (240 with d
   **All 268 list stocks have TipRanks data** (128 before). Stock Selection's TipRanks read (20 names a request, anon 3 s limit): 268 rows,
   slowest batch 0.7 s. No glance rows written for list-only stocks.
 
-**Cost:** ~55 more GitHub Actions minutes per weekday (~1,200 a month); `tipranks_cache` 258 → 397 rows, 18 → 24 MB (DB 359 MB of 500 MB).
+**Cost:** `tipranks_cache` 258 → 397 rows, 18 → 24 MB (DB 359 MB of 500 MB). Actions minutes are free (public repo).
+
+**Then 19 s** (user, 28 Nov 03:37 ET: "19 seconds is safer"). 10 s gave one request per ~12.9 s, only 2.4x slower than the old ~5.5 s,
+because each call takes ~3 s; 19 s gives ~22 s, 4x. Waits 19 s / 120 s after a refusal / 480 s before the retry pass; job limit 300 min
+(run ~140 min, 16:10 → ~18:30 UTC; GitHub's cap is 6 h per job; at the limit it ends 21:10 UTC, before nrs-refresh at 22:40). Checked
+first: nothing else is dispatched to GitHub between 16:00 and 22:40 UTC (30 days of `workflow_dispatch_log`), and the pg_cron jobs in
+that window are light. Stub test PASS in all three modes with the new delays; the 10 s code fails it on the delays (control).
+**To check:** Mon 30 Nov's 16:10 UTC run: done, ~140 min, write gaps ~22 s, 0 refusals.
 
 ### v738 — Stock Selection: Yahoo and TipRanks analyst groups (Nov 28 2026)
 
@@ -5523,9 +5534,9 @@ predates it) re-requests a year of overnight bars once, about 10 minutes. That i
 kit's reference day and week figures low.
 
 **Cost.** About 2 minutes per nightly run (measured Nov 1 with the 22-session window: 1 min 38 s on a warm
-cache) and 20–30 per weekly run (18 on an empty cache), so roughly 150 GitHub Actions minutes a month on
-this private repo. That counts against the plan's
-quota (see §10: Actions refused runs for a billing failure in September).
+cache) and 20–30 per weekly run (18 on an empty cache), so roughly 150 GitHub Actions minutes a month. The repo is public (Nov 28 2026), so standard hosted runners cost
+nothing; while it was private these minutes counted against the plan's quota (see §10: Actions refused runs for a billing
+failure in September).
 
 **To check after the first scheduled runs** (not yet observed): the nightly of Tue 3 Nov 02:11 UTC ranks
 Mon 2 Nov, the first EST session, and is the first run in `nightly` mode on its own. The weekly of Sat 7

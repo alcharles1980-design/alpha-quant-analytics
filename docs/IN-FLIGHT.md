@@ -11,9 +11,9 @@ trust `git log` over it.
 
 ## Status: SHIPPED, watch items — Nov 28 2026 (v739 Returns group; TipRanks sync)
 
-v739 shipped: the Returns group on Stock Selection (CLAUDE.md §9 v739). TipRanks sync (§9 OPS entry, Nov 28): 10 s a call, 381 tickers;
-the hand-dispatched run finished 380/381, 0 refused, 82 min. Watch: the first scheduled run (pg_cron Mon 30 Nov 16:10 UTC) on a weekday
-with fresh analyst changes; and, during pre-market, which session the snapshot's daily bar holds (it sets the Last session for the
+v739 shipped: the Returns group on Stock Selection (CLAUDE.md §9 v739). TipRanks sync (§9 OPS entry, Nov 28): 381 tickers; the
+hand-dispatched run at 10 s finished 380/381, 0 refused, 82 min; then set to 19 s between calls (job limit 300 min). Watch: the first
+scheduled run at 19 s (pg_cron Mon 30 Nov 16:10 UTC): done in ~140 min, write gaps ~22 s, 0 refusals; and, during pre-market, which session the snapshot's daily bar holds (it sets the Last session for the
 Returns group and every Last session column).
 
 ### v736, whole-day ATR (Nov 27 2026)

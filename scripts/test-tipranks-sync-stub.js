@@ -5,7 +5,7 @@
 // Preloaded with `node -r` before the REAL pipeline.js --tipranks-sync. Replaces fetch so nothing
 // leaves the sandbox, scripts TipRanks per ticker, and runs the sync's own waits 100x faster while recording
 // the delay the code ASKED for (that is what the spacing assertions read). Writes a report on exit.
-// Nov 28 2026: pacing x4 (10 s / 60 s / 240 s), watchlist funds skipped, list-only stocks added (TipRanks cache only).
+// Nov 28 2026: pacing 19 s / 120 s / 480 s (first 10 s / 60 s / 240 s), watchlist funds skipped, list-only stocks added (TipRanks cache only).
 // STUB_MODE=nolist makes the segmented_lists read fail; STUB_MODE=nouniverse makes the market_universe_full read fail.
 const fs = require('fs');
 const WATCH = ['AAA', 'EEE', 'FND1', 'GGG', 'BBB', 'HHH', 'CCC', 'FFF', 'DDD', 'FND2'];
@@ -21,9 +21,9 @@ if (process.argv[2] === '--check') {
     : mode === 'nouniverse' ? ['AAA', 'EEE', 'FND1', 'GGG', 'BBB', 'HHH', 'CCC', 'FFF', 'DDD', 'FND2', 'LST1', 'BRK.B', 'LST3', 'GGG', 'HHH']
     : ['AAA', 'EEE', 'GGG', 'BBB', 'HHH', 'CCC', 'FFF', 'DDD', 'LST1', 'BRK.B', 'LST3', 'GGG', 'HHH'];
   ok(JSON.stringify(trq) === JSON.stringify(want), 'TipRanks request order ' + trq.join(','));
-  const wantD = mode === 'nolist' ? [10000, 10000, 60000, 10000, 60000, 10000, 10000, 240000, 10000]
-    : mode === 'nouniverse' ? [10000, 10000, 10000, 60000, 10000, 60000, 10000, 10000, 10000, 10000, 10000, 10000, 240000, 10000]
-    : [10000, 10000, 60000, 10000, 60000, 10000, 10000, 10000, 10000, 10000, 240000, 10000];
+  const wantD = mode === 'nolist' ? [19000, 19000, 120000, 19000, 120000, 19000, 19000, 480000, 19000]
+    : mode === 'nouniverse' ? [19000, 19000, 19000, 120000, 19000, 120000, 19000, 19000, 19000, 19000, 19000, 19000, 480000, 19000]
+    : [19000, 19000, 120000, 19000, 120000, 19000, 19000, 19000, 19000, 19000, 480000, 19000];
   ok(JSON.stringify(R.delays) === JSON.stringify(wantD), 'delays ' + JSON.stringify(R.delays));
   const poly = [...new Set(R.ev.filter(e => e.kind === 'poly').map(e => e.tk))].sort();
   ok(JSON.stringify(poly) === JSON.stringify(WATCH.slice().sort()), 'Polygon = every watchlist ticker ' + poly.join(','));

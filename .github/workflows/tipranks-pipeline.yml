@@ -15,7 +15,8 @@ concurrency:
 jobs:
   tipranks:
     runs-on: ubuntu-latest
-    timeout-minutes: 120   # Nov 28 2026: ~85 min at 10 s between TipRanks calls (~13 s a ticker) for ~380 tickers (was 40 at 2.5 s)
+    timeout-minutes: 300   # Nov 28 2026: ~140 min at 19 s between TipRanks calls (~22 s a ticker) for ~380 tickers; room for refusal back-offs.
+                           # Under GitHub's 6 h job cap, and ends by 21:10 UTC at worst, before nrs-refresh (22:40). Public repo: minutes are free.
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

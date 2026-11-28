@@ -5738,15 +5738,16 @@ async function runTipRanksSync() {
 
   // ═══════════════════════════════════════════════════════════════════════
   // PHASE 2: TIPRANKS DATA (Smart Score, PT, B/H/S)
-  // Sequential, 10 s between calls (a quarter of the old 2.5 s pace, Nov 28 2026). Each call itself takes ~3 s, so a ticker
-  // takes ~13 s (measured on the first run: median 12.9 s between writes) and ~380 tickers ~85 min.
+  // Sequential, 19 s between calls (Nov 28 2026). Each call itself takes ~3 s, so a ticker takes ~22 s: one request every
+  // ~22 s against ~5.5 s at the old 2.5 s pace, a quarter of the request rate. ~380 tickers ~140 min.
+  // (10 s, the first step that day, measured a median 12.9 s between writes: only 2.4x slower, because of the ~3 s per call.)
   // ═══════════════════════════════════════════════════════════════════════
   console.log('\n--- Phase 2: TipRanks refresh ---');
   var PROXY_URL = 'https://tipranks-proxy.alcharles1980.workers.dev';
-  // Nov 28 2026 (user request): a quarter of the previous speed, every wait x4 (was 2.5 s / 15 s / 60 s).
-  var DELAY_MS = 10000;         // after a success or a 404
-  var FAIL_DELAY_MS = 60000;    // after a refusal: back off before asking again
-  var RETRY_WAIT_MS = 240000;   // refused tickers get one more pass after this
+  // Nov 28 2026 (user request): a quarter of the old request rate (was 2.5 s / 15 s / 60 s, then 10 s / 60 s / 240 s).
+  var DELAY_MS = 19000;         // after a success or a 404
+  var FAIL_DELAY_MS = 120000;   // after a refusal: back off before asking again
+  var RETRY_WAIT_MS = 480000;   // refused tickers get one more pass after this
   var success = 0, failed = 0, nocov = 0, retried = 0;
   var refused = [];
 
