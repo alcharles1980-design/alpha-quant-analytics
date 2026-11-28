@@ -1619,6 +1619,8 @@ shows a dash with "Needs 252 sessions before the last session (116 so far)" (9 c
   session return = Daily return on 350 of 350; dates = the true-range dates on every row; sorts desc / asc on 12-month, 5-day, Last session;
   definitions, plain-words box, no sideways scroll.
 - Fold suite (`ss_test739f.js`): 0 failures on phone, phone sideways, iPad, laptop (folded to the 12-month return on a phone).
+- **Live**, deployed v739 (commit `5568ddb`): column suite 0 failures at 390 px (16,422 checks); fold suite 0 failures on phone and
+  laptop; the recompute on the live page's rows 3,841 values, 0 mismatches.
 
 FULL SWEEP: app_v738 → app_v739, banner v739, package.json 7.3.9 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
@@ -1648,7 +1650,14 @@ Measured: the sync already asked for **285** watchlist tickers a day (240 with d
   stubbed, stopped at the first TipRanks request): "TipRanks tickers: 381 (241 watchlist, 44 watchlist funds skipped, 140 list-only
   stocks)", the same as SQL.
 
-**Cost:** ~40 more GitHub Actions minutes per weekday (~850 a month); `tipranks_cache` ~+140 rows (~10 MB; DB 354 MB of 500 MB).
+- **Live run** (dispatched by hand 28 Nov 07:06 UTC through `ops.dispatch_workflow`, 204; pipeline_status 1672): **380 of 381 ok, 0
+  refused, 1 not covered (PDNY, a watchlist ticker not in `market_universe_full`), 82 minutes** ("Polygon 285/285 · TipRanks 380/381
+  (140 list-only, 44 funds skipped; 0 fail, 1 no coverage, 0 recovered on retry)"). Gaps between `tipranks_cache` writes: none under 10 s,
+  median 12.9 s (the 10 s wait plus ~3 s per request), so the request rate is ~2.4x slower than before (one per ~5.5 s), not 4x.
+  **All 268 list stocks have TipRanks data** (128 before). Stock Selection's TipRanks read (20 names a request, anon 3 s limit): 268 rows,
+  slowest batch 0.7 s. No glance rows written for list-only stocks.
+
+**Cost:** ~55 more GitHub Actions minutes per weekday (~1,200 a month); `tipranks_cache` 258 → 397 rows, 18 → 24 MB (DB 359 MB of 500 MB).
 
 ### v738 — Stock Selection: Yahoo and TipRanks analyst groups (Nov 28 2026)
 

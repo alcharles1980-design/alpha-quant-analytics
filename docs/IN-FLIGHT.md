@@ -9,12 +9,12 @@ trust `git log` over it.
 
 ---
 
-## Status: SHIPPED, one watch item — Nov 28 2026 (v738, analyst groups; watch item from v736)
+## Status: SHIPPED, watch items — Nov 28 2026 (v739 Returns group; TipRanks sync)
 
-v738 shipped: Yahoo and TipRanks analyst groups on Stock Selection (CLAUDE.md §9 v738). TipRanks sync (Nov 28, §9 OPS entry): 10 s a
-call, 381 tickers (watchlist stocks + every ADV-list stock). Watch: the first full run (dispatched by hand Nov 28, then pg_cron Mon 30 Nov
-16:10 UTC) completes inside the 120-minute limit, with few refusals, and Stock Selection's TipRanks read (20 rows a request, anon 3 s
-limit) still loads with ~268 list stocks covered.
+v739 shipped: the Returns group on Stock Selection (CLAUDE.md §9 v739). TipRanks sync (§9 OPS entry, Nov 28): 10 s a call, 381 tickers;
+the hand-dispatched run finished 380/381, 0 refused, 82 min. Watch: the first scheduled run (pg_cron Mon 30 Nov 16:10 UTC) on a weekday
+with fresh analyst changes; and, during pre-market, which session the snapshot's daily bar holds (it sets the Last session for the
+Returns group and every Last session column).
 
 ### v736, whole-day ATR (Nov 27 2026)
 
