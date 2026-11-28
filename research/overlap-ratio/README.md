@@ -45,3 +45,21 @@ Checked against raw bars: SPY 27 Nov 719.61–729.15 vs 25 Nov 695.45–718.43 =
 **Not measured yet:** whether a high 20-day overlap or path ÷ range goes with better cycles bot returns (the per-stock reports in
 `cached_cycles_reports` could test it); path ÷ range on all 350 names and over more than 6 months; whole-day (4 am–8 pm) ranges
 instead of regular-session ones.
+
+## NVDA worked example (27 Nov 2026; `nvda_example.py`)
+
+NVDA fell 30% over the 20 sessions (close 213.66 on 29 Oct → 150.49 on 27 Nov).
+
+| | 20d | 10d | 5d | 3d | Wed 25 Nov | Fri 27 Nov |
+|---|---|---|---|---|---|---|
+| range overlap, regular session | 0.42 | 0.43 | 0.22 | 0.36 | 0.00 | 0.76 |
+| range overlap, whole day (4 am–8 pm, `wholeday_ranges`) | 0.56 | 0.57 | 0.42 | 0.60 | 0.18 | 0.61 |
+| path ÷ range, regular, 5-min | 3.75 | 3.62 | 3.89 | 4.08 | 4.10 | 3.97 |
+| path ÷ range, whole day, 5-min | 5.02 | 5.03 | 4.52 | 5.00 | 4.94 | 3.94 |
+| trend efficiency, closes | 0.36 | 0.16 | 0.06 | 0.86 | – | – |
+| Choppiness Index | 38.5 | 51.0 | 48.6 | 35.7 | – | – |
+
+Against the 350 names (20-day): regular overlap median 0.46 (NVDA 33rd percentile), whole-day median 0.55 (NVDA 60th);
+zero-overlap days in 20: NVDA 7 regular / 1 whole day, list average 3.8 / 1.2. Path ÷ range among the 60 most traded: p10 3.70,
+median 3.98, p90 4.30. Trend efficiency median 0.20 (p90 0.41); Choppiness Index median 48.3. The regular-session overlap from
+Alpaca bars equals the one from the night job's stored highs / lows (0.419 both).
