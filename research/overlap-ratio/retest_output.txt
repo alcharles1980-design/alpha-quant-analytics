@@ -1,0 +1,94 @@
+backfill 51014 rows 146 sessions 2026-05-01 2026-11-27 350 names
+tape-check misses (bar extreme not seen on the tape): 0
+CHECK 1 stored rows 8750 matched 8750 missing in backfill 0 differences by field {'reg_h': 0, 'reg_l': 0, 'c': 0, 'wd_h': 0, 'wd_l': 0, 'raw_h': 0, 'raw_l': 0}
+rows without an adjusted close 29 | factor != 1 on 832 rows
+CHECK 2 5-min rows 50985 | backfill rows with 5-min data 50985 of 51014 | 5-min high != raw_h: 57 | 5-min low != raw_l: 46 | regular 5-min high != reg_h: 495 | low != reg_l: 451
+ticker session_date     h5    raw_h
+  TSEM   2026-05-08 216.65 216.3100
+   MLM   2026-05-12 585.83 586.9632
+  AMGN   2026-05-15 336.74 336.4611
+   MDY   2026-05-15 665.23 665.1850
+  FOXA   2026-05-20  65.12  65.1100
+ n                            measure  persist  ex_atr     lo    hi  recent_half  earlier_half  pairs  names
+20        1 overlap, whole day (rule)    0.295   0.282  0.224 0.333        0.309         0.280      6    344
+20    1 overlap, whole day (raw bars)    0.280   0.279  0.208 0.342        0.293         0.266      6    344
+20           1 overlap, regular hours    0.460   0.459  0.411 0.524        0.477         0.444      6    343
+20     2 path/range, whole day (rule)    0.746   0.729  0.709 0.776        0.728         0.763      6    344
+20 2 path/range, whole day (raw bars)    0.806   0.764  0.781 0.827        0.792         0.821      6    344
+20        2 path/range, regular hours    0.263   0.244  0.181 0.377        0.307         0.219      6    343
+20    3 trend efficiency, 8 pm prices    0.048   0.053 -0.072 0.141       -0.011         0.107      6    344
+20      3 Choppiness Index, whole day   -0.032  -0.027 -0.152 0.065       -0.105         0.041      6    344
+20            control: whole-day ATR%    0.935   0.130  0.906 0.952        0.936         0.934      6    344
+20              control: regular ATR%    0.937   0.273  0.907 0.956        0.936         0.938      6    343
+10        1 overlap, whole day (rule)    0.137   0.130 -0.024 0.308        0.168         0.110     13    347
+10    1 overlap, whole day (raw bars)    0.124   0.126 -0.026 0.277        0.163         0.091     13    347
+10           1 overlap, regular hours    0.271   0.272  0.054 0.414        0.253         0.287     13    344
+10     2 path/range, whole day (rule)    0.617   0.602  0.548 0.668        0.602         0.630     13    347
+10 2 path/range, whole day (raw bars)    0.714   0.662  0.664 0.754        0.701         0.726     13    347
+10        2 path/range, regular hours    0.168   0.162  0.015 0.289        0.197         0.144     13    344
+10    3 trend efficiency, 8 pm prices    0.041   0.041 -0.132 0.168        0.038         0.044     13    347
+10      3 Choppiness Index, whole day   -0.038  -0.027 -0.246 0.114       -0.070        -0.010     13    347
+10            control: whole-day ATR%    0.914  -0.149  0.875 0.939        0.910         0.917     13    347
+10              control: regular ATR%    0.918  -0.101  0.881 0.936        0.916         0.920     13    344
+ 5        1 overlap, whole day (rule)    0.049   0.045 -0.098 0.230        0.059         0.040     27    345
+ 5    1 overlap, whole day (raw bars)    0.043   0.047 -0.086 0.216        0.053         0.034     27    345
+ 5           1 overlap, regular hours    0.145   0.147 -0.001 0.358        0.147         0.142     27    345
+ 5     2 path/range, whole day (rule)    0.459   0.456  0.272 0.578        0.453         0.465     27    345
+ 5 2 path/range, whole day (raw bars)    0.561   0.516  0.395 0.699        0.560         0.562     27    345
+ 5        2 path/range, regular hours    0.097   0.109 -0.154 0.305        0.119         0.076     27    345
+ 5    3 trend efficiency, 8 pm prices    0.012   0.010 -0.309 0.431        0.051        -0.024     27    345
+ 5      3 Choppiness Index, whole day    0.000  -0.001 -0.161 0.170        0.012        -0.010     27    345
+ 5            control: whole-day ATR%    0.890  -0.152  0.810 0.935        0.889         0.892     27    345
+ 5              control: regular ATR%    0.887   0.175  0.812 0.941        0.886         0.888     27    345
+ 3        1 overlap, whole day (rule)   -0.017  -0.008 -0.289 0.321       -0.007        -0.026     47    344
+ 3    1 overlap, whole day (raw bars)   -0.026  -0.012 -0.263 0.339       -0.016        -0.036     47    344
+ 3           1 overlap, regular hours    0.061   0.072 -0.206 0.582        0.064         0.059     47    344
+ 3     2 path/range, whole day (rule)    0.338   0.358  0.172 0.560        0.323         0.352     47    344
+ 3 2 path/range, whole day (raw bars)    0.430   0.411  0.276 0.613        0.418         0.442     47    344
+ 3        2 path/range, regular hours    0.081   0.110 -0.195 0.292        0.093         0.069     47    344
+ 3    3 trend efficiency, 8 pm prices    0.012   0.004 -0.192 0.303        0.034        -0.009     47    344
+ 3      3 Choppiness Index, whole day   -0.012  -0.008 -0.227 0.181        0.002        -0.026     47    344
+ 3            control: whole-day ATR%    0.857   0.246  0.790 0.919        0.858         0.856     47    344
+ 3              control: regular ATR%    0.853  -0.047  0.784 0.919        0.854         0.852     47    344
+day to day 1 overlap, whole day (rule) -0.106
+day to day 1 overlap, regular hours -0.041
+day to day 2 path/range, whole day (rule) 0.156
+day to day 2 path/range, regular hours 0.05
+day to day control: whole-day ATR% 0.774
+latest 20-day rank correlations, names 347
+        ovW   prW  effW  chopW  atrW   ovG   prG
+ovW    1.00 -0.08 -0.08   0.31  0.02  0.80 -0.08
+prW   -0.08  1.00  0.14  -0.14  0.21 -0.31  0.22
+effW  -0.08  0.14  1.00  -0.48  0.27 -0.16  0.01
+chopW  0.31 -0.14 -0.48   1.00 -0.11  0.29 -0.09
+atrW   0.02  0.21  0.27  -0.11  1.00 -0.24 -0.09
+ovG    0.80 -0.31 -0.16   0.29 -0.24  1.00 -0.14
+prG   -0.08  0.22  0.01  -0.09 -0.09 -0.14  1.00
+20-day spread 1 overlap, whole day (rule) p10/p50/p90 [0.47  0.547 0.631]
+20-day spread 2 path/range, whole day (rule) p10/p50/p90 [4.594 5.637 6.454]
+20-day spread 3 trend efficiency, 8 pm prices p10/p50/p90 [0.03  0.181 0.397]
+20-day spread 3 Choppiness Index, whole day p10/p50/p90 [0.408 0.507 0.604]
+NVDA 20/10/5/3, prev, last:
+  1 overlap, whole day (rule) [0.562 0.566 0.422 0.597] [0.177 0.613] 20-day percentile 59
+  2 path/range, whole day (rule) [5.139 5.178 4.803 5.476] [6.367 3.948] 20-day percentile 25
+  3 trend efficiency, 8 pm prices [0.333 0.17  0.075 1.   ] [] 20-day percentile 83
+  3 Choppiness Index, whole day [0.431 0.554 0.516 0.477] [] 20-day percentile 16
+latest 20-day rank corr with $ ADV: {'ovW': -0.06, 'prW': 0.38, 'prG': -0.05, 'ovG': -0.24, 'atrW': 0.17, 'ext': 0.5, 'adv': 1.0}
+latest 20-day rank corr with extended-hours share of trades: {'ovW': -0.11, 'prW': 0.56, 'prG': -0.01, 'ovG': -0.46, 'atrW': 0.62, 'ext': 1.0, 'adv': 0.5}
+extended-hours share of trades, 20-day p10/p50/p90 [0.003 0.012 0.086]
+20-day 1 overlap, whole day (rule): more traded half 0.302 | less traded half 0.284
+20-day 1 overlap, regular hours: more traded half 0.458 | less traded half 0.444
+20-day 2 path/range, whole day (rule): more traded half 0.577 | less traded half 0.785
+20-day 2 path/range, regular hours: more traded half 0.278 | less traded half 0.260
+5-day 1 overlap, whole day (rule): more traded half 0.038 | less traded half 0.056
+5-day 1 overlap, regular hours: more traded half 0.131 | less traded half 0.144
+5-day 2 path/range, whole day (rule): more traded half 0.290 | less traded half 0.510
+5-day 2 path/range, regular hours: more traded half 0.094 | less traded half 0.108
+20-day 1 overlap, whole day (rule): ex extended share 0.293 | ex extended share and ATR% 0.283
+20-day 1 overlap, regular hours: ex extended share 0.430 | ex extended share and ATR% 0.406
+20-day 2 path/range, whole day (rule): ex extended share 0.581 | ex extended share and ATR% 0.567
+20-day 2 path/range, regular hours: ex extended share 0.267 | ex extended share and ATR% 0.243
+5-day 1 overlap, whole day (rule): ex extended share 0.050 | ex extended share and ATR% 0.047
+5-day 1 overlap, regular hours: ex extended share 0.127 | ex extended share and ATR% 0.115
+5-day 2 path/range, whole day (rule): ex extended share 0.292 | ex extended share and ATR% 0.304
+5-day 2 path/range, regular hours: ex extended share 0.097 | ex extended share and ATR% 0.110

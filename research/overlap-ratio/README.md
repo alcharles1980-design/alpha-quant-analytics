@@ -84,3 +84,43 @@ the rule (high $152.50 at 04:01 ET), so path ÷ range reads 6.37 on the rule's r
 5 pairs of 20-session windows, 22 of 5-session): overlap 0.28 vs 0.43 (5-day 0.09 vs 0.17); path ÷ range 0.46 vs 0.42 (0.23 vs
 0.22); trend efficiency 0.09 vs 0.06; Choppiness Index −0.04 vs 0.02; ATR% 0.96 vs 0.96. Small sample: the rule-based whole-day
 overlap has only 25 stored sessions and was not tested for persistence.
+
+## Re-test on 350 names, 146 sessions, 4 am–8 pm (user, 28 Nov 05:37 ET: "Yes" to backfill and re-test)
+
+**Data, local only (nothing written to the database):** `backfill_wd.py` ran the night job's own `compute_session` (3 trades or $100k)
+for every session 1 May – 27 Nov 2026: 51,014 name-sessions, 69,560 Alpaca requests, 15.7M tape trades read, 0 tape-check misses.
+`fetch5.py`: 5-minute SIP bars (raw), 4:00–20:00, reduced per name-day (50,985). `zigzag.py`: the same bars, path counting only
+reversals of at least 0.1% / 0.25% / 0.5%. Analysis `retest.py` (output `retest_output.txt`) and `zig_test.py` (`zigzag_output.txt`).
+Prices put on one basis across splits with adjusted ÷ raw close.
+
+**Checks:** (1) the backfill equals the stored `wholeday_ranges` on all 8,750 rows of the 25 stored sessions, 0 differences in any of
+the 7 fields. (2) 5-minute 4 am–8 pm high / low = the backfill's raw extremes on 50,882 of 50,985 name-days; the 103 others, and the
+1% of regular-session highs / lows that differ from the daily bar, are the known daily-vs-minute-bar prints at the open and close
+(CLAUDE.md §5.9). (3) The zigzag at threshold 0 equals the 5-minute path on every name-day (max difference 1e-13).
+
+**Persistence** (Spearman between consecutive non-overlapping windows; 20-day = 6 pairs, 10-day 13, 5-day 27, 3-day 47; ~344 names):
+
+| measure | 20d | 10d | 5d | 3d | day to day | 20d ex ATR | 20d range over pairs |
+|---|---|---|---|---|---|---|---|
+| 1 overlap, 4 am–8 pm (rule) | 0.30 | 0.14 | 0.05 | −0.02 | −0.11 | 0.28 | 0.22–0.33 |
+| 1 overlap, regular hours | 0.46 | 0.27 | 0.15 | 0.06 | −0.04 | 0.46 | 0.41–0.52 |
+| **2 path ÷ range, 4 am–8 pm (rule)** | **0.75** | **0.62** | **0.46** | **0.34** | 0.16 | **0.73** | 0.71–0.78 |
+| 2 path ÷ range, regular hours | 0.26 | 0.17 | 0.10 | 0.08 | 0.05 | 0.24 | 0.18–0.38 |
+| 3 trend efficiency, 8 pm prices | 0.05 | 0.04 | 0.01 | 0.01 | – | 0.05 | −0.07–0.14 |
+| 3 Choppiness Index, 4 am–8 pm | −0.03 | −0.04 | 0.00 | −0.01 | – | −0.03 | −0.15–0.07 |
+| control: 4 am–8 pm ATR% | 0.94 | 0.91 | 0.89 | 0.86 | 0.77 | – | 0.91–0.95 |
+
+Option 2 holds in both halves of the period (0.73 recent, 0.76 earlier) and in both liquidity halves (0.58 more traded, 0.79 less).
+It rises with the share of a name's trades made outside regular hours (rank 0.56) and with $ ADV (0.38); with that share and ATR%
+both removed it is still 0.57 at 20 days (0.29 at 5). Options 1 and 2 measure different things (rank −0.08).
+
+**Is option 2 bid-ask bounce?** No, on this test. Counting only reversals of at least 0.1% leaves its independent part unchanged
+(0.57 → 0.57 at 20 days after removing extended share and ATR%); at 0.25% it is 0.46, at 0.5% 0.35. With a fixed % threshold the
+measure leans towards volatility (rank with ATR% 0.83 at 0.25%, 0.90 at 0.5%), and the number of 0.5% swings a day is almost ATR%
+itself (0.97). Persistence raw: 0.81 / 0.88 / 0.91 at 0.1 / 0.25 / 0.5%.
+
+**Spread (latest 20 days, 350 names):** overlap 0.47 / 0.55 / 0.63 (p10 / median / p90); path ÷ range 4.59 / 5.64 / 6.45;
+0.5% swings a day 3.7 / 8.7 / 27.1. **NVDA:** overlap 0.56 (59th percentile), path ÷ range 5.14 (25th), at 0.5% 3.52 (62nd),
+20.4 swings of 0.5%+ a day (80th); Wed 25 Nov 24, Fri 27 Nov (half day) 12. Trend efficiency 0.33 (83rd), Choppiness 43.1 (16th).
+
+**Not tested:** whether any of these goes with better cycles bot returns.
