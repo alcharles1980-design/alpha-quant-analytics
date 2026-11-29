@@ -12589,8 +12589,7 @@ function StockClassificationPage(p){
       var all=[],off=0,batch=[];
       do{
         var ph=getSbHeaders();ph['Range']=''+off+'-'+(off+999);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&select=ticker,price,market_cap,ticker_type,adv_dollars,osc_score,yz_vol,yz_vol_252d,yz_vol_63d,yz_pct_252d,yz_pct_63d,hurst_60d,autocorr_60d,adx_14d,atr_14d_dollar,atr_14d_pct,return_10d_pct,return_60d_pct,direction_10d,direction_60d,trend_r2_60d,trend_pattern,regime_vol,regime_trend,regime_label,regime_confidence,regime_source&order=osc_score.desc,ticker.asc',{headers:ph});
-        batch=pr.ok?await pr.json():[];
+        batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&select=ticker,price,market_cap,ticker_type,adv_dollars,osc_score,yz_vol,yz_vol_252d,yz_vol_63d,yz_pct_252d,yz_pct_63d,hurst_60d,autocorr_60d,adx_14d,atr_14d_dollar,atr_14d_pct,return_10d_pct,return_60d_pct,direction_10d,direction_60d,trend_r2_60d,trend_pattern,regime_vol,regime_trend,regime_label,regime_confidence,regime_source&order=osc_score.desc,ticker.asc',ph,'Screener read');
         for(var bi=0;bi<batch.length;bi++)all.push(batch[bi]);
         if(batch.length<1000)break;off+=1000;
       }while(off<10000);
@@ -27849,6 +27848,23 @@ function retryIfEmpty(rows,state,loadFn){
   setTimeout(function(){try{loadFn();}catch(e){}},2500);
   return true;
 }
+// One Range window of a PostgREST read (v741). Retries a failed window, then THROWS, so the page
+// shows an error instead of a short list. The old `pr.ok?await pr.json():[]` turned a failed second
+// window into "1,000 stocks" with no message (CLAUDE.md §5.1). A read past the last row is a 200 with
+// [] (checked), so the end of the data is never mistaken for a failure. 3 tries, 1.5 s and 4 s apart.
+async function sbPage(url,headers,what){
+  var last='';
+  for(var t=0;t<3;t++){
+    if(t)await new Promise(function(res){setTimeout(res,t===1?1500:4000);});
+    try{
+      var r=await fetch(url,{headers:headers});
+      if(r.ok)return await r.json();
+      last='HTTP '+r.status;
+      if(r.status>=400&&r.status<500&&r.status!==408&&r.status!==429)break;
+    }catch(e){last=(e&&e.message)||'network error';}
+  }
+  throw new Error((what||'Database read')+' failed for rows '+((headers&&headers.Range)||'')+' ('+last+'). Reload the page to try again.');
+}
 async function backfillMcap(rows,pgKey,setDataFn){
   if(!pgKey||!rows||!rows.length)return;
   var missing=[];
@@ -28035,8 +28051,7 @@ function OscillationScreenerPage(p){
       var allRows=[];var page=0;var pageSize=1000;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*pageSize)+'-'+((page+1)*pageSize-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,avg_osc_pct,avg_osc_dollar,osc_per_day,intraday_reversal_rate,reversal_pct,avg_vwap_crossings,autocorr_60d,hurst_60d,hurst,intraday_hurst,intraday_osc_ratio,osc_drift_ratio,atr_pct,yz_vol,adv_dollars,avg_up_osc_dollar,avg_dn_osc_dollar,session_metrics&scan_date=eq.'+sd+'&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,avg_osc_pct,avg_osc_dollar,osc_per_day,intraday_reversal_rate,reversal_pct,avg_vwap_crossings,autocorr_60d,hurst_60d,hurst,intraday_hurst,intraday_osc_ratio,osc_drift_ratio,atr_pct,yz_vol,adv_dollars,avg_up_osc_dollar,avg_dn_osc_dollar,session_metrics&scan_date=eq.'+sd+'&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var bi=0;bi<batch.length;bi++)allRows.push(batch[bi]);
         if(batch.length<pageSize)break;
@@ -30282,8 +30297,7 @@ function ATRScreenerPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,hourly_atr_profile&scan_date=eq.'+sd+'&hourly_atr_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,hourly_atr_profile&scan_date=eq.'+sd+'&hourly_atr_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -30355,7 +30369,7 @@ function ATRScreenerPage(p){
 
     <Cd glow={true}>
       <SectionHead title="Hourly ATR% Screener" sub="Filter stocks by minimum ATR% per hour (10-day average)" info="Shows the average hourly ATR% (high minus low as percentage of open price) for each trading hour across the last 10 days. Set minimum thresholds per hour to find stocks with enough volatility during your target trading windows."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with ATR data'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with ATR data'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No hourly ATR data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -30503,7 +30517,7 @@ function MinuteSwingScreenerPage(p){
   var pollProgress=function(){if(pollRef.current)clearInterval(pollRef.current);pollRef.current=setInterval(async function(){try{var r=await fetch(SB_URL+'/rest/v1/pipeline_status?mode=eq.screener&order=started_at.desc&limit=1',{headers:getSbHeaders()});var rows=r.ok?await r.json():[];if(rows.length){setPipeStatus(rows[0]);if(rows[0].status==='complete'||rows[0].status==='error'){clearInterval(pollRef.current);pollRef.current=null;if(rows[0].status==='complete')load();}}}catch(e){}},3000);};
   useEffect(function(){return function(){if(pollRef.current)clearInterval(pollRef.current);};},[]);
   var triggerScan=async function(){if(!p.ghToken){setErr('Add GitHub PAT in Settings');return;}setErr(null);setScanning(true);try{var r=await fetch('https://api.github.com/repos/alcharles1980-design/alpha-quant-analytics/actions/workflows/pipeline.yml/dispatches',{method:'POST',headers:{'Authorization':'Bearer '+p.ghToken,'Accept':'application/vnd.github.v3+json','Content-Type':'application/json'},body:JSON.stringify({ref:'main',inputs:{mode:'screener',tickers:'SP500'}})});if(r.status===204){pollProgress();setTimeout(function(){setScanning(false);},2000);}else{var d=await r.json();setErr('GitHub: '+(d.message||r.status));setScanning(false);}}catch(e){setErr('Trigger failed: '+e.message);setScanning(false);}};
-  var load=async function(){if(!SB_URL||!SB_KEY)return;setLoading(true);setErr(null);try{var rDate=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=scan_date,created_at&order=scan_date.desc,created_at.asc&limit=1',{headers:getSbHeaders()});var dateRows=rDate.ok?await rDate.json():[];if(!dateRows.length){setErr('No screener data.');setLoading(false);return;}var sd=dateRows[0].scan_date;setScanDate(sd);if(dateRows[0].created_at){var ct=new Date(dateRows[0].created_at);setScanTime(ct.toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}));}var allRows=[];var page=0;while(true){var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,minute_swing_profile&scan_date=eq.'+sd+'&minute_swing_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});var batch=pr.ok?await pr.json():[];if(!batch.length)break;for(var i=0;i<batch.length;i++){var row=batch[i];try{row._min=typeof row.minute_swing_profile==='string'?JSON.parse(row.minute_swing_profile):row.minute_swing_profile;}catch(e2){row._min={};}allRows.push(row);}if(batch.length<1000)break;page++;}if(retryIfEmpty(allRows,SCREENER_RETRY.minuteswing,load))return;setData(allRows);backfillMcap(allRows,p.pgKey,setData);}catch(e){setErr(e.message);}setLoading(false);};
+  var load=async function(){if(!SB_URL||!SB_KEY)return;setLoading(true);setErr(null);try{var rDate=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=scan_date,created_at&order=scan_date.desc,created_at.asc&limit=1',{headers:getSbHeaders()});var dateRows=rDate.ok?await rDate.json():[];if(!dateRows.length){setErr('No screener data.');setLoading(false);return;}var sd=dateRows[0].scan_date;setScanDate(sd);if(dateRows[0].created_at){var ct=new Date(dateRows[0].created_at);setScanTime(ct.toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}));}var allRows=[];var page=0;while(true){var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,minute_swing_profile&scan_date=eq.'+sd+'&minute_swing_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');if(!batch.length)break;for(var i=0;i<batch.length;i++){var row=batch[i];try{row._min=typeof row.minute_swing_profile==='string'?JSON.parse(row.minute_swing_profile):row.minute_swing_profile;}catch(e2){row._min={};}allRows.push(row);}if(batch.length<1000)break;page++;}if(retryIfEmpty(allRows,SCREENER_RETRY.minuteswing,load))return;setData(allRows);backfillMcap(allRows,p.pgKey,setData);}catch(e){setErr(e.message);}setLoading(false);};
   useEffect(function(){load();(async function(){try{var r=await fetch(SB_URL+'/rest/v1/pipeline_status?mode=eq.screener&order=started_at.desc&limit=1',{headers:getSbHeaders()});var rows=r.ok?await r.json():[];if(rows.length){setPipeStatus(rows[0]);if(rows[0].status==='running')pollProgress();}}catch(e){}})();},[]);
   var setHourFilter=function(h,val){var nf=Object.assign({},hourFilters);if(val==='')delete nf[h];else nf[h]=parseFloat(val);setHourFilters(nf);};
   var doSort=function(col){if(sortBy===col)setSortAsc(!sortAsc);else{setSortBy(col);setSortAsc(false);}};
@@ -30543,7 +30557,7 @@ function MinuteSwingScreenerPage(p){
         <span style={{fontSize:7,fontFamily:F,color:C.txtDim,fontWeight:600,display:'flex',alignItems:'center'}}>Avg Hours:</span>
         {[['rth','RTH (9:30-4)'],['all','All Hours (4-8)']].map(function(m){return <button key={m[0]} onClick={function(){setSessionMode(m[0]);}} style={{padding:'5px 10px',borderRadius:4,fontSize:8,fontFamily:F,fontWeight:600,cursor:'pointer',border:'1px solid '+(sessionMode===m[0]?C.gold+'66':C.border),background:sessionMode===m[0]?C.gold+'10':'transparent',color:sessionMode===m[0]?C.gold:C.txtDim}}>{m[1]}</button>;})}
       </div>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No minute swing data yet. Run a new scan.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}><button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button></div>}
       {pipeStatus&&<div style={{marginBottom:8,padding:'8px',background:C.bg,borderRadius:6,border:'1px solid '+(pipeStatus.status==='complete'?C.accent:pipeStatus.status==='error'?C.warn:C.purple)}}>
@@ -30695,8 +30709,7 @@ function SwingScreenerPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,hourly_swing_profile&scan_date=eq.'+sd+'&hourly_swing_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,hourly_swing_profile&scan_date=eq.'+sd+'&hourly_swing_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -30783,7 +30796,7 @@ function SwingScreenerPage(p){
               color:sessionMode===m[0]?C.gold:C.txtDim}}>{m[1]}</button>;
         })}
       </div>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with swing data'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with swing data'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No swing data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -30989,8 +31002,7 @@ function DailyLowSwingPage(p){
       var allRows=[];var pg=0;var gen=++loadGen.current;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(pg*1000)+'-'+((pg+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&daily_low_high_profile=not.is.null&select=ticker,price,market_cap,ticker_type,daily_low_high_profile&order=osc_score.desc.nullslast,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&daily_low_high_profile=not.is.null&select=ticker,price,market_cap,ticker_type,daily_low_high_profile&order=osc_score.desc.nullslast,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -31101,7 +31113,7 @@ function DailyLowSwingPage(p){
         </select>
         <span style={{fontSize:7,fontFamily:F,color:C.txtDim}}>Avg swing over the last {lookback} trading days</span>
       </div>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+scanDate+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+scanDate+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       <div style={{marginBottom:6}}>
         <input value={filter} onChange={function(e){setFilter(e.target.value.toUpperCase());setShowCount(200);}} style={Object.assign({},iS,{marginBottom:6})} placeholder="Search ticker..."/>
       </div>
@@ -31299,8 +31311,7 @@ function CloseHighScreenerPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,hourly_close_high_profile&scan_date=eq.'+sd+'&hourly_close_high_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,hourly_close_high_profile&scan_date=eq.'+sd+'&hourly_close_high_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -31362,7 +31373,7 @@ function CloseHighScreenerPage(p){
 
     <Cd glow={true}>
       <SectionHead title="Hour Close to Next Hour High %" sub="Filter by avg % swing from each hour's close to the next hour's high (10-day avg)" info="Measures the percentage change from one hour's closing price to the following hour's highest price. This captures how much upside exists from where price settled at the end of one hour to the peak of the next hour. More conservative than Low-to-High since the close is typically between the high and low, not at the extreme."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -31552,8 +31563,7 @@ function DailySwingScreenerPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,daily_close_high_profile&scan_date=eq.'+sd+'&daily_close_high_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,scan_date,daily_close_high_profile&scan_date=eq.'+sd+'&daily_close_high_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -31613,7 +31623,7 @@ function DailySwingScreenerPage(p){
 
     <Cd glow={true}>
       <SectionHead title="Previous Day Close to Next Day High %" sub="Filter by avg % swing from one day's close to the next day's high (~252-day sample)" info="Measures the percentage change from one trading day's closing price to the following trading day's highest price. Computed from daily OHLC bars across ~252 trading days (~1 year). Shows per day-of-week breakdown since some stocks may swing more on certain days."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -31814,8 +31824,7 @@ function DirBiasPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&directional_bias=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,days_sampled,scan_date,created_at,directional_bias&scan_date=eq.'+sd+'&directional_bias=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -31864,7 +31873,7 @@ function DirBiasPage(p){
 
     <Cd glow={true}>
       <SectionHead title="Directional Bias & Consecutive Day Streaks" sub="Win rate and streak analysis over ~1 year (252 trading days)" info="Win Rate = percentage of days the stock closes above its open. Avg Up/Down % = average magnitude of up and down days. Streak data shows how many consecutive days the stock tends to move in the same direction before reversing. Uses ~252 trading days of daily bars for statistical significance."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -32050,8 +32059,7 @@ function RecoveryPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&recovery_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,days_sampled,scan_date,created_at,recovery_profile,volume_profile&scan_date=eq.'+sd+'&recovery_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -32100,7 +32108,7 @@ function RecoveryPage(p){
 
     <Cd glow={true}>
       <SectionHead title="Recovery After Drop" sub="How stocks bounce after large down days (~1 year, 252 trading days)" info="Identifies stocks with strong mean-reversion after large drops. For each stock, finds all days where the close-to-close drop exceeded 1x ATR or 2x ATR, then measures the next day's open-to-close return. High bounce rate + high avg bounce = reliable recovery trade."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -32304,8 +32312,7 @@ function PullbackPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&pullback_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,days_sampled,scan_date,created_at,pullback_profile,volume_profile&scan_date=eq.'+sd+'&pullback_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -32354,7 +32361,7 @@ function PullbackPage(p){
 
     <Cd glow={true}>
       <SectionHead title="Pullback After Rally" sub="How stocks fade after large up days (~1 year, 252 trading days)" info="Identifies stocks that tend to pull back after large rallies. For each stock, finds all days where the close-to-close gain exceeded 1x ATR or 2x ATR, then measures the next day's open-to-close return. High fade rate = stock reliably gives back gains the next day."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks with data'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -32557,8 +32564,7 @@ function ZScorePage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&zscore_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,days_sampled,scan_date,created_at,zscore_profile,volume_profile&scan_date=eq.'+sd+'&zscore_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -32624,7 +32630,7 @@ function ZScorePage(p){
 
     <Cd glow={true}>
       <SectionHead title="Z-Score Scanner" sub="Current Z-scores with historical forward return backtest (~1 year)" info="Z-score measures how many standard deviations the current price is from its 20-day moving average. Negative Z = oversold (below average). Positive Z = overbought (above average). The backtest shows what historically happens after the stock reaches each Z-level."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -32836,8 +32842,7 @@ function SqueezePage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&squeeze_profile=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,days_sampled,scan_date,created_at,squeeze_profile&scan_date=eq.'+sd+'&squeeze_profile=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -32894,7 +32899,7 @@ function SqueezePage(p){
 
     <Cd glow={true}>
       <SectionHead title="Volatility Squeeze Scanner" sub="Find stocks where Bollinger Bands are contracting -- breakout imminent" info="A volatility squeeze occurs when Bollinger Band width contracts to its lowest levels. Like a coiled spring, compressed volatility tends to expand -- producing large directional moves. This tool finds stocks in a squeeze right now and shows how they historically break out."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -33086,8 +33091,7 @@ function RangePositionPage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?scan_date=eq.'+sd+'&range_position=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,ticker_type,osc_score,days_sampled,scan_date,created_at,range_position&scan_date=eq.'+sd+'&range_position=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -33137,7 +33141,7 @@ function RangePositionPage(p){
 
     <Cd glow={true}>
       <SectionHead title="52-Week Range Position" sub="Where each stock sits within its yearly high-low range with forward return backtest" info="Shows the current price as a percentile of the 52-week range (0% = at the low, 100% = at the high). Backtests historical forward returns when the stock was at its current position. Stocks near lows with high historical bounce rates are buy candidates."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -33315,9 +33319,8 @@ function ConfluencePage(p){
       if(dateRows[0].created_at){var ct=new Date(dateRows[0].created_at);setScanTime(ct.toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}));}
       var allRows=[];var page=0;
       while(true){
-        var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,zscore_profile,range_position,recovery_profile,pullback_profile,directional_bias,squeeze_profile,volume_profile&scan_date=eq.'+sd+'&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var ph=getSbHeaders();ph['Range']=''+(page*500)+'-'+((page+1)*500-1); // 500-row windows: 7 JSON columns, ~3.2 MB per 1,000 rows (v741)
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,zscore_profile,range_position,recovery_profile,pullback_profile,directional_bias,squeeze_profile,volume_profile&scan_date=eq.'+sd+'&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -33330,7 +33333,7 @@ function ConfluencePage(p){
           try{row._vp=typeof row.volume_profile==='string'?JSON.parse(row.volume_profile):row.volume_profile||{};}catch(e2){row._vp={};}
           allRows.push(row);
         }
-        if(batch.length<1000)break;
+        if(batch.length<500)break;
         page++;
       }
       if(retryIfEmpty(allRows,SCREENER_RETRY.confluence,load))return;
@@ -33401,7 +33404,7 @@ function ConfluencePage(p){
 
     <Cd glow={true}>
       <SectionHead title="Multi-Signal Confluence Scanner" sub="Stocks where multiple trading signals align simultaneously" info="Scans all 2,500 stocks and counts how many independent signals are active RIGHT NOW. More signals aligned = higher conviction trade. A stock that is Z-score oversold, near its 52-week low, has high bounce rate, short down streaks, AND is in a squeeze = maximum confluence."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -33594,8 +33597,7 @@ function VolRegimePage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,volatility_regime&scan_date=eq.'+sd+'&volatility_regime=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,volatility_regime&scan_date=eq.'+sd+'&volatility_regime=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -33648,7 +33650,7 @@ function VolRegimePage(p){
 
     <Cd glow={true}>
       <SectionHead title="Volatility Regime Classification" sub="Classifying each stock's current volatility state vs its own history (~252 days)" info="Each stock's 20-day rolling ATR is ranked against its full-year ATR distribution. This tells you whether the stock is in a period of unusually low or high volatility relative to itself, and whether volatility is expanding or contracting."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>
@@ -33825,8 +33827,7 @@ function HourlyRegimePage(p){
       var allRows=[];var page=0;
       while(true){
         var ph=getSbHeaders();ph['Range']=''+(page*1000)+'-'+((page+1)*1000-1);
-        var pr=await fetch(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,hourly_vol_regime&scan_date=eq.'+sd+'&hourly_vol_regime=not.is.null&order=osc_score.desc,ticker.asc',{headers:ph});
-        var batch=pr.ok?await pr.json():[];
+        var batch=await sbPage(SB_URL+'/rest/v1/cached_oscillation_screener?select=ticker,price,market_cap,hourly_vol_regime&scan_date=eq.'+sd+'&hourly_vol_regime=not.is.null&order=osc_score.desc,ticker.asc',ph,'Screener read');
         if(!batch.length)break;
         for(var i=0;i<batch.length;i++){
           var row=batch[i];
@@ -33882,7 +33883,7 @@ function HourlyRegimePage(p){
 
     <Cd glow={true}>
       <SectionHead title="Hourly Volatility Regimes" sub="Per-hour volatility vs 10-day baseline from 1-minute bars" info="For each of the 16 trading hours, compares the last day's ATR% against the 10-day average for that specific hour. Identifies which hours are running hotter or cooler than normal for each stock."/>
-      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}
+      {scanDate&&<div style={{display:'inline-block',background:C.accent+'26',border:'1px solid '+C.accent,borderRadius:4,padding:'2px 8px',fontSize:7,color:C.accent,fontFamily:F,fontWeight:700,marginBottom:8}}>{'SCAN: '+(scanTime||scanDate)+' | '+(data?data.length:0)+' stocks'}</div>}{err&&<div data-scr-err="1" style={{color:C.warn,fontSize:9,fontFamily:F,margin:'0 0 8px',padding:8,background:C.warnDim,borderRadius:6,border:'1px solid '+C.warn}}>{err}</div>}
       {data&&data.length===0&&<div style={{padding:10,background:C.warn+'1a',border:'1px solid '+C.warn,borderRadius:6,marginBottom:8,color:C.warn,fontSize:8,fontFamily:F}}>No data found. Run a new scan to populate.</div>}
       {p.ghToken&&<div style={{display:'flex',gap:6,marginBottom:8}}>
         <button onClick={triggerScan} disabled={scanning} style={{flex:1,border:'none',borderRadius:8,padding:'10px',fontFamily:F,fontSize:8,fontWeight:800,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',background:scanning?'linear-gradient(135deg,#00e5a0,#00c488)':'linear-gradient(135deg,#9d5cff,#6030c0)',color:scanning?C.bg:'#fff',transition:'all 0.2s'}}>{scanning?'\u2713 Scan Triggered!':'Run New Scan'}</button>

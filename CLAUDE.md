@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v740 · Nov 28 2026
+**Status at last update:** v741 · Nov 29 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -444,6 +444,13 @@ from the easiest case.
 
 **Universal rule: after any bulk fetch, verify DELIVERED == EXPECTED before consuming.** A
 count that merely looks reasonable is not evidence.
+
+**A wide read can pass the anon 3 s timeout, and a failed window is not the end of the data** (v741, Nov 29 2026). PostgREST builds
+the response JSON inside the SQL statement, so payload size counts toward `statement_timeout`: `select=*` on
+`cached_oscillation_screener` (19 JSON columns, 12.5 MB per 1,000 rows) took 1.5–6 s and failed with 57014 on cold reads, while the
+same rows with only the page's columns (0.4 MB) took 0.2–1 s. **Name the columns.** And a loop written `pr.ok?await pr.json():[]`
+turns a failed second window into a short list with no message ("1000 stocks"): retry the window, then throw (`sbPage`), and check the
+page actually renders its `err` (15 of 17 screener pages set it and never showed it).
 
 ### 5.1e Alpaca bars: `end` is INCLUSIVE, and bar `n` differs by venue (Jul 27 2026)
 
@@ -1531,7 +1538,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v740** (Nov 28 2026): Stock Selection gains a **Back and forth** group after Close → next-day high: **Back and forth (20 / 10 / 5 / 3 days), Previous day and Last session (dated), Relative**: how many times price walked across its own day's range, 4 am–8 pm in 5-minute steps ÷ the whole-day high − low, plus **0.5% / 1% / 1.5% / 2% swings a day (20 days)**. See the v740 entry. **v739** (Nov 28 2026): Stock Selection gains a **Returns** group after Moving averages: **12-month, 6-month, 3-month, 20-day, 10-day, 5-day, 3-day, Previous day and Last session return**, every return ending at the Last session's close (live while it trades). See the v739 entry. **v738** (Nov 28 2026): Stock Selection's analyst columns become two fold-up groups, **Yahoo analysts** and **TipRanks analysts**, each with **consensus, number of ratings, buy / hold / sell (count and share), average target, upside, lowest and highest target** (distance from Last on top, the target under it); upside is now measured from **Last**, not Close. See the v738 entry. **v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v741** (Nov 29 2026): the screener pages **read only the columns they show** (Directional Bias, Recovery, Pullback, Z-Score, Squeeze, Range Position read every column, 12.5 MB per 1,000 rows, and hit the 3 s timeout) and **report a failed read** instead of showing a short list. See the v741 entry. **v740** (Nov 28 2026): Stock Selection gains a **Back and forth** group after Close → next-day high: **Back and forth (20 / 10 / 5 / 3 days), Previous day and Last session (dated), Relative**: how many times price walked across its own day's range, 4 am–8 pm in 5-minute steps ÷ the whole-day high − low, plus **0.5% / 1% / 1.5% / 2% swings a day (20 days)**. See the v740 entry. **v739** (Nov 28 2026): Stock Selection gains a **Returns** group after Moving averages: **12-month, 6-month, 3-month, 20-day, 10-day, 5-day, 3-day, Previous day and Last session return**, every return ending at the Last session's close (live while it trades). See the v739 entry. **v738** (Nov 28 2026): Stock Selection's analyst columns become two fold-up groups, **Yahoo analysts** and **TipRanks analysts**, each with **consensus, number of ratings, buy / hold / sell (count and share), average target, upside, lowest and highest target** (distance from Last on top, the target under it); upside is now measured from **Last**, not Close. See the v738 entry. **v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1592,6 +1599,45 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v741 — Screener pages: read only their columns, and say so when a read fails (Nov 29 2026)
+
+**User report** (29 Nov, ~02:05 ET): "The page app isn't working. Check what's going on." Then "Go ahead" to both proposed fixes:
+re-run the screener, and have the screener pages fetch only the columns they show.
+
+**What was wrong (measured).**
+- Six pages (Directional Bias, Recovery, Pullback, Z-Score, Squeeze, Range Position) read `cached_oscillation_screener` with no
+  `select=`, so every column came back: **12.5 MB per 1,000 rows** (19 JSON columns), 1.5–6 s a window. PostgREST builds the JSON inside
+  the statement, so a cold read runs into the anon key's 3 s timeout (57014, HTTP 500): the pages failed on some loads and not others.
+- Every paging loop on the table read `pr.ok?await pr.json():[]`, so a failed second window ended the loop and the page showed
+  **"1000 stocks" with no message**. Caught live in the test: v740 Range Position, 500 on rows 1000-1999, "1000 stocks".
+- 15 of the 17 pages that read the table set `err` and **never rendered it**, so a failed read or "No screener data." showed nothing.
+- Separately, Friday's screener run (19:30–20:11 ET) saved **1,997 of 2,500**: the database froze at ~19:54 ET and the db-watchdog
+  Worker restarted it at 20:00:34 ET; 503 rows were lost to write timeouts (11 batch failures, 57014).
+
+**Changes (app only).**
+- The six pages name their columns: `ticker,price,market_cap,ticker_type,osc_score,days_sampled,scan_date,created_at` plus their JSON
+  column (Recovery, Pullback and Z-Score add `volume_profile`): **0.43–1.26 MB a window, 0.15–1.6 s**.
+- New `sbPage(url, headers, what)`: one Range window, retried twice (1.5 s, 4 s apart; not on other 4xx), then it throws "Screener read
+  failed for rows 1000-1999 (HTTP 500). Reload the page to try again." Used by all **17** paging reads of the table (the six, Oscillation
+  Screener, ATR, Minute / Hourly / Daily swing, Daily Low Swing, Close-High, Confluence, Volatility / Hourly regime, Stock Classification).
+  A read past the last row is a 200 with `[]` (checked), so the end of the data is never taken for a failure.
+- The 15 pages show their error under the SCAN line (the app's warn box). The "Run new scan" button's errors (e.g. "GitHub: Bad
+  credentials") now show too.
+- Confluence (7 JSON columns, 3.2 MB per 1,000 rows) reads 500 rows at a time (1.6 MB, 0.3–0.4 s).
+
+**Verified** (new build at the live origin, real data, writes blocked; live v740 on the same scan, `cmp741.js`, `err741.js`):
+- All 17 pages: **every rendered table row identical to v740**, same stock counts, 0 page errors. Confluence has no table: page text
+  identical (1,155 lines). Range Position compared against a v740 load that completed (the first one was the truncated one above).
+- Failure paths (500s intercepted): window failing every time → 3 tries, the message, no rows; failing once → retried, 1,997 stocks;
+  the same always-failing window on v740 → "1000 stocks", no message (the control). Confluence the same with 500-row windows.
+
+**The GitHub token (not an app change):** the 02:27 ET dispatch of the screener got **401 "Bad credentials"**: `app_config.github_pat`
+(saved 5 May) stopped working between 10:40 ET Sat and then. Every scheduled workflow dispatch fails until a new token is saved in
+Settings (§10). The screener was re-run from the workspace instead (`node pipeline.js --screener --tickers SP500`, keys passed through
+the environment), writing scan_date 2026-11-29.
+
+FULL SWEEP: app_v740 → app_v741, banner v741, package.json 7.4.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v740 — Stock Selection: a Back and forth group, with 0.5 / 1 / 1.5 / 2% swings (Nov 28 2026)
 
@@ -5646,6 +5692,16 @@ simulator changes only when the user asks).
 ---
 
 ## 10. Known open items
+
+> **NEW (Nov 29 2026) — the GitHub token in `app_config` is refused (401 "Bad credentials").** It worked at 10:40 ET Sat 28 Nov and
+> failed at 02:27 ET Sun 29 Nov; the alert fired (critical `workflow dispatch` row in `integrity_log`, phone push). **Every pg_cron
+> dispatch of a GitHub workflow fails until the user saves a new token in Settings** (fine-grained, `alpha-quant-analytics`, Actions:
+> read and write): yahoo-ratings, tipranks, screener, chop, sector-refresh, cycles, wholeday, nrs-refresh. Check after: the
+> `workflow_dispatch_log` query in §8y shows 204.
+>
+> **Sixth freeze: Fri 27 Nov 2026 ~19:54 ET** (00:54 UTC Sat), during the screener's save, not at the usual 02:21 UTC. `db_watchdog`
+> has no rows 19:54–20:09 ET; the db-watchdog Worker restarted the database at 20:00:34 ET by itself. The screener lost 503 of 2,500
+> rows to write timeouts; the Nov 29 re-run replaced the scan (v741 entry).
 
 > **RESOLVED (Nov 25 2026, v725; the user said yes to all three) — three decisions from the Stock Selection audit (v724).** Kept for
 > the measurements; what was done is in the v725 entry.
