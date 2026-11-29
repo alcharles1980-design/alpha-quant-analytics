@@ -5702,7 +5702,14 @@ simulator changes only when the user asks).
 > dispatch of a GitHub workflow fails until the user saves a new token in Settings** (fine-grained, `alpha-quant-analytics`, Actions:
 > read and write): yahoo-ratings, tipranks, screener, chop, sector-refresh, cycles, wholeday, nrs-refresh. Check after: the
 > `workflow_dispatch_log` query in §8y shows 204.
-> **The user chose the permanent fix (29 Nov, 03:01 ET): his own GitHub App for the scheduler.** Ready and waiting for him:
+> **FIXED 29 Nov 03:35 ET:** the user saved a new **fine-grained** token in Settings (93 chars, `alpha-quant-analytics` only, Actions:
+> read and write, **no expiration**: GitHub sends no `github-authentication-token-expiration` header). Checked from the database, the
+> token never leaving it: workflows list 200 (all 7 active); a dispatch to a branch that does not exist answered **422 "No ref found"**,
+> i.e. GitHub passed the Actions-write check and refused only the branch (no run); then a real `ops.dispatch_workflow('wholeday.yml')`
+> got **204** and run 46243406611 completed green (a no-op: every session already stored). The old token was a 40-character
+> **classic** token, saved 4 May; why it died (expired or deleted) is not known. It is still readable by anyone with the public key
+> through `get_app_client_keys`, like the new one (narrow scope limits the damage: it can start and cancel jobs on this repo only).
+> **Earlier the same night the user had chosen the permanent fix (03:01 ET), then the token route at 03:18 ET.** Staged and unused:
 > Edge Function `github-dispatch` (deployed, verify_jwt off, gated by `x-dispatch-secret` = `app_config.dispatch_secret`, made in
 > SQL and never shown; signs a 9-minute app JWT, swaps it for a 1-hour installation token limited to this repo and Actions: write,
 > starts only the five scheduled workflows, returns GitHub's status). Tested locally against a fake GitHub (9 cases) and, deployed,
