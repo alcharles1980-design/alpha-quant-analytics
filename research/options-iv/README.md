@@ -24,3 +24,15 @@ ATR20 9.37%; ATR20 ÷ daily HV20 over the year median 1.40 (p10 1.17, p90 1.67),
 of days, median ratio 1.03; mean absolute error IV30 7.4 pts, HV20 10.1, HV60 8.1; correlation IV30 0.24, HV20 −0.24. Without
 the last 6 weeks: IV 5.7 vs HV20 7.9. Latest: IV30 40.3% on 29 Oct against 127.5% realised (20 Nov −14.0%, 23 Nov +31.5%).
 One name, one year, overlapping windows.
+
+## Last 30 days and next 30 days (user, 28 Nov 19:04 ET; `window.py`, `window2.py`)
+
+**Last 22 sessions (28 Oct – 27 Nov):** the move priced the evening before (IV30 ÷ √252) held on 11 of 22 days (a normal day: 68%).
+Realised volatility 121.4% against IV30 56–57% on average (40.5% at the 27 Oct close); without 20 Nov (−14.0%, priced 3.4%) and
+23 Nov (+31.5%, priced 5.0%) realised 50.4%. On 18 Nov the whole curve fell ~15 points (27 Nov expiry 87.1% → 55.4%, 18 Dec
+65.6% → 51.3%), real in every expiry, before the 20 Nov fall.
+
+**Next 30 days, Friday close (150.49), 1 s.d. to each expiry close:** 4 Dec ±11.7% ($132.86–168.12), 11 Dec ±14.9%, 18 Dec ±16.8%,
+24 Dec ±18.1% ($123.21–177.77), 31 Dec ±19.5%; HV20 would say ±35.0% to 24 Dec, HV60 ±21.1%. Priced daily move by stretch
+(forward variance, Alpaca calendar sessions): to 4 Dec 5.24% ($7.89), to 11 Dec 4.11%, to 18 Dec 3.49%, to 24 Dec 3.40%, to 31 Dec
+3.54%. Nov 20 and 23 leave ATR20 on 21 and 22 Dec.
