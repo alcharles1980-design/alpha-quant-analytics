@@ -6032,6 +6032,81 @@ function SourcePage(p){
     </CollapseStage>
   </div>;
 }
+// ── Saved keys (v742): check a key before it is saved, show the database's answer, read it back ──
+// The same formats as the database guard ops.app_config_validate (docs/sql/2026-11-29-app-config-validate.sql).
+var APPKEY_FMT={
+  alpaca_key:{re:/^(AK|PK|CK)[A-Z0-9]{14,40}$/,want:'an Alpaca key ID (PK or AK, then capital letters and digits)'},
+  alpaca_secret:{re:/^[A-Za-z0-9]{32,64}$/,want:'an Alpaca secret (32 to 64 letters and digits)'},
+  github_pat:{re:/^(github_pat_[A-Za-z0-9_]{60,120}|ghp_[A-Za-z0-9]{36})$/,want:'a GitHub token (github_pat_... or ghp_...)'}
+};
+var APPKEY_NAME={alpaca_key:'Alpaca key',alpaca_secret:'Alpaca secret',github_pat:'GitHub token'};
+function appKeyFormatError(k,v){
+  var nm=APPKEY_NAME[k]||k;
+  if(!v||!v.replace(/\s/g,''))return 'Not saved: the '+nm+' is empty.';
+  if(/\s/.test(v))return 'Not saved: the '+nm+' contains a space or line break. Paste it again without them.';
+  var f=APPKEY_FMT[k];
+  if(f&&!f.re.test(v))return 'Not saved: that does not look like '+f.want+' ('+v.length+' characters).';
+  return '';
+}
+async function appKeySave(k,v){
+  try{
+    var r=await fetch(SB_URL+'/rest/v1/rpc/set_app_client_key',{method:'POST',headers:Object.assign({},getSbHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({p_key:k,p_value:v})});
+    if(r.ok)return {ok:true};
+    var m='';try{var j=await r.json();m=(j&&j.message)||'';}catch(e){}
+    return {ok:false,msg:m?(/^Not saved/.test(m)?m:'Not saved: '+m):'Not saved: the database answered HTTP '+r.status+'.'};
+  }catch(e){return {ok:false,msg:'Not saved: could not reach the database ('+((e&&e.message)||'network error')+').'};}
+}
+async function appKeysRead(){
+  try{
+    var r=await fetch(SB_URL+'/rest/v1/rpc/get_app_client_keys',{method:'POST',headers:Object.assign({},getSbHeaders(),{'Content-Type':'application/json'}),body:'{}'});
+    if(!r.ok)return {ok:false};
+    var d=await r.json(),o={};
+    (Array.isArray(d)?d:[]).forEach(function(x){if(x&&x.key)o[x.key]=x.value;});
+    return {ok:true,keys:o};
+  }catch(e){return {ok:false};}
+}
+var AQA_GH_ACTIONS='https://api.github.com/repos/alcharles1980-design/alpha-quant-analytics/actions';
+// Proves the token can read AND start this repo's workflows without starting one: a dispatch to a branch that
+// does not exist is refused with 422 only after GitHub has passed the Actions-write check (403 without it).
+async function appKeyCheckGh(t){
+  var H={'Authorization':'Bearer '+t,'Accept':'application/vnd.github+json'};
+  var r,d;
+  try{r=await fetch(AQA_GH_ACTIONS+'/workflows?per_page=100',{headers:H});}
+  catch(e){return {ok:false,msg:'Not saved: could not reach GitHub to check the token ('+((e&&e.message)||'network error')+').'};}
+  if(r.status===401)return {ok:false,msg:'Not saved: GitHub refused this token (401 Bad credentials). It is mistyped, expired or deleted.'};
+  if(r.status===403||r.status===404)return {ok:false,msg:'Not saved: this token cannot see the Actions of alpha-quant-analytics (HTTP '+r.status+'). Give it that repository with Actions: read and write.'};
+  if(!r.ok)return {ok:false,msg:'Not saved: GitHub answered HTTP '+r.status+' when checking the token.'};
+  var exp=null;try{exp=r.headers.get('github-authentication-token-expiration');}catch(e){}
+  try{d=await r.json();}catch(e){d=null;}
+  var wf=(d&&d.workflows)||[];
+  var w1=wf.filter(function(w){return w&&w.state==='active';})[0]||wf[0];
+  if(!w1)return {ok:false,msg:'Not saved: GitHub listed no workflows for alpha-quant-analytics with this token.'};
+  var w;
+  try{w=await fetch(AQA_GH_ACTIONS+'/workflows/'+w1.id+'/dispatches',{method:'POST',headers:Object.assign({},H,{'Content-Type':'application/json'}),body:JSON.stringify({ref:'aqa-token-check-no-such-branch'})});}
+  catch(e){return {ok:false,msg:'Not saved: could not reach GitHub to check the token ('+((e&&e.message)||'network error')+').'};}
+  if(w.status===403||w.status===404)return {ok:false,msg:'Not saved: this token can read the workflows but cannot start them (HTTP '+w.status+'). It needs Actions: read and write.'};
+  if(w.status!==422&&w.status!==204)return {ok:false,msg:'Not saved: GitHub answered HTTP '+w.status+' when checking that the token can start workflows.'};
+  return {ok:true,msg:'GitHub accepts it: it can read and start the '+wf.length+' workflow'+(wf.length===1?'':'s')+' of alpha-quant-analytics'+(exp?' (expires '+exp+')':'')+'.'};
+}
+async function appKeyCheckAlp(k,sc){
+  var r;
+  try{r=await fetch('https://alpaca-proxy.alcharles1980.workers.dev',{headers:{'APCA-API-KEY-ID':k,'APCA-API-SECRET-KEY':sc,'X-Alpaca-Path':'/v2/stocks/AAPL/trades/latest?feed=sip','X-Alpaca-Base':'data'}});}
+  catch(e){return {ok:false,msg:'Not saved: could not reach Alpaca to check the keys ('+((e&&e.message)||'network error')+').'};}
+  var txt='';try{txt=await r.text();}catch(e){}
+  if(r.status===401)return {ok:false,msg:'Not saved: Alpaca refused this key and secret (401). One of them is mistyped, or the pair was regenerated.'};
+  if(r.status===403)return {ok:false,msg:/subscription|permit/i.test(txt)?'Not saved: Alpaca accepts this pair but it cannot read the full market feed (SIP). The app needs the Algo Trader Plus key.':'Not saved: Alpaca refused this key and secret (403).'};
+  if(!r.ok)return {ok:false,msg:'Not saved: Alpaca answered HTTP '+r.status+' when checking the keys.'};
+  var d=null;try{d=JSON.parse(txt);}catch(e){}
+  var t=d&&d.trade;
+  if(!t||!(t.p>0))return {ok:false,msg:'Not saved: Alpaca answered, but without a trade for AAPL on the full feed.'};
+  return {ok:true,msg:'Alpaca accepts it: latest AAPL trade $'+Number(t.p).toFixed(2)+' on the full feed (SIP).'};
+}
+function appKeyEtNow(){try{return new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit'})+' ET';}catch(e){return '';}}
+function AppKeyMsg(p){
+  if(!p.m)return null;
+  var col=p.m.k==='ok'?C.accent:(p.m.k==='err'?C.warn:C.gold);
+  return <div data-key-msg={p.id} data-key-kind={p.m.k} style={{marginTop:8,color:col,fontSize:9,fontFamily:F,padding:8,background:C.bg,borderRadius:6,border:'1px solid '+col+'60',lineHeight:1.5}}>{p.m.t}</div>;
+}
 function SettingsPage(p){
   var ks=useState(p.apiKey),key=ks[0],setKey=ks[1];
   var ss=useState(false),saved=ss[0],setSaved=ss[1];
@@ -6039,17 +6114,60 @@ function SettingsPage(p){
   var usk=useState(p.sbKey),sKey=usk[0],setSKey=usk[1];
   var ss2=useState(false),savedSb=ss2[0],setSavedSb=ss2[1];
   var gs=useState(p.ghToken||''),ghTok=gs[0],setGhTok=gs[1];
-  var gs2=useState(false),savedGh=gs2[0],setSavedGh=gs2[1];
+  var gs2=useState(null),ghMsg=gs2[0],setGhMsg=gs2[1];
+  var gs3=useState(false),ghBusy=gs3[0],setGhBusy=gs3[1];
   var as1=useState(p.alpKey||''),alpK=as1[0],setAlpK=as1[1];
   var as2=useState(p.alpSecret||''),alpS=as2[0],setAlpS=as2[1];
-  var as3=useState(false),savedAlp=as3[0],setSavedAlp=as3[1];
+  var as3=useState(null),alpMsg=as3[0],setAlpMsg=as3[1];
+  var as4=useState(false),alpBusy=as4[0],setAlpBusy=as4[1];
   var pSt=useState([]),runs=pSt[0],setRuns=pSt[1];
   var cMs=useState(''),cancelMsg=cMs[0],setCancelMsg=cMs[1];
   var cBs=useState(false),cancelling=cBs[0],setCancelling=cBs[1];
   var savePg=function(){p.onSave(key);setSaved(true);setTimeout(function(){setSaved(false);},2000);};
   var saveSb=function(){p.onSaveSb(sUrl,sKey);setSavedSb(true);setTimeout(function(){setSavedSb(false);},2000);};
-  var saveGh=function(){p.onSaveGh(ghTok);setSavedGh(true);setTimeout(function(){setSavedGh(false);},2000);};
-  var saveAlp=function(){p.onSaveAlp(alpK,alpS);setSavedAlp(true);setTimeout(function(){setSavedAlp(false);},2000);};
+  // v742: check the format, then the key itself (GitHub / Alpaca), then save, then read it back. The app only
+  // starts using a key once the database holds it; any refusal is shown and the old key stays in use.
+  var saveGh=async function(){
+    if(ghBusy)return;
+    var t=(ghTok||'').trim();setGhTok(t);
+    var fe=appKeyFormatError('github_pat',t);if(fe){setGhMsg({k:'err',t:fe});return;}
+    setGhBusy(true);setGhMsg({k:'prog',t:'Checking the token with GitHub...'});
+    try{
+      var c=await appKeyCheckGh(t);
+      if(!c.ok){setGhMsg({k:'err',t:c.msg+' The saved token is unchanged.'});return;}
+      var cur=await appKeysRead();
+      if(cur.ok&&cur.keys.github_pat===t){p.onSaveGh(t);setGhMsg({k:'ok',t:'Unchanged: this is the token already saved. '+c.msg});return;}
+      setGhMsg({k:'prog',t:'Saving...'});
+      var sv=await appKeySave('github_pat',t);
+      if(!sv.ok){setGhMsg({k:'err',t:sv.msg+' The saved token is unchanged.'});return;}
+      var rb=await appKeysRead();
+      if(!rb.ok||rb.keys.github_pat!==t){setGhMsg({k:'err',t:'Saved, but reading it back did not return the same token. Press Save again before relying on it.'});return;}
+      p.onSaveGh(t);
+      setGhMsg({k:'ok',t:'Saved and read back at '+appKeyEtNow()+'. '+c.msg+' The previous token is kept in the history and can be restored.'});
+    }finally{setGhBusy(false);}
+  };
+  var saveAlp=async function(){
+    if(alpBusy)return;
+    var k=(alpK||'').trim(),sc=(alpS||'').trim();setAlpK(k);setAlpS(sc);
+    var fe=appKeyFormatError('alpaca_key',k)||appKeyFormatError('alpaca_secret',sc);if(fe){setAlpMsg({k:'err',t:fe});return;}
+    setAlpBusy(true);setAlpMsg({k:'prog',t:'Checking the key and secret with Alpaca...'});
+    try{
+      var c=await appKeyCheckAlp(k,sc);
+      if(!c.ok){setAlpMsg({k:'err',t:c.msg+' The saved keys are unchanged.'});return;}
+      var cur=await appKeysRead();
+      var chK=!(cur.ok&&cur.keys.alpaca_key===k),chS=!(cur.ok&&cur.keys.alpaca_secret===sc);
+      if(!chK&&!chS){p.onSaveAlp(k,sc);setAlpMsg({k:'ok',t:'Unchanged: these are the keys already saved. '+c.msg});return;}
+      setAlpMsg({k:'prog',t:'Saving...'});
+      var s1=chK?await appKeySave('alpaca_key',k):{ok:true};
+      if(!s1.ok){setAlpMsg({k:'err',t:s1.msg+' The saved keys are unchanged.'});return;}
+      var s2=chS?await appKeySave('alpaca_secret',sc):{ok:true};
+      if(!s2.ok){setAlpMsg({k:'err',t:(chK?'The key was saved but the secret was not, so the saved pair no longer matches. ':'')+s2.msg+(chK?' Press Save again, or restore the previous pair from the history.':' The saved keys are unchanged.')});return;}
+      var rb=await appKeysRead();
+      if(!rb.ok||rb.keys.alpaca_key!==k||rb.keys.alpaca_secret!==sc){setAlpMsg({k:'err',t:'Saved, but reading them back did not return the same keys. Press Save again before relying on them.'});return;}
+      p.onSaveAlp(k,sc);
+      setAlpMsg({k:'ok',t:'Saved and read back at '+appKeyEtNow()+' ('+(chK&&chS?'key and secret':chK?'key':'secret')+'). '+c.msg+' The previous keys are kept in the history and can be restored.'});
+    }finally{setAlpBusy(false);}
+  };
   var clearSb=function(){setSUrl('');setSKey('');p.onSaveSb('','');};
 
   var loadRuns=async function(){
@@ -6126,16 +6244,17 @@ function SettingsPage(p){
       <button onClick={savePg} style={Object.assign({},bB,{background:saved?C.accent:'linear-gradient(135deg,#00e5a0,#00c488)',color:C.bg})}>{saved?'Saved!':'Save Polygon Key'}</button>
     </Cd>
     <Cd>
-      <SectionHead title="Alpaca Markets API" sub="Market data source for trade ticks" info="Your Alpaca API key and secret are used to fetch historical trade data from Alpaca's market data API. Keys stored in browser only. PK* keys use paper trading credentials but access the same market data."/>
+      <SectionHead title="Alpaca Markets API" sub="Market data source for trade ticks" info="The Alpaca key and secret are saved in the database and used by every device and the nightly jobs. Save checks the pair with Alpaca first (a full-feed AAPL trade) and refuses an empty, mistyped or refused pair; the old pair stays in use. PK* keys use paper trading credentials but access the same market data."/>
       <div style={{marginBottom:8,marginTop:10}}>
         <label style={lS}>API Key</label>
-        <input type="password" value={alpK} onChange={function(e){setAlpK(e.target.value);}} placeholder="PK..." style={iS}/>
+        <input type="password" data-key-input="alpaca_key" value={alpK} onChange={function(e){setAlpK(e.target.value);setAlpMsg(null);}} placeholder="PK..." style={iS} autoComplete="off" autoCorrect="off" spellCheck="false"/>
       </div>
       <div style={{marginBottom:12}}>
         <label style={lS}>API Secret</label>
-        <input type="password" value={alpS} onChange={function(e){setAlpS(e.target.value);}} placeholder="Enter your Alpaca secret key" style={iS}/>
+        <input type="password" data-key-input="alpaca_secret" value={alpS} onChange={function(e){setAlpS(e.target.value);setAlpMsg(null);}} placeholder="Enter your Alpaca secret key" style={iS} autoComplete="off" autoCorrect="off" spellCheck="false"/>
       </div>
-      <button onClick={saveAlp} style={Object.assign({},bB,{background:savedAlp?C.accent:'linear-gradient(135deg,#ffb020,#e09000)',color:savedAlp?C.bg:'#000'})}>{savedAlp?'Saved!':'Save Alpaca Keys'}</button>
+      <button data-key-save="alp" onClick={saveAlp} disabled={alpBusy} style={Object.assign({},bB,{background:alpBusy?C.bgInput:'linear-gradient(135deg,#ffb020,#e09000)',color:alpBusy?C.txtDim:'#000'})}>{alpBusy?'Checking...':'Check and save Alpaca keys'}</button>
+      <AppKeyMsg id="alp" m={alpMsg}/>
     </Cd>
     <Cd>
       <SectionHead title="Supabase Database" sub="Cache layer for computed analysis results" info="Supabase stores your computed analysis results so repeat queries load instantly. The URL and anon key connect directly to your Supabase project. No raw trade data is stored — only cycle counts and hourly aggregates."/>
@@ -6154,12 +6273,13 @@ function SettingsPage(p){
       {(!sUrl||!sKey)&&<div style={{marginTop:8,color:C.gold,fontSize:9,fontFamily:F}}>Caching disabled. Analysis will fetch from Polygon every time.</div>}
     </Cd>
     <Cd>
-      <SectionHead title="GitHub Pipeline" sub="Trigger automated pipelines from the app" info="A GitHub Personal Access Token with 'actions' scope lets you trigger the nightly and hourly pipelines directly from this app. Create one at github.com > Settings > Developer settings > Personal access tokens > Fine-grained tokens. Select your repo and grant Actions read/write permission."/>
+      <SectionHead title="GitHub Pipeline" sub="Trigger automated pipelines from the app" info="A fine-grained GitHub token for alpha-quant-analytics with Actions: read and write. The database uses it every night to start the scheduled jobs, and the app uses it for Run new scan and Cancel. Save checks it with GitHub first (it must be able to read and start this repository's workflows; no job is started) and refuses an empty, mistyped or refused token; the old one stays in use. Create one at github.com > Settings > Developer settings > Personal access tokens > Fine-grained tokens."/>
       <div style={{marginBottom:12,marginTop:10}}>
         <label style={lS}>Personal Access Token</label>
-        <input type="text" value={ghTok} onChange={function(e){setGhTok(e.target.value.trim());}} placeholder="Paste token here" style={Object.assign({},iS,{fontSize:8})} autoComplete="off" autoCorrect="off" spellCheck="false"/>
+        <input type="password" data-key-input="github_pat" value={ghTok} onChange={function(e){setGhTok(e.target.value.trim());setGhMsg(null);}} placeholder="Paste token here" style={Object.assign({},iS,{fontSize:8})} autoComplete="off" autoCorrect="off" spellCheck="false"/>
       </div>
-      <button onClick={saveGh} style={Object.assign({},bB,{background:savedGh?C.accent:'linear-gradient(135deg,#9d5cff,#6030c0)',color:savedGh?C.bg:'#fff'})}>{savedGh?'Saved!':'Save GitHub Token'}</button>
+      <button data-key-save="gh" onClick={saveGh} disabled={ghBusy} style={Object.assign({},bB,{background:ghBusy?C.bgInput:'linear-gradient(135deg,#9d5cff,#6030c0)',color:ghBusy?C.txtDim:'#fff'})}>{ghBusy?'Checking...':'Check and save GitHub token'}</button>
+      <AppKeyMsg id="gh" m={ghMsg}/>
       {!ghTok&&<div style={{marginTop:8,color:C.gold,fontSize:9,fontFamily:F}}>Pipeline triggers disabled. Pipelines still run automatically via cron schedule.</div>}
     </Cd>
   </div>;
@@ -13212,14 +13332,18 @@ function AlertingSystemPage(p){
   };
   var saveTwilio=function(){
     setBusy(true);setMsg('');
-    var put=function(k,v){return rpc('set_app_client_key',{p_key:k,p_value:v});};
+    // v742: rpc() turns a refusal into null, so this showed "saved" while set_app_client_key refused every
+    // twilio_* key (it accepts only the Alpaca and GitHub keys). Read the answer and show the refusal.
+    var put=function(k,v){return fetch(SB_URL+'/rest/v1/rpc/set_app_client_key',{method:'POST',
+      headers:Object.assign({},getSbHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({p_key:k,p_value:v})})
+      .then(function(r){if(r.ok)return true;return r.json().catch(function(){return {};}).then(function(j){throw new Error((j&&j.message)||('HTTP '+r.status));});});};
     Promise.all([
       twSid.trim()?put('twilio_sid',twSid.trim()):Promise.resolve(),
       twTok.trim()?put('twilio_token',twTok.trim()):Promise.resolve(),
       twFrom.trim()?put('twilio_from',twFrom.trim()):Promise.resolve(),
       twSmsFrom.trim()?put('twilio_sms_from',twSmsFrom.trim()):Promise.resolve()
     ]).then(function(){setMsg('Twilio credentials saved');setTwSid('');setTwTok('');setBusy(false);})
-     .catch(function(){setMsg('failed');setBusy(false);});
+     .catch(function(e){setMsg('Twilio credentials were not saved: '+((e&&e.message)||'error')+'.');setBusy(false);});
   };
 
   var card={background:C.bgCard,border:'1px solid '+C.border,borderRadius:10,padding:14,marginBottom:12};
@@ -41770,7 +41894,7 @@ function App(){
     {page==='dbmanage'&&<DbManagePage onBack={function(){setPage('main');}}/>}
     {page==='source'&&<SourcePage onBack={function(){setPage('main');}}/>}
     {page==='alerting'&&<AlertingSystemPage onBack={function(){setPage('home');}}/>}
-    {page==='settings'&&<SettingsPage apiKey={pgKey} sbUrl={sbUrl} sbKey={sbKey} ghToken={ghToken} alpKey={alpKey} alpSecret={alpSecret} onSave={function(k){setPgKey(k);}} onSaveSb={function(u,k){setSbUrl(u);setSbKey(k);SB_URL=u;SB_KEY=k;}} onSaveGh={function(t){setGhToken(t);var uh=Object.assign({},getSbHeaders(),{'Prefer':'resolution=merge-duplicates,return=minimal'});fetch(SB_URL+'/rest/v1/rpc/set_app_client_key',{method:'POST',headers:Object.assign({},getSbHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({p_key:'github_pat',p_value:t})}).catch(function(){});}} onSaveAlp={function(k,s){setAlpKey(k);setAlpSecret(s);var uh=Object.assign({},getSbHeaders(),{'Prefer':'resolution=merge-duplicates,return=minimal'});fetch(SB_URL+'/rest/v1/rpc/set_app_client_key',{method:'POST',headers:Object.assign({},getSbHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({p_key:'alpaca_key',p_value:k})}).catch(function(){});fetch(SB_URL+'/rest/v1/rpc/set_app_client_key',{method:'POST',headers:Object.assign({},getSbHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({p_key:'alpaca_secret',p_value:s})}).catch(function(){});}} onBack={function(){setPage('main');}}/>}
+    {page==='settings'&&<SettingsPage apiKey={pgKey} sbUrl={sbUrl} sbKey={sbKey} ghToken={ghToken} alpKey={alpKey} alpSecret={alpSecret} onSave={function(k){setPgKey(k);}} onSaveSb={function(u,k){setSbUrl(u);setSbKey(k);SB_URL=u;SB_KEY=k;}} onSaveGh={function(t){setGhToken(t);}} onSaveAlp={function(k,s){setAlpKey(k);setAlpSecret(s);}} onBack={function(){setPage('main');}}/>}
     {page==='logic'&&<LogicPage onBack={function(){setPage('main');}}/>}
     {page==='main'&&<div>
       {!pgKey&&<Cd style={{borderColor:C.warn}}><div style={{color:C.warn,fontSize:11,fontFamily:F,textAlign:'center'}}>No API key. Tap menu → Settings.</div></Cd>}
