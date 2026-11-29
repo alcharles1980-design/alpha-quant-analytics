@@ -1650,6 +1650,8 @@ mismatch, key saved but secret refused, new token and new pair saved and read ba
 probe failures on the first run were the probe (a mock store carried a token over between cases; the time reads "04:38 AM ET"; the Twilio
 regex hit the section heading). Afterwards `ops.app_config_history` 0 rows and the last key change still 03:35 ET.
 - GitHub sends no `github-authentication-token-expiration` header for this token (no expiry), so the page shows no expiry date.
+- **Live**, deployed v742 (commit `0b869ba`): the same suite on the live site 18 of 18, 0 page errors; afterwards 0 history rows, last key
+  change still 03:35 ET (nothing written).
 
 FULL SWEEP: app_v741 → app_v742, banner v742, package.json 7.4.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
