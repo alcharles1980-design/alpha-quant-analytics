@@ -1,6 +1,6 @@
 -- 2026-11-29: the keys in app_config (Alpaca, GitHub, Polygon, Telegram, ...) can no longer be lost or overwritten without
--- STATUS: written 29 Nov 2026, NOT YET APPLIED (the connector asked for a confirmation that got no answer).
 -- a way back. User request (29 Nov 03:39 ET): "ensure that these saved tokens and keys ... never get lost or overwritten".
+-- STATUS: applied 29 Nov 2026 04:2x ET (migration app_config_history_and_guards); tested in rolled-back transactions.
 --
 -- Why: set_app_client_key (the Settings page's save) is executable with the public anon key and overwrites with no history,
 -- so a slip, a bad paste or anyone holding the public key can replace alpaca_key / alpaca_secret / github_pat, and the old

@@ -5722,6 +5722,20 @@ simulator changes only when the user asks).
 > **Sixth freeze: Fri 27 Nov 2026 ~19:54 ET** (00:54 UTC Sat), during the screener's save, not at the usual 02:21 UTC. `db_watchdog`
 > has no rows 19:54–20:09 ET; the db-watchdog Worker restarted the database at 20:00:34 ET by itself. The screener lost 503 of 2,500
 > rows to write timeouts; the Nov 29 re-run replaced the scan (v741 entry).
+>
+> **NEW (Nov 29 2026) — the saved keys in `app_config` keep their history** (user request: "ensure that these saved tokens and keys
+> ... never get lost or overwritten"). The free plan has no Supabase backups, and `set_app_client_key` (the Settings save, anon-executable)
+> overwrote `alpaca_key` / `alpaca_secret` / `github_pat` with no way back. Migration `app_config_history_and_guards`
+> (`docs/sql/2026-11-29-app-config-history.sql`): every insert / update / delete goes to **`ops.app_config_history`** (old and new value,
+> time, caller's role from the JWT; owner-only, not readable with any API key), a save of the same value records nothing, each change
+> sends a phone push naming the key, who and the lengths (never the value), and `TRUNCATE app_config` is refused. Tested in rolled-back
+> transactions: insert / update / delete each kept with old and new value; same-value save not kept; `changed_by` = anon through the API;
+> 4 pushes queued for 4 changes; truncate refused; anon cannot read the history or run the trigger; the Settings save path
+> (`set_app_client_key` as anon) still works and keeps the old 93-character token. **Undo a change:** `update app_config set value =
+> (select old_value from ops.app_config_history where id = <id>), updated_at = now() where key = '<key>';`. **The user keeps a copy of
+> the keys in his own password manager** (never in chat, the repo or docs). Still open: Settings accepts empty or malformed values (needs an
+> app change to show a refusal), and `get_app_client_keys` / `set_app_client_key` let the public key read and overwrite the Alpaca and
+> GitHub keys. History rows hold secrets: never print `old_value` / `new_value`; report lengths.
 
 > **RESOLVED (Nov 25 2026, v725; the user said yes to all three) — three decisions from the Stock Selection audit (v724).** Kept for
 > the measurements; what was done is in the v725 entry.
