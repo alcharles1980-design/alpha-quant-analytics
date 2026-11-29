@@ -1635,7 +1635,11 @@ re-run the screener, and have the screener pages fetch only the columns they sho
 **The GitHub token (not an app change):** the 02:27 ET dispatch of the screener got **401 "Bad credentials"**: `app_config.github_pat`
 (saved 5 May) stopped working between 10:40 ET Sat and then. Every scheduled workflow dispatch fails until a new token is saved in
 Settings (§10). The screener was re-run from the workspace instead (`node pipeline.js --screener --tickers SP500`, keys passed through
-the environment), writing scan_date 2026-11-29.
+the environment): **2,500 of 2,500 saved** (scan_date 2026-11-29, 03:01 ET, 0 batch failures). Live v741 then read it on all 17 pages:
+counts equal the table (2,500; 2,407 for the hourly / minute pages), every window 200 and under 1.1 s, 0 page errors.
+- **My own test runs pushed the database close to a stall:** v740's `select=*` pages read ~24 MB a load, and with the screener's save
+  on top `db-watchdog` took 5.9 s (normal 0.1–0.5) and one regime read got a 500 (retried and recovered by `sbPage`). Testing stopped
+  until three probes in a row came back under 1 s (~10 min). Compare against heavy old builds sparingly on this instance.
 
 FULL SWEEP: app_v740 → app_v741, banner v741, package.json 7.4.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
@@ -5698,6 +5702,15 @@ simulator changes only when the user asks).
 > dispatch of a GitHub workflow fails until the user saves a new token in Settings** (fine-grained, `alpha-quant-analytics`, Actions:
 > read and write): yahoo-ratings, tipranks, screener, chop, sector-refresh, cycles, wholeday, nrs-refresh. Check after: the
 > `workflow_dispatch_log` query in §8y shows 204.
+> **The user chose the permanent fix (29 Nov, 03:01 ET): his own GitHub App for the scheduler.** Ready and waiting for him:
+> Edge Function `github-dispatch` (deployed, verify_jwt off, gated by `x-dispatch-secret` = `app_config.dispatch_secret`, made in
+> SQL and never shown; signs a 9-minute app JWT, swaps it for a 1-hour installation token limited to this repo and Actions: write,
+> starts only the five scheduled workflows, returns GitHub's status). Tested locally against a fake GitHub (9 cases) and, deployed,
+> from the database: the secret passes and it stops at "GH_APP_ID or GH_APP_PRIVATE_KEY is not set". **Left:** the user creates and
+> installs the app (Actions: read and write) and saves `GH_APP_PRIVATE_KEY` as an Edge Function secret; then set `GH_APP_ID`, run
+> `{"check":true}` from the database, and apply `docs/sql/2026-11-29-github-app-dispatch.sql` (revert inside). After that, phase 2:
+> `get_app_client_keys` stops returning `github_pat` and the app's "Run new scan" buttons go through the database instead; then the
+> Alpaca key and secret, which the same anon-executable function returns to anyone with the public key, need the same lock-down.
 >
 > **Sixth freeze: Fri 27 Nov 2026 ~19:54 ET** (00:54 UTC Sat), during the screener's save, not at the usual 02:21 UTC. `db_watchdog`
 > has no rows 19:54–20:09 ET; the db-watchdog Worker restarted the database at 20:00:34 ET by itself. The screener lost 503 of 2,500
