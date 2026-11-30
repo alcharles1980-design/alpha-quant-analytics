@@ -1621,6 +1621,8 @@ Selection's **C** link renamed. Route key `chartexport` and the `#chartexport:TI
 menu 121 rows in both; the entry at row 2 between ESSENTIAL TOOLS and STOCKS AT GLANCE (v743: row 14, after MULTI VIEW CHARTS); every other row
 identical and in the same order; the old label gone; tapping the entry opens the page headed "Special Charts & Export"; `#chartexport:AMZN`
 draws (9 charts, same footer as v743); no sideways scroll. The built page holds the old name only in four code comments.
+- **Live**, deployed v744 (commit `d4001c0`, live 40 s after the push): the same check at 390 and 1280 px, the entry at row 2, the page
+  headed "Special Charts & Export", AMZN drawn, 0 errors, 0 writes.
 
 FULL SWEEP: app_v743 → app_v744, banner v744, package.json 7.4.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
