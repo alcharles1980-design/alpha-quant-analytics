@@ -1633,6 +1633,8 @@ definition names a removed column. Two probe slips on the first run: the "N min 
 runs (8 cells; also the comparison's positive control), and the summary regex missed the second figure. Phone (390 px): folded headings $ vol |
 Trades | WD ATR | C→H | ..., no sideways scroll. A device view holding `atr14`, `tr`, `atrx` and a sort on `atr14`: shows Market cap and
 Whole-day ATR20 only, rows in list order, no sort arrow, 0 errors.
+- **Live**, deployed v743 (commit `1ff20bd`, live 40 s after the push): the same suite against v742's capture 107 checks, 0 failures (28,224
+  cells identical); phone 390 px no regular column, no sideways scroll, 0 errors.
 
 FULL SWEEP: app_v742 → app_v743, banner v743, package.json 7.4.3 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
