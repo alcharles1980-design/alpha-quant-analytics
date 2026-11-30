@@ -1666,6 +1666,9 @@ swing turned the other way; squeeze-on days in the window GME 48 → 77, RIVN we
   zoom to $0.02 bands.
 - Load time: daily ~4–5 s (+5 to 10 one-hour requests); SPY monthly 5y 18.5 s for the two loads of the test (v745 14.5 s).
 
+- **Live**, deployed v746 (commit `e1117de`, live ~3 min after the push): 5 cases at 390 px against the Python recompute, 105 checks, 0
+  failures; UI 18 of 18 at 390 px; the 7 edge cases at 390 px without "nan" or sideways scroll; 0 page errors, 0 writes.
+
 FULL SWEEP: app_v745 → app_v746, banner v746, package.json 7.4.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v745 — Special Charts & Export: the ATR is the whole-day ATR (Nov 29 2026)
