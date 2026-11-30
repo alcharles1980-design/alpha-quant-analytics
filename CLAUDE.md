@@ -1643,6 +1643,8 @@ Selection's Whole-day ATR14 on screen (AMZN, NVDA, SNXX, TSLA).
 - Failure paths: `wholeday_ranges` answering 500 → both names on regular hours with the note; 1-hour bars answering 500 → GME on regular
   hours with the note, AMZN (no 1-hour bars needed) whole day. Load time: daily list names unchanged (0 extra requests); SPY monthly 5y
   14.5 s (v744 13.0 s, 32 one-hour requests).
+- **Live**, deployed v745 (commit `cba8e14`, live 50 s after the push): the 9 cases at 390 px against the Python recompute, 81 checks,
+  0 failures, 0 page errors, 0 writes.
 
 FULL SWEEP: app_v744 → app_v745, banner v745, package.json 7.4.5 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
