@@ -1654,6 +1654,11 @@ close, like the other single-day columns. Hover: where the two ends traded ("hig
   Failure path (tape answers 500): 168 names "–" with "(Alpaca 500)", the 168 that needed no tape keep values, status line.
 - Regression against deployed v746 (`reg747.js`): 16,800 values of 50 stored-data columns, only Market cap differs (26, shares × the live
   price moved between the loads).
+- **Live**, deployed v747 (commit `d3b3d98`, live 30 s after the push): screen 348 checks at 1280 px and the phone checks at 390 px, 0
+  failures; as of 17:45 ET against `wd747_live.py` 336 of 336 identical; the stored path (Wed 25 Nov with its rows visible): 0 requests,
+  all 336 = Whole-day last session true range of the same date and = the live run with the rows hidden.
+- **To check after the first live night** (scheduled for 30 Nov 20:10 ET): the page's own figure for Mon 30 Nov at ~20:10 ET (finished,
+  not yet stored) against the night job's stored rows once written (~20:26 ET).
 
 FULL SWEEP: app_v746 → app_v747, banner v747, package.json 7.4.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
