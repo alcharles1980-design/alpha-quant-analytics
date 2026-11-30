@@ -17022,6 +17022,8 @@ function CompoundTrackerPage(p){
 //    Polygon (companies: weighted_shares_outstanding, every share class; list funds: the fund's shares, so the figure is its size).
 //    A count older than 10 days (shares_as_of) is greyed, and Polygon's own stored market cap stands in when a company has no count.
 //  - whole-day ranges (v736; close to next-day high v737; back and forth and swings v740): wholeday_ranges via rpc wholeday_recent2, written each night by .github/workflows/wholeday.yml
+//  - the whole day so far of the session in progress (v747, Whole-day current session true range): ssWdLive on this page, Alpaca 1-minute
+//    bars and the tape (SIP) with the night job's rule, every 30 s while visible, until the night job's row for that session is stored
 //    (wholeday/wholeday.py): each name's 4 am-8 pm ET high and low per finished session, a pre-market / after-hours price counted only
 //    with 3 trades or $100k at or beyond it (the user's rule, 27 Nov 2026; research/whole-day-atr/README.md), stored as traded.
 // v721: each tab is one BAND of 20-day average daily $ volume at the lists' snapshot, so a name appears only in its own band (its
@@ -17113,6 +17115,8 @@ var SS_COLS=[
   {k:'watr3',h:'Whole-day ATR3',g:'Whole-day ATR',f:'p2',d:'Whole-day average true range over the last 3 finished sessions, as % of the last of their closes.'},
   {k:'wtrprev',h:'Whole-day previous day true range',g:'Whole-day ATR',f:'p2',dk:'wtrprevDate',d:'The whole-day true range of the finished session before the last one (its day and date are under the header): from the lower of that day’s 4 am-8 pm low and the close before it to the higher of its 4 am-8 pm high and that close, as % of that close. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. Hover for where the high and low traded.'},
   {k:'wtr',h:'Whole-day last session true range',g:'Whole-day ATR',f:'p2',dk:'wtrDate',d:'The whole-day true range of the latest finished session (its day and date are under the header; during the trading day that is yesterday, because the whole day ends at 8 pm): from the lower of its 4 am-8 pm low and the previous close to the higher of its 4 am-8 pm high and that close, as % of the previous close. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. Hover for where the high and low traded and for the regular-session true range of the same day.'},
+  // v747: the session in progress, worked out on the page (ssWdLive below) with the night job's rule; a stored row wins once there is one
+  {k:'wcs',h:'Whole-day current session true range',g:'Whole-day ATR',f:'p2',dk:'wcsDate',d:'The whole-day true range of the session in progress so far (its day and date are under the header, marked “so far” while it trades): from the lower of its low since 4 am and the previous close to the higher of its high since 4 am and that close, as % of the previous close. The same rule as the finished days: a pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. Worked out on this page from the tape and updated every 30 seconds; the regular-session high and low come from the live daily bar. After 8 pm it is the finished session, and once the night job adds that session (about 8:30 pm ET, 9:30 pm in summer) the value is the stored one and equals Whole-day last session true range. When no session is trading (before 4 am, weekends, holidays) it is the latest session. Hover for where the high and low traded so far.'},
   {k:'wrtr',h:'Whole-day relative true range',g:'Whole-day ATR',f:'x2',dk:'wrtrDate',d:'Whole-day last session true range ÷ Whole-day ATR20, the two % columns of this group (the last session is one of the 20). 1.00x = an ordinary day’s move; gold from 1.50x.'},
   {k:'watr20d',h:'Whole-day ATR20 $',g:'Whole-day ATR',f:'usd',d:'Whole-day average true range of the last 20 finished sessions, in dollars.'},
   {k:'watr14d',h:'Whole-day ATR14 $',g:'Whole-day ATR',f:'usd',d:'The same over 14 sessions, in dollars.'},
@@ -17120,6 +17124,7 @@ var SS_COLS=[
   {k:'watr3d',h:'Whole-day ATR3 $',g:'Whole-day ATR',f:'usd',d:'The same over 3 sessions, in dollars.'},
   {k:'wtrprevd',h:'Whole-day previous day true range $',g:'Whole-day ATR',f:'usd',dk:'wtrprevDate',d:'Whole-day previous day true range, in dollars.'},
   {k:'wtrd',h:'Whole-day last session true range $',g:'Whole-day ATR',f:'usd',dk:'wtrDate',d:'Whole-day last session true range, in dollars.'},
+  {k:'wcsd',h:'Whole-day current session true range $',g:'Whole-day ATR',f:'usd',dk:'wcsDate',d:'Whole-day current session true range, in dollars.'},   // v747
   // v737: close to next-day high (Close to next-day high group): how far each day's whole-day high (4 am-8 pm ET, the thin-trade rule) rose
   // above the previous official close, the app's existing close-to-high rule (closeToHighPct: each day against its own previous close)
   {k:'wch20',h:'Close → high (20 days)',g:'Close to next-day high',f:'chp',d:'Average over the last 20 finished sessions of how far each day’s whole-day high (4 am to 8 pm ET: pre-market, regular hours and after-hours) rose above the previous day’s official close: (high − previous close) ÷ previous close, each day against its own close, then averaged. A pre-market or after-hours high counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot set it. It is the highest price touched, not where the day closed; a day whose high never got back to the previous close counts as negative. Finished sessions only: a night job adds each one (about 8:30 pm ET, 9:30 pm in summer), so during the day these columns end on yesterday.'},
@@ -17224,7 +17229,7 @@ var SS_BYK={};SS_COLS.forEach(function(c){SS_BYK[c.k]=c;});
 var SS_FOLD=[
   {id:'vol',h:'$ volume',sh:'$ vol',lead:'adv20',ks:['adv20','adv5','adv3','dvprev','rvol','dvol','adv20l']},
   {id:'tc',h:'Trades',sh:'Trades',lead:'tr20',ks:['tr20','tc5','tc3','tcprev','rtc','ntr','trades20l']},   // v730
-  {id:'wd',h:'Whole-day ATR',sh:'WD ATR',lead:'watr20',ks:['watr20','watr14','watr5','watr3','wtrprev','wtr','wrtr','watr20d','watr14d','watr5d','watr3d','wtrprevd','wtrd']},   // v736
+  {id:'wd',h:'Whole-day ATR',sh:'WD ATR',lead:'watr20',ks:['watr20','watr14','watr5','watr3','wtrprev','wtr','wcs','wrtr','watr20d','watr14d','watr5d','watr3d','wtrprevd','wtrd','wcsd']},   // v736; wcs v747
   {id:'ch',h:'Close → next-day high',sh:'C→H',lead:'wch20',ks:['wch20','wch5','wch3','wchprev','wch','wrch','wch20d','wch5d','wch3d','wchprevd','wchd']},   // v737
   {id:'bf',h:'Back and forth',sh:'B&F',lead:'bf20',ks:['bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','sw05ls','sw10ls','sw15ls','sw20ls']},   // v740
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
@@ -17237,7 +17242,7 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','watr20','watr5','watr3','wtrprev','wtr','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','since','rpos','reg','regd','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','since','rpos','reg','regd','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17247,7 +17252,7 @@ function ssEnd(){var n=cxEt(Date.now());return n.min>=1200?cxAddDays(n.date,1):n
 var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one session, counting any jump from the close before it. It runs from the lower of the day’s low and the previous close to the higher of the day’s high and the previous close. A plain high minus low misses a gap: a stock that closes at $100 and opens at $104 has already moved $4 before the day’s own range starts. It is shown as % of the previous close, so a $10 stock and a $500 stock read alike. ATR (average true range) is its average over the last 20, 14, 5 or 3 sessions: the size of a typical day.';
 
 // v736: the whole-day set, in plain words (shown above the column definitions whenever a Whole-day ATR column is on screen)
-var SS_WD_EXPLAIN='On this page true range and ATR are measured on the whole day: each day’s high and low come from 4 am to 8 pm ET (pre-market, regular hours and after-hours), not from the regular session alone. The overnight session (8 pm to 4 am) is not included. A pre-market or after-hours price counts only if at least 3 trades, or at least $100,000, traded at or beyond it, so a single small trade cannot stretch the range; trades under 100 shares and special-condition prints are left out, as on every bar. The previous close is still the official close, so a whole-day true range is never smaller than the regular-session one; a move outside the regular session adds only where it went beyond both the regular range and the previous close. Whole-day relative true range is the last session’s whole-day true range divided by Whole-day ATR20. A night job works out each finished session (about 8:30 pm ET, 9:30 pm in summer), so these columns end on the last finished session.';
+var SS_WD_EXPLAIN='On this page true range and ATR are measured on the whole day: each day’s high and low come from 4 am to 8 pm ET (pre-market, regular hours and after-hours), not from the regular session alone. The overnight session (8 pm to 4 am) is not included. A pre-market or after-hours price counts only if at least 3 trades, or at least $100,000, traded at or beyond it, so a single small trade cannot stretch the range; trades under 100 shares and special-condition prints are left out, as on every bar. The previous close is still the official close, so a whole-day true range is never smaller than the regular-session one; a move outside the regular session adds only where it went beyond both the regular range and the previous close. Whole-day relative true range is the last session’s whole-day true range divided by Whole-day ATR20. A night job works out each finished session (about 8:30 pm ET, 9:30 pm in summer), so these columns end on the last finished session, except Whole-day current session true range: the session in progress so far, worked out on this page from the tape with the same rule every 30 seconds (once the night job has added that session, the stored value is used).';
 // v737: the close to next-day high set, in plain words
 var SS_BF_TICK=0.08;   // v740: under this average whole-day range ($ as traded, 8 one-cent ticks) the back-and-forth count mostly measures ticks: greyed. Measured 28 Nov: BIL $0.02 a day scores 33, SGOV 44, BOXX 17; the next names up (GOVT $0.10, USHY $0.13) score 6, as most names do
 var SS_BF_EXPLAIN='Back and forth counts how many times price walked across its own day’s range. Take every 5-minute close from 4 am to 8 pm ET, add up how far price moved from each one to the next (up or down alike), and divide by the day’s whole-day high − low. A stock that goes straight from its low to its high scores 1; one that crosses its range five times scores 5. Because it is measured against each stock’s own range, it describes the shape of the day, not its size. Over the 20 sessions to 27 Nov 2026, NVDA scored 5.14 with an average day’s range (high − low) of 9.0% and MDLZ 5.23 with 2.5%: both went back and forth about as much, NVDA’s moves were just bigger. The swing columns add the size: NVDA made 20.4 moves of 0.5% or more a day and 8.9 of 1% or more, MDLZ 6.2 and 2.0. A move runs from one turning point to the next, and a turning point needs price to come back at least that % from it, so small wiggles inside a move are not counted. On names whose day spans only a few cents (cash-like funds) the count mostly measures one-cent ticks; those cells are greyed.';
@@ -17295,7 +17300,93 @@ function ssHist(bars){
 }
 
 // Every column value for one list name. H = ssHist output, L = live {trade, quote, snap}, Y/T = analyst rows, G = regime row.
-function ssRow(base,H,L,Y,T,G,M,CAL,W){
+// ---- v747: the whole day so far of the session in progress (Whole-day current session true range) ----
+// The night job's rule (wholeday/wholeday.py side() / confirmed()), run on the page for the session that has no stored row yet: a
+// pre-market or after-hours price counts only if at least 3 trades or $100k traded at or beyond it; odd lots (I) and prints outside
+// their own 1-minute bar are left out; each side reads the extended minutes beyond its edge from the tape, from the extreme inward,
+// and stops once the confirmed price is at or beyond the next minute's bar extreme (no later minute can then change it). The edge is
+// the regular high (low) so far or the previous close, whichever is further out: the true range is the same as with the night job's
+// edge (the regular high / low; equal on all 336 list names on 30 Nov 2026) and fewer minutes need the tape. Before 9:30 there is no
+// regular range and the edge is the previous close. Prices are as traded that day (raw); the previous close is the adjusted history's,
+// which is on that day's basis.
+function ssIsoZ(ms){return new Date(ms).toISOString().replace(/\.\d{3}Z$/,'Z');}
+function ssWdConfirm(got,hi){var s=got.slice().sort(function(a,b){return hi?b.p-a.p:a.p-b.p;}),n=0,usd=0;
+  for(var i=0;i<s.length;i++){n++;usd+=s[i].p*s[i].s;if(n>=3||usd>=100000)return s[i].p;}return null;}
+// the session in progress (from 4 am ET on a session day), else the latest one: {d, cm (its close, minutes after midnight ET), prog}
+function ssWdSession(CAL,nowMs){var n=cxEt(nowMs),best=null;Object.keys(CAL||{}).sort().forEach(function(d){if(d<n.date||(d===n.date&&n.min>=240))best=d;});
+  if(!best)return null;var cl=(CAL[best]||'16:00');return {d:best,cm:+cl.slice(0,2)*60+ +cl.slice(3,5),prog:best===n.date&&n.min<1200};}
+// E = memory kept between runs; env = {alp, tickers, H (finished history), CAL, WM (stored whole-day rows), live (snapshots), now}
+async function ssWdLive(E,env){
+  var S=ssWdSession(env.CAL,env.now);if(!S)return {err:'no market calendar'};
+  if(E.d!==S.d){E.d=S.d;E.bars={};E.upto={};E.done={};E.tc={};}
+  // a stored row for the session wins (the night job's own result); names with no history are left out
+  var tks=env.tickers.filter(function(tk){var w=env.WM.rows[tk]||[];for(var i=w.length-1;i>=0;i--)if(w[i].d===S.d)return false;return !!(env.H[tk]&&env.H[tk].d.length);});
+  var out={d:S.d,prog:S.prog,at:env.now,rows:{},fails:0,names:tks.length,req:0};
+  if(!tks.length)return out;
+  var get=function(path){out.req++;return env.alp(path);};
+  // 1. extended-hours 1-minute bars (SIP, raw), new minutes only; the last one again, it may still have been filling
+  var WIN=[['pre',Date.parse(etIso(S.d,4,0,0)),Date.parse(etIso(S.d,9,29,0))],['post',Date.parse(etIso(S.d,Math.floor(S.cm/60),S.cm%60,0)),Date.parse(etIso(S.d,19,59,0))]];
+  for(var wi=0;wi<WIN.length;wi++){var key=WIN[wi][0],ws=WIN[wi][1],we=WIN[wi][2];
+    if(E.done[key]||env.now<ws)continue;
+    var a=E.upto[key]!=null?E.upto[key]:ws,z=Math.min(we,Math.floor(env.now/60000)*60000);
+    for(var c0=0;c0<tks.length;c0+=50){var ch=tks.slice(c0,c0+50);   // bars `end` is inclusive (CLAUDE.md 5.1e)
+      var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Min&start='+ssIsoZ(a)+'&end='+ssIsoZ(z)+'&limit=10000&adjustment=raw&feed=sip',path=base,g=0;
+      while(path){var jj=await get(path);g++;
+        if(jj.bars)Object.keys(jj.bars).forEach(function(sy){(jj.bars[sy]||[]).forEach(function(b){var ms=Date.parse(b.t),m=cxEt(ms).min;
+          if(m>=240&&m<1200&&!(m>=570&&m<S.cm))(E.bars[sy]=E.bars[sy]||{})[ms]={h:+b.h,l:+b.l};});});
+        if(jj.next_page_token&&g>=60)throw new Error('pagination guard hit on the 1-minute bars');
+        path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}}
+    E.upto[key]=z;if(env.now>we+90000)E.done[key]=true;}
+  // 2. the tape for a candidate minute (kept once the minute has ended)
+  var tradesOf=async function(tk,ms){var k=tk+'|'+ms;if(E.tc[k])return E.tc[k];
+    var base='/v2/stocks/'+encodeURIComponent(tk)+'/trades?start='+ssIsoZ(ms)+'&end='+ssIsoZ(ms+60000)+'&limit=10000&feed=sip',path=base,arr=[],g=0;
+    while(path){var jj=await get(path);g++;
+      (jj.trades||[]).forEach(function(t){var c=t.c;c=Array.isArray(c)?c:(c?[c]:[]);arr.push({p:+t.p,s:+t.s,ms:Date.parse(t.t),odd:c.indexOf('I')>=0});});
+      if(jj.next_page_token&&g>=40)throw new Error('pagination guard hit on the trades');
+      path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}
+    if(ms+60000<Date.now()-15000)E.tc[k]=arr;   // a minute still filling is read again next time
+    return arr;};
+  var side=async function(tk,mins,hi,edge){
+    var cands=mins.filter(function(m){return hi?m.h>edge+1e-9:m.l<edge-1e-9;}).sort(function(x,y){return hi?y.h-x.h:x.l-y.l;});
+    var got=[],best=null;
+    for(var i=0;i<cands.length;i++){var cd=cands[i],tt=await tradesOf(tk,cd.ms);
+      tt.forEach(function(t){if(t.odd)return;if(t.p>cd.h+1e-9||t.p<cd.l-1e-9)return;if(hi?t.p>edge+1e-9:t.p<edge-1e-9)got.push(t);});
+      best=ssWdConfirm(got,hi);
+      if(i+1>=cands.length)break;var nx=hi?cands[i+1].h:cands[i+1].l;
+      if(best!=null&&(hi?best>=nx-1e-12:best<=nx+1e-12))break;}
+    if(best==null)return null;
+    var first=null;got.forEach(function(t){if((hi?t.p>=best-1e-9:t.p<=best+1e-9)&&(first==null||t.ms<first))first=t.ms;});
+    return {p:best,at:first,src:cxEt(first).min<570?'pre':'post'};};
+  // 3. per name: the previous official close, the regular range so far (the finished bar once the session is in the history, else
+  // the live daily bar from 9:30 ET), and the two confirmed ends
+  var regOpen=!S.prog||cxEt(env.now).min>=570;
+  var one=async function(tk){var Hh=env.H[tk],iS=Hh.d.lastIndexOf(S.d),j=(iS>=0?iS:Hh.d.length)-1;
+    while(j>=0&&Hh.d[j]>=S.d)j--;var pc=j>=0?Hh.c[j]:null;if(!(pc>0))return {err:'no previous close in the history'};
+    var regH=null,regL=null;
+    if(iS>=0){regH=Hh.h[iS];regL=Hh.l[iS];}
+    else if(regOpen){var Lx=env.live[tk],db=Lx&&Lx.snap&&Lx.snap.dailyBar;
+      if(db&&db.t&&cxEt(Date.parse(db.t)).date===S.d&&+db.h>0&&+db.l>0){regH=+db.h;regL=+db.l;}}
+    var eh=regH!=null?Math.max(regH,pc):pc,el=regL!=null?Math.min(regL,pc):pc;
+    var bm=E.bars[tk]||{},mins=Object.keys(bm).map(Number).sort(function(x,y){return x-y;}).map(function(ms){return {ms:ms,h:bm[ms].h,l:bm[ms].l};});
+    var hiR=await side(tk,mins,true,eh),loR=await side(tk,mins,false,el);
+    var rawH=regH,rawL=regL;mins.forEach(function(m){if(rawH==null||m.h>rawH)rawH=m.h;if(rawL==null||m.l<rawL)rawL=m.l;});
+    return {pc:pc,regH:regH,regL:regL,top:hiR?hiR.p:eh,topSrc:hiR?hiR.src:(regH!=null&&regH>=pc?'reg':'pc'),topAt:hiR?hiR.at:null,
+      bot:loR?loR.p:el,botSrc:loR?loR.src:(regL!=null&&regL<=pc?'reg':'pc'),botAt:loR?loR.at:null,rawH:rawH,rawL:rawL,upto:env.now,nMin:mins.length};};
+  var idx=0;
+  await Promise.all([0,1,2,3,4,5].map(async function(){while(idx<tks.length){var tk=tks[idx++];
+    try{out.rows[tk]=await one(tk);}catch(ex){out.fails++;out.rows[tk]={err:(ex&&ex.message)||'no answer'};}}}));
+  return out;}
+function ssWdTip(WL,R){var hm=function(ms){return ssEtHm(new Date(ms).toISOString());};
+  var sT=function(src,at,hiSide){return src==='pre'?'pre-market '+hm(at)+' ET':(src==='post'?'after-hours '+hm(at)+' ET':(src==='reg'?'regular-session '+(hiSide?'high':'low'):'previous close'));};
+  var t='Whole day so far, '+ssDay(WL.d)+(WL.prog?' (to '+hm(R.upto)+' ET)':'')+': high end '+ssPx(R.top)+' ('+sT(R.topSrc,R.topAt,true)+')';
+  if(R.rawH!=null&&R.rawH>R.top+1e-9)t+=', '+ssPx(R.rawH)+' left out (fewer than 3 trades and under $100k)';
+  t+=' · low end '+ssPx(R.bot)+' ('+sT(R.botSrc,R.botAt,false)+')';
+  if(R.rawL!=null&&R.rawL<R.bot-1e-9)t+=', '+ssPx(R.rawL)+' left out (fewer than 3 trades and under $100k)';
+  t+=' · previous close '+ssPx(R.pc);
+  t+=R.regH!=null?' · regular-session true range so far '+ssPc((Math.max(R.regH,R.pc)-Math.min(R.regL,R.pc))/R.pc*100,2):' · the regular session has not opened yet';
+  return t;}
+
+function ssRow(base,H,L,Y,T,G,M,CAL,W,WL){
   var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};
   var nH=H.c.length,sn=L.snap||null,dB=sn&&sn.dailyBar,pB=sn&&sn.prevDailyBar;
   var dDate=dB&&dB.t?cxEt(Date.parse(dB.t)).date:null;
@@ -17392,8 +17483,16 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W){
         var sm=0,lst=[];for(var j=iL-19;j<=iL;j++)sm+=wt[j].w['s'+q];for(var j3=iL;j3>iL-5;j3--)lst.push(ssDay(H.d[j3])+' '+wt[j3].w['s'+q]);
         row[k]=sm/20;row[k+'Note']='Average of 20 sessions, '+ssDay(H.d[iL-19])+' to '+ssDay(H.d[iL])+', of moves of '+swL[q]+'% or more a day · last 5: '+lst.join(' · ');});
       if(nB>0){var nr=Math.min(nB,20),rs=0;for(var j2=iL-nr+1;j2<=iL;j2++)rs+=wt[j2].w.h-wt[j2].w.l;row.bfRg=rs/nr;row.bfTick=row.bfRg<SS_BF_TICK;}   // as traded: ticks are one cent as traded
+      // v747: the current session from its stored row once the night job has added it (it is then the last session too)
+      if(WL&&WL.d){var iCS=H.d.lastIndexOf(WL.d);if(iCS>0&&wt[iCS]){row.wcsd=wt[iCS].tr;row.wcs=row.wcsd/wt[iCS].pc*100;row.wcsNote=row.wcsdNote=wdTip(iCS)+' · stored by the night job';}}
       row.wdEnd=H.d[iL];row.wdN=nW;}}
   if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded':(W==null?'Whole-day ranges are still loading':'No whole-day ranges for this name yet (the night job adds every list name)');
+  // v747: otherwise the page's own whole day so far (ssWdLive), with the night job's rule
+  if(WL&&WL.d){row.wcsDate=WL.d;
+    if(row.wcs==null){var wR=WL.r;
+      if(wR&&!wR.err&&wR.pc>0){row.wcsd=wR.top-wR.bot;row.wcs=row.wcsd/wR.pc*100;row.wcsLive=true;row.wcsNote=row.wcsdNote=ssWdTip(WL,wR);}
+      else row.wcsNote=row.wcsdNote=wR&&wR.err?('The whole day so far could not be worked out for this name ('+wR.err+')'):
+        (W===false?'Whole-day ranges could not be loaded':(WL.pend?'Working out the whole day so far…':'No whole day so far for '+ssDay(WL.d)+' yet'));}}
   // v739: returns end at the Last session's close (dates / cl index iE: the snapshot's session while it trades, else the last finished
   // one) and start at the close N sessions before it. Previous day = the session before (the same as the true-range Previous day).
   var iE=iD>=0?iD:dates.length-1;
@@ -17511,7 +17610,9 @@ function StockSelectionPage(p){
   var s22=useState(function(){var v=ssLs('ss_fold');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}),foldSet=s22[0],setFoldSet=s22[1]; // v728: {group id: folded?}
   var s23=useState(null),wdm=s23[0],setWdm=s23[1];              // v736: {rows:{ticker:[whole-day rows]}, last, n} or {err}
   var s24=useState(0),wdPoke=s24[0],setWdPoke=s24[1];
+  var s25=useState(null),wdl=s25[0],setWdl=s25[1];              // v747: ssWdLive result {d, prog, at, rows:{ticker: result}} for the session in progress
   var wdLastRef=useRef(null);
+  var wdlMem=useRef({}),wdlBusy=useRef(false),wdlIn=useRef({}),wdlStep=useRef(null);
   var reqRef=useRef(0);
   var phone=winW<760;
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
@@ -17628,6 +17729,29 @@ function StockSelectionPage(p){
       .then(function(x){var d=x&&x[0]&&x[0].session_date;if(d&&wdLastRef.current&&d>wdLastRef.current)setWdPoke(function(k){return k+1;});}).catch(function(){});},600000);
     return function(){clearInterval(iv);};},[]);
 
+  // ---- v747: the whole day so far of the session in progress (ssWdLive), every 30 s while visible, one run at a time. The inputs are
+  // read through a ref, so a run sees the newest history, calendar, stored rows and snapshots. It waits for the snapshots: from 9:30
+  // the regular range comes from them. ----
+  wdlIn.current={H:hist,CAL:cal,WM:wdm,live:live};
+  useEffect(function(){if(!tickers.length||!p.alpKey||!p.alpSecret)return;var dead=false;
+    var step=async function(){if(dead||wdlBusy.current)return;if(typeof document!=='undefined'&&document.hidden)return;
+      var x=wdlIn.current;if(!x.H||!x.CAL||!Object.keys(x.CAL).length||!x.WM||x.WM.err||!Object.keys(x.live||{}).length)return;
+      wdlBusy.current=true;
+      try{var r=await ssWdLive(wdlMem.current,{alp:alp,tickers:tickers,H:x.H,CAL:x.CAL,WM:x.WM,live:x.live,now:Date.now()});
+        if(dead)return;
+        if(r.err){setSt('wdl','Whole day so far: '+r.err+'.');return;}
+        var e1=null;Object.keys(r.rows).some(function(tk){if(r.rows[tk].err){e1=r.rows[tk].err;return true;}return false;});   // before setWdl may swap in old values
+        // a name that failed this time keeps its last good value for the same session
+        setWdl(function(old){if(old&&old.d===r.d&&old.rows)Object.keys(r.rows).forEach(function(tk){if(r.rows[tk].err&&old.rows[tk]&&!old.rows[tk].err)r.rows[tk]=old.rows[tk];});return r;});
+        setSt('wdl',r.fails?('Whole day so far: '+r.fails+' name'+(r.fails>1?'s':'')+' could not be worked out at '+ssEtClock(Date.now())+' ET ('+e1+'); a name keeps its last value for this session, if it had one, and is tried again every 30 seconds.'):'');
+        try{window.__ssWdl=r;}catch(e5){}}
+      catch(ex){if(!dead)setSt('wdl','The whole day so far could not be worked out ('+((ex&&ex.message)||'no answer')+') at '+ssEtClock(Date.now())+' ET; it is tried again every 30 seconds.');}
+      finally{wdlBusy.current=false;}};
+    wdlStep.current=step;var iv=setInterval(step,30000);
+    return function(){dead=true;wdlStep.current=null;clearInterval(iv);};},[tickers,p.alpKey,p.alpSecret,reload]);
+  useEffect(function(){if(wdlStep.current)wdlStep.current();},[hist,cal,wdm]);           // at once when an input arrives
+  useEffect(function(){if(wdlStep.current&&!wdl)wdlStep.current();},[live]);             // the first snapshots, before the first result
+
   // ---- analysts: the app's own Yahoo and TipRanks snapshots. They change once a day at most, and the TipRanks JSON is heavy
   // (~55 KB a row) on this small database, so the result is kept on the device for 6 hours; Refresh reads them again. ----
   var anlForce=useRef(false);
@@ -17729,11 +17853,13 @@ function StockSelectionPage(p){
   var allRows=React.useMemo(function(){if(!lists)return {};var top={},base={};
     lists.rows.forEach(function(x){if(top[x.ticker]==null||x.list_order<top[x.ticker])top[x.ticker]=x.list_order;
       if(!base[x.ticker])base[x.ticker]={ticker:x.ticker,name:x.name,type:x.asset_type,typeL:SS_TYPE[x.asset_type]||x.asset_type,adv20l:x.adv20_notional!=null?+x.adv20_notional:null,trades20l:x.avg20_trades!=null?+x.avg20_trades:null};});
+    // v747: the session for Whole-day current session true range, and the page's own result for it (stored rows win inside ssRow)
+    var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows);
     var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
       out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk],cal,
-        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null);});
+        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:null);});
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,hist,live,anl,regm,mu,cal,wdm]);
+    return out;},[lists,hist,live,anl,regm,mu,cal,wdm,wdl]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
@@ -17769,7 +17895,10 @@ function StockSelectionPage(p){
   var todayEt=cxEt(Date.now()).date;
   var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
   var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
-  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;return ssDay(d)+((dk==='rvolDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate'||dk==='rlsDate')&&d!==todayEt?' · latest session':'');};
+  var wdS=ssWdSession(cal||{},Date.now());   // v747: "so far" while the session is in progress (4 am to 8 pm ET)
+  var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;
+    if(dk==='wcsDate')return ssDay(d)+(d!==todayEt?' · latest session':(wdS&&wdS.prog&&wdS.d===d?' · so far':''));
+    return ssDay(d)+((dk==='rvolDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate'||dk==='rlsDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
@@ -17870,7 +17999,7 @@ function StockSelectionPage(p){
   // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
   var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
   var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','bars','live','mcap','cal','anl','wd'].map(function(k){return stat[k];}).filter(Boolean);
+  var statusLines=['lists','bars','live','mcap','cal','anl','wd','wdl'].map(function(k){return stat[k];}).filter(Boolean);
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
