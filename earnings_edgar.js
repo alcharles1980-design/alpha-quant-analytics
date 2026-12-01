@@ -14,8 +14,9 @@
 // (this job waits 150 ms between calls). company_tickers.json maps tickers to CIKs; class shares use
 // a dash there (BRK-B).
 //
-// Writes cached_earnings: ticker, cik, filer, last_at, last_form, last_acc (accession number),
-// last_items, prev_at (the Item 2.02 8-K before it), checked_at. Every row carries the same keys
+// Writes cached_earnings: ticker, cik, filer, last_at, last_filed (EDGAR filingDate: a filing accepted
+// after 5:30 pm ET gets the next business day and is disseminated at 6 am that day), last_form, last_acc
+// (accession number), last_items, prev_at / prev_filed (the Item 2.02 8-K before it), checked_at. Every row carries the same keys
 // (a bulk insert with mixed keys is refused whole, CLAUDE.md §5.4) and a refused write ends the
 // run in 'error'.
 //
@@ -54,7 +55,7 @@ function scanBlock(b, found) {
     if (items.indexOf('2.02') < 0) continue;
     var at = b.acceptanceDateTime && b.acceptanceDateTime[i];
     if (!at) continue;
-    found.push({ at: at, form: f, acc: b.accessionNumber && b.accessionNumber[i], items: items.join(',') });
+    found.push({ at: at, filed: (b.filingDate && b.filingDate[i]) || null, form: f, acc: b.accessionNumber && b.accessionNumber[i], items: items.join(',') });
   }
 }
 
@@ -78,7 +79,9 @@ async function edgarLast(cik) {
     var o = await secJson('https://data.sec.gov/submissions/' + files[k].name);
     if (o && !o._status && !o._err) scanBlock(o, found);
   }
-  return { filer: filerKind((rec.form || []).slice(0, 400)), last: found[0] || null, prev: found[1] || null };
+  // every form in 'recent' (big banks file hundreds of 424B2 / FWP a month, so their 10-Q can sit past the first few hundred);
+  // a company with an Item 2.02 8-K is a US filer whatever else it files
+  return { filer: found.length ? 'us' : filerKind(rec.form || []), last: found[0] || null, prev: found[1] || null };
 }
 
 async function runEarningsEdgar(deps, opts) {
@@ -116,15 +119,15 @@ async function runEarningsEdgar(deps, opts) {
   for (var i = 0; i < tickers.length; i++) {
     var t = tickers[i];
     var cik = cikOf[t] || cikOf[t.replace(/\./g, '-')] || null;
-    var row = { ticker: t, cik: cik, filer: 'unknown', last_at: null, last_form: null, last_acc: null, last_items: null, prev_at: null, checked_at: new Date().toISOString() };
+    var row = { ticker: t, cik: cik, filer: 'unknown', last_at: null, last_filed: null, last_form: null, last_acc: null, last_items: null, prev_at: null, prev_filed: null, checked_at: new Date().toISOString() };
     if (!cik) { nNoCik++; out.push(row); continue; }
     await sleep(SEC_GAP_MS);
     var e = await edgarLast(cik);
     if (e._err) { nErr++; errNames.push(t); continue; }   // not written: the stored row (if any) stays
     row.filer = e.filer;
     if (e.filer === 'us') nUs++; else if (e.filer === 'foreign') nForeign++;
-    if (e.last) { nFound++; row.last_at = e.last.at; row.last_form = e.last.form; row.last_acc = e.last.acc; row.last_items = e.last.items; }
-    if (e.prev) row.prev_at = e.prev.at;
+    if (e.last) { nFound++; row.last_at = e.last.at; row.last_filed = e.last.filed; row.last_form = e.last.form; row.last_acc = e.last.acc; row.last_items = e.last.items; }
+    if (e.prev) { row.prev_at = e.prev.at; row.prev_filed = e.prev.filed; }
     out.push(row);
     if (i % 25 === 0) await reportProgress({ mode: MODE, ticker: t, status: 'running', progress_pct: Math.round(i / tickers.length * 95), message: 'EDGAR ' + (i + 1) + '/' + tickers.length });
   }
