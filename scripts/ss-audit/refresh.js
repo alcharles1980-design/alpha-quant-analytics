@@ -18,6 +18,6 @@ const USE_DIST = process.argv[2] === 'dist';
     yahoo: /yahoo_ratings\?select=ticker,reco_key/, tipranks: /tipranks_cache/, sec: /cached_earnings/, yahooEarn: /yahoo_ratings\?select=ticker,earn_next/, xcheck: /earnings_crosscheck/, cal: /\/v2\/calendar/ };
   const count = (a, b) => { const o = {}; for (const [k, re] of Object.entries(SRC)) o[k] = req.filter(x => x.t >= a && x.t < b && re.test(x.u + ' ' + x.p)).length; return o; };
   const t0 = Date.now(); await page.click('text=↻ Refresh'); await page.waitForTimeout(45000);
-  console.log((USE_DIST ? 'v754' : 'v753') + ' Refresh, requests in 45 s:', JSON.stringify(count(t0, Date.now())));
+  console.log((USE_DIST ? 'build' : 'deployed') + ' Refresh, requests in 45 s:', JSON.stringify(count(t0, Date.now())));
   await br.close();
 })().catch(e => { console.error('ERR', e.message); process.exit(1); });

@@ -1,4 +1,4 @@
-// v754 regression: the deployed v753 (control) and the new build, one after the other, on the SAME Alpaca data (every alpaca-proxy reply
+// Regression (written for v754): the deployed page (control) and the new build (dist/index.html), one after the other, on the SAME Alpaca data (every alpaca-proxy reply
 // recorded on first sight and replayed after, in both loads). Every rendered cell (text, hover, colour, opacity) of the Standard view,
 // All tab, compared; the summary, status lines, headers and group headings too. Supabase writes blocked. node reg.js <width>
 const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
@@ -53,5 +53,5 @@ async function load(isNew) {
     if (eq) same++; else { (diff[h.k] = diff[h.k] || []).push([t, x && x.x, y && y.x, x && x.ti && x.ti.slice(0, 60), y && y.ti && y.ti.slice(0, 60), x && x.op, y && y.op]); } }
   console.log('cells identical', same, 'different', Object.values(diff).reduce((n, v) => n + v.length, 0));
   for (const [k, v] of Object.entries(diff)) console.log('  ', k, v.length, JSON.stringify(v.slice(0, 3)));
-  console.log('summary v753:', a.sum); console.log('summary v754:', b.sum);
+  console.log('summary deployed:', a.sum); console.log('summary build:   ', b.sum);
 })().catch(e => { console.error('ERR', e.message); process.exit(1); });

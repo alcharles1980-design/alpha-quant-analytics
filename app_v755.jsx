@@ -17340,7 +17340,7 @@ async function ssWdLive(E,env){
   var S=ssWdSession(env.CAL,env.now);if(!S)return {err:'no market calendar'};
   if(E.d!==S.d){E.d=S.d;E.bars={};E.upto={};E.done={};E.tc={};}
   // a stored row for the session wins (the night job's own result); names with no history are left out
-  var tks=env.tickers.filter(function(tk){var w=env.WM.rows[tk]||[];for(var i=w.length-1;i>=0;i--)if(w[i].d===S.d)return false;return !!(env.H[tk]&&env.H[tk].d.length);});
+  var tks=env.tickers.filter(function(tk){var w=(env.WM&&env.WM.rows&&env.WM.rows[tk])||[];for(var i=w.length-1;i>=0;i--)if(w[i].d===S.d)return false;return !!(env.H[tk]&&env.H[tk].d.length);});
   var out={d:S.d,prog:S.prog,at:env.now,rows:{},fails:0,names:tks.length,req:0};
   if(!tks.length)return out;
   var get=function(path){out.req++;return env.alp(path);};
@@ -17665,7 +17665,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       // v747: the current session from its stored row once the night job has added it (it is then the last session too)
       if(WL&&WL.d){var iCS=H.d.lastIndexOf(WL.d);if(iCS>0&&wt[iCS]){row.wcsd=wt[iCS].tr;row.wcs=row.wcsd/wt[iCS].pc*100;row.wcsNote=row.wcsdNote=wdTip(iCS)+' · stored by the night job';}}
       row.wdEnd=H.d[iL];row.wdN=nW;}}
-  if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded':(W==null?'Whole-day ranges are still loading':(hMiss||'No whole-day ranges for this name yet (the night job adds every list name)'));
+  if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded (↻ Refresh tries again)':(W==null?'Whole-day ranges are still loading':(hMiss||'No whole-day ranges for this name yet (the night job adds every list name)'));
   // v747: otherwise the page's own whole day so far (ssWdLive), with the night job's rule
   if(WL&&WL.d){row.wcsDate=WL.d;
     if(row.wcs==null){var wR=WL.r;
@@ -17673,7 +17673,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       if(wR&&!wR.err&&wR.pc>0&&wR.nMin===0&&wR.regH==null){row.wcsNote=row.wcsdNote='No trade yet in the session of '+ssDay(WL.d)+' (since 4 am ET), so no range so far';}
       else if(wR&&!wR.err&&wR.pc>0){row.wcsd=wR.top-wR.bot;row.wcs=row.wcsd/wR.pc*100;row.wcsLive=true;row.wcsNote=row.wcsdNote=ssWdTip(WL,wR);}
       else row.wcsNote=row.wcsdNote=wR&&wR.err?('The whole day so far could not be worked out for this name ('+wR.err+')'):
-        (W===false?'Whole-day ranges could not be loaded':(hMiss||(WL.pend?'Working out the whole day so far…':'No whole day so far for '+ssDay(WL.d)+' yet')));}}
+        (hMiss||(WL.pend?'Working out the whole day so far…':'No whole day so far for '+ssDay(WL.d)+' yet'));}}   // v755: it does not need the stored ranges
   else if(WL&&WL.calErr){row.wcsNote=row.wcsdNote='The market calendar could not be loaded, so the session in progress is not known (↻ Refresh tries again)';}   // v754
   // v739: returns end at the Last session's close (dates / cl index iE: the snapshot's session while it trades, else the last finished
   // one) and start at the close N sessions before it. Previous day = the session before (the same as the true-range Previous day).
@@ -17730,7 +17730,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
   // wt[j].tr / wt[j].pc gives here). Last session × usual = Whole-day last session true range ÷ usual. Current regime × usual = the
   // average whole-day true range of the sessions in the current label (the last Days in regime sessions up to the label's date, at
   // most 20, finished ones only) ÷ usual. WU = {u, n, f, l} for this name, null while loading, false when the read failed.
-  var wuMiss=WU===false?'The 12-month usual day could not be loaded':(WU==null?'The 12-month usual day is still loading':
+  var wuMiss=WU===false?'The 12-month usual day could not be loaded (↻ Refresh tries again)':(WU==null?'The 12-month usual day is still loading':
     'No usual day for this name yet: it needs '+SS_WU_MIN+' finished sessions of whole-day ranges ('+((WU&&WU.n)||0)+' so far)');
   if(WU&&WU.u>0&&WU.n>=SS_WU_MIN){
     row.wusual=+WU.u;row.wuShort=WU.n<252;
@@ -17800,7 +17800,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       row.enextAnn=!!ea.next.ann;row.enextUrl=ea.next.url||null;row.enextCk=ck.next;}
     else row.enextMiss=ea.nextMiss+(ex&&ex.fh_next?'. Finnhub: '+ssDay(ex.fh_next)+' '+ex.fh_next.slice(0,4):'');
     row.earnAlert=ck.alert;row.earnChecked=ex?ex.checked_at:null;}
-  else row.elastMiss=row.enextMiss=EA===false?'Earnings dates could not be loaded':'Loading the earnings dates…';
+  else row.elastMiss=row.enextMiss=EA===false?'Earnings dates could not be loaded (↻ Refresh tries again)':'Loading the earnings dates…';
   return row;
 }
 function ssSortVal(row,k){
@@ -17878,7 +17878,7 @@ function StockSelectionPage(p){
         // the standing rule: inverse ETFs never appear (the view leaves them out; this is the second guard)
         var dropped=[];rows=rows.filter(function(x){var bad=SS_INV_T[x.ticker]||SS_INV.test(x.name||'');if(bad&&dropped.indexOf(x.ticker)<0)dropped.push(x.ticker);return !bad;});
         var m0=rows[0]||{};setLists({rows:rows,meta:{snap:m0.snapshot_date,ws:m0.window_start,we:m0.window_end,dropped:dropped}});setSt('lists','');})
-      .catch(function(ex){if(!dead){setLists({rows:[],meta:{}});setSt('lists','The lists could not be loaded ('+ex.message+').');}});
+      .catch(function(ex){if(!dead){setLists({rows:[],meta:{}});setSt('lists','The lists could not be loaded ('+ex.message+'). ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload]);
   // v754: keyed on the names, not on the lists object: Refresh reloads the lists, and a new array with the same names restarted every
   // load a second time; the analysts' second start took the 6-hour device copy, so Refresh never read them again
@@ -17954,7 +17954,7 @@ function StockSelectionPage(p){
         var rr=await sbAll('market_universe_full?select=ticker,type,market_cap,shares_outstanding,shares_as_of,updated_at&ticker=in.'+inL);
         rr.forEach(function(r0){m[r0.ticker]=r0;});}
       if(!dead){setMu({rows:m});setSt('mcap',Object.keys(m).length<tickers.length?('Share counts found for '+Object.keys(m).length+' of '+tickers.length+' names.'):'');}
-    }catch(ex){if(!dead){setMu({err:ex.message});setSt('mcap','Share counts could not be loaded ('+ex.message+'); Market cap is blank.');}}})();
+    }catch(ex){if(!dead){setMu({err:ex.message});setSt('mcap','Share counts could not be loaded ('+ex.message+'): Market cap is blank. ↻ Refresh tries again.');}}})();
     return function(){dead=true;};},[tickers,reload]);
 
   // ---- regime labels ----
@@ -17976,7 +17976,7 @@ function StockSelectionPage(p){
           return {d:d,c:+r0.c[i],h:+r0.wd_h[i],l:+r0.wd_l[i],rh:+r0.raw_h[i],rl:+r0.raw_l[i],hs:r0.wd_h_src[i],ls:r0.wd_l_src[i],ha:r0.wd_h_at[i],la:r0.wd_l_at[i],
             p:pv==null?null:+pv,s05:nv(r0.sw05),s10:nv(r0.sw10),s15:nv(r0.sw15),s20:nv(r0.sw20)};});});
         wdLastRef.current=lastW;setWdm({rows:m,last:lastW,n:rr.length});setSt('wd','');})
-      .catch(function(ex){if(!dead){setWdm({err:ex.message});setSt('wd','Whole-day ranges could not be loaded ('+ex.message+'); the Whole-day ATR, Close → next-day high and Back-and-forth columns are blank.');}});
+      .catch(function(ex){if(!dead){setWdm({err:ex.message});setSt('wd','Whole-day ranges could not be loaded ('+ex.message+'): the Whole-day ATR (but the current session), Close → next-day high, Back and forth and the two × usual columns are blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,endKey,wdPoke]);
   // ---- v751: the 12-month usual day per name (rpc wholeday_usual: the median whole-day true range of its last 252 stored sessions; one
   // row per ticker, under the 1,000-row cap). Same triggers as the whole-day rows, so a new night's session moves both together. ----
@@ -17985,7 +17985,7 @@ function StockSelectionPage(p){
       .then(function(rr){if(dead)return;var m={},lastU=null;
         rr.forEach(function(r0){m[r0.ticker]={u:+r0.usual,n:+r0.n,f:r0.first_d,l:r0.last_d};if(!lastU||r0.last_d>lastU)lastU=r0.last_d;});
         setWdu({rows:m,n:rr.length,last:lastU});setSt('wdu','');})
-      .catch(function(ex){if(!dead){setWdu({err:ex.message});setSt('wdu','The 12-month usual day could not be loaded ('+ex.message+'); Last session × usual and Current regime × usual are blank.');}});
+      .catch(function(ex){if(!dead){setWdu({err:ex.message});setSt('wdu','The 12-month usual day could not be loaded ('+ex.message+'): Last session × usual and Current regime × usual are blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,endKey,wdPoke]);
   useEffect(function(){var iv=setInterval(function(){if(typeof document!=='undefined'&&document.hidden)return;
     fetch(SB_URL+'/rest/v1/wholeday_ranges?select=session_date&order=session_date.desc&limit=1',{headers:sbH()}).then(function(rs){return rs.ok?rs.json():[];})
@@ -17998,7 +17998,7 @@ function StockSelectionPage(p){
   wdlIn.current={H:hist,CAL:cal,WM:wdm,live:live};
   useEffect(function(){if(!tickers.length||!p.alpKey||!p.alpSecret)return;var dead=false;
     var step=async function(){if(dead||wdlBusy.current)return;if(typeof document!=='undefined'&&document.hidden)return;
-      var x=wdlIn.current;if(!x.H||!x.CAL||!Object.keys(x.CAL).length||!x.WM||x.WM.err||!Object.keys(x.live||{}).length)return;
+      var x=wdlIn.current;if(!x.H||!x.CAL||!Object.keys(x.CAL).length||!x.WM||!Object.keys(x.live||{}).length)return;   // v755: a failed whole-day read (x.WM.err) no longer stops it: the stored rows only say which names to skip
       wdlBusy.current=true;
       try{var r=await ssWdLive(wdlMem.current,{alp:alp,tickers:tickers,H:x.H,CAL:x.CAL,WM:x.WM,live:x.live,now:Date.now()});
         if(dead)return;
@@ -18054,13 +18054,14 @@ function StockSelectionPage(p){
             target:num(pt.priceTarget),lo:num(pt.low),hi:num(pt.high),fetched:r0.fetched_at};});
         setSt('anl','Analysts: TipRanks '+Math.min(j+20,qs.length)+' of '+qs.length+'…');}}
       catch(ex){errs.push('TipRanks ('+ex.message+')');}
-      if(trFail){errs.push('TipRanks: '+trFail+' tickers not read');Object.keys(trBad).forEach(function(k){if(!T[k])T[k]=false;});}
+      if(trFail){var nBad=Object.keys(trBad).length;errs.push('TipRanks for '+nBad+' name'+(nBad>1?'s':''));   // v755: names, not query strings (BRK.B is asked twice: it read 337 of 336)
+       Object.keys(trBad).forEach(function(k){if(!T[k])T[k]=false;});}
       if(dead)return;
       var yd=Object.keys(Y).map(function(k){return Y[k].fetched;}).filter(Boolean).sort(),asked={};tickers.forEach(function(tk){asked[tk]=1;});
       var res={y:Y,t:T,stale:stale,yFrom:yd[0],yTo:yd[yd.length-1],at:Date.now(),asked:asked,err:errs.length?errs.join('; '):null,
         yErr:errs.some(function(e){return /^Yahoo/.test(e);}),tErr:errs.some(function(e){return /^TipRanks \(/.test(e);})};   // v754: a whole source failed
       setAnl(res);if(!errs.length)ssLs('ss_anl2',res);
-      setSt('anl',errs.length?'Analyst data: could not read '+errs.join('; ')+'.':'');
+      setSt('anl',errs.length?'Analyst data: could not read '+errs.join('; ')+'. ↻ Refresh tries again.':'');
     })();
     return function(){dead=true;};},[tickers,reload,endKey]);
 
@@ -18081,7 +18082,7 @@ function StockSelectionPage(p){
       if(dead)return;
       var bothDown=errs.length===2;if(xErr)errs.push(xErr);
       setEarn(bothDown?{err:errs.join('; ')}:{e:E,y:Y,x:X,xErr:!!xErr,at:Date.now(),err:errs.length?errs.join('; '):null});
-      setSt('earn',errs.length?'Earnings dates: could not read '+errs.join('; ')+'.':'');};
+      setSt('earn',errs.length?'Earnings dates: could not read '+errs.join('; ')+'. ↻ Refresh tries again.':'');};
     load();var iv=setInterval(function(){if(document.visibilityState==='visible')load();},30*60000);
     return function(){dead=true;clearInterval(iv);};},[tickers,reload,endKey]);
 
@@ -18431,7 +18432,7 @@ function StockSelectionPage(p){
 
     <div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:8,lineHeight:1.7}}>
       {lsOld&&<div data-testid="ss-lists-old" style={{color:C.warn,fontWeight:700}}>{'The lists are the '+lsMeta.snap+' snapshot, over a week old: the Saturday rebuild has not published newer ones.'}</div>}
-      {'Lists: snapshot '+(lsMeta.snap||'–')+(lsOld?'':', rebuilt every Saturday')+' (20-day average daily $ volume, window '+(lsMeta.ws||'?')+' to '+(lsMeta.we||'?')+'); each tab shows one band, so a name appears only in its own (the lists themselves are nested), All shows every name; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
+      {'Lists: snapshot '+(lsMeta.snap||'–')+(lsOld?'':', rebuilt every Saturday')+' (20-day average daily $ volume'+(lsMeta.ws&&lsMeta.we?', window '+lsMeta.ws+' to '+lsMeta.we:'')+'); each tab shows one band, so a name appears only in its own (the lists themselves are nested), All shows every name; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Usual day for the × usual columns: '+(wdu?(wdu.err?'could not be loaded ('+wdu.err+')':'median whole-day true range of the last 252 finished sessions, for '+wdu.n+' names, to '+(wdu.last||'–')):'loading')+'. '}

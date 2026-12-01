@@ -47,7 +47,7 @@ const CELLS = ['mcap', 'watr20', 'wtr', 'wcs', 'last', 'rgt', 'mv200', 'r252', '
     await page.waitForFunction(() => { const t = document.body.innerText, R = Object.values(window.__ssRows || {});
       return !/Loading the lists|Daily bars: \d+ of|Analysts: TipRanks \d+ of|Loading the earnings/.test(t) && document.querySelector('[data-testid="ss-summary"]') &&
         (R.some(r => r.yr && r.yr !== 'fund') || /Analyst data: could not|lists could not/.test(t)); }, null, { timeout: 150000 }).catch(() => {});
-    await page.waitForTimeout(name === 'snaps_2nd' || name === 'live_all' || name === 'boats' ? 70000 : (name === 'tape' ? 45000 : 12000));
+    await page.waitForTimeout(name === 'snaps_2nd' || name === 'live_all' || name === 'boats' ? 70000 : (name === 'tape' || name === 'wd' ? 45000 : 12000));
     const D = await page.evaluate((CELLS) => {
       const st = [...document.querySelectorAll('[data-testid="ss-summary"] ~ div')].filter(d => d.style && d.style.fontSize === '9px').map(d => d.innerText).slice(0, 12);
       const tbl = document.querySelector('[data-testid="ss-table"]'); const foot = tbl ? tbl.parentElement.nextElementSibling && tbl.parentElement.parentElement.innerText.split('Lists: snapshot')[1] : document.body.innerText.split('Lists: snapshot')[1];
