@@ -26,10 +26,18 @@ v740 (28 Nov 2026) adds, per name and session, the back-and-forth path and swing
   * bars5 = how many 5-minute bars the session had (a check).
 A stored row without path5 (written before v740) counts as missing, so the next run recomputes it.
 
+v751 (30 Nov 2026) keeps 12 months: every list name complete for the last 260 finished sessions (the path and swings only for the last
+25, which is all the Back-and-forth group reads), for Stock Selection's 12-month baseline (Last session x usual, Current regime x usual:
+the median whole-day true range of the last 252 sessions, rpc wholeday_usual). Each row also carries
+  * pc = the previous official close in this row's price basis (as traded that session): the prior session's close x this session's raw
+    close / its adjusted close, adjustment split,spin-off (the page's basis), so a whole-day true range can be worked out from the row
+    alone, right across a split or spin-off: (max(wd_h, pc) - min(wd_l, pc)) / pc. None for a name's first session.
+A stored row without pc (written before v751) counts as missing.
+
 Writes public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub OIDC token
 (permissions: id-token: write; the v725 pattern). Alpaca keys come from the app (rpc get_app_client_keys) into this process only.
 
-  python3 wholeday/wholeday.py                    # nightly: every current list name complete for the last 25 finished sessions
+  python3 wholeday/wholeday.py                    # nightly: every current list name complete for the last 260 finished sessions
   python3 wholeday/wholeday.py --day 2026-11-25   # recompute these sessions for every name
   python3 wholeday/wholeday.py --local out.json --tickers NVDA,DUK --sessions 20   # compute only, no publish (testing)
 """
@@ -42,7 +50,9 @@ DATA = 'https://data.alpaca.markets/v2/stocks'
 TRADING = 'https://paper-api.alpaca.markets/v2'          # market calendar only (GET)
 MIN_TRADES, MIN_USD = 3, 100_000.0
 FN, AUD = 'wholeday-publish', 'aqa-wholeday'
-NEED = 25                                               # sessions kept complete per list name (ATR20 needs 20)
+NEED = 260                                              # sessions kept complete per list name (v751: the 12-month baseline reads 252)
+NEED_PATH = 25                                          # of those, the last ones with the 5-minute path and swings (Back and forth reads 20)
+ADJ = 'split,spin-off'                                  # the page's price basis (prices as traded, splits and spin-offs adjusted)
 WORKERS = 8
 SWINGS = (('sw05', 0.005), ('sw10', 0.01), ('sw15', 0.015), ('sw20', 0.02))
 
@@ -141,7 +151,8 @@ def et_min(ts):
 def finished_sessions(n):
     """The last n sessions finished by now (a session is finished at 8 pm ET, the page's rule), with each one's close time."""
     now = dt.datetime.now(ET); today = now.date().isoformat()
-    cal = aget(f'{TRADING}/calendar', dict(start=(now.date() - dt.timedelta(days=60)).isoformat(), end=today))
+    back = max(60, int(n * 1.5) + 20)                     # v751: 260 sessions reach back about 380 calendar days
+    cal = aget(f'{TRADING}/calendar', dict(start=(now.date() - dt.timedelta(days=back)).isoformat(), end=today))
     fin = [(c['date'], c['close']) for c in cal if c['date'] < today or (c['date'] == today and now.hour >= 20)]
     return fin[-n:]
 
@@ -158,13 +169,15 @@ def universe():
     return sorted(out)
 
 
-def existing(first):
-    """(ticker, session) pairs already stored complete; a row without path5 (from before v740) is recomputed."""
+def existing(first, path_from):
+    """(ticker, session) pairs already stored complete: a row needs pc (v751), and from path_from on also path5 (v740); others are recomputed."""
     url = os.environ['SUPABASE_URL']; have = set(); off = 0
     while True:
-        r = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,session_date', 'session_date': f'gte.{first}', 'path5': 'not.is.null'},
+        r = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,session_date,path5,pc', 'session_date': f'gte.{first}',
+                                                                    'order': 'session_date,ticker'},
                          headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
-        r.raise_for_status(); pg = r.json(); have |= {(x['ticker'], x['session_date']) for x in pg}
+        r.raise_for_status(); pg = r.json()
+        have |= {(x['ticker'], x['session_date']) for x in pg if x['pc'] is not None and (x['session_date'] < path_from or x['path5'] is not None)}
         if len(pg) < 1000: break
         off += 1000
     return have
@@ -234,14 +247,32 @@ def side(sym, ext, hi, edge):
     return best, ('pre' if et_min(first) < 570 else 'post'), first
 
 
-def compute_session(d, close, tickers):
+def bar_day(b):
+    return dt.datetime.fromisoformat(b['t'][:19] + '+00:00').astimezone(ET).date().isoformat()
+
+
+def compute_session(d, close, tickers, with_path=True):
     t_0 = time.time(); r0, tr0, c0 = STATS['req'], STATS['trades'], STATS['ctrl']
     ch, cm = int(close[:2]), int(close[3:5])
     daily = {}
     for i in range(0, len(tickers), 100):
         for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(tickers[i:i + 100]), timeframe='1Day', start=d, end=d + 'T23:59:59Z',
                                                limit=10000, adjustment='raw', feed='sip'), 'bars'):
-            if dt.datetime.fromisoformat(b['t'][:19] + '+00:00').astimezone(ET).date().isoformat() == d: daily[s] = b
+            if bar_day(b) == d: daily[s] = b
+    # v751: pc, the previous official close in this session's basis = the prior bar's adjusted close x raw close / adjusted close (split,
+    # spin-off adjusted, the page's basis; the ratio of two adjusted closes does not change with a later split). The prior bar is the
+    # last one before d in the 14 days before it, as the page takes the previous bar of its history (a halt skips sessions).
+    adj = {}
+    d0 = (dt.date.fromisoformat(d) - dt.timedelta(days=14)).isoformat()
+    for i in range(0, len(tickers), 100):
+        for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(tickers[i:i + 100]), timeframe='1Day', start=d0, end=d + 'T23:59:59Z',
+                                               limit=10000, adjustment=ADJ, feed='sip'), 'bars'):
+            adj.setdefault(s, []).append((bar_day(b), b['c']))
+
+    def prev_close(sym):
+        a = sorted(adj.get(sym, [])); today = [c for x, c in a if x == d]; before = [c for x, c in a if x < d]
+        if not today or not before or not (today[-1] > 0) or not (before[-1] > 0): return None
+        return round(before[-1] * daily[sym]['c'] / today[-1], 6)
     win = [(et_at(d, 4, 0), et_at(d, 9, 29)), (et_at(d, ch, cm), et_at(d, 19, 59))]   # extended hours; `end` is inclusive for bars
     ext = {}
     names = [t for t in tickers if t in daily]
@@ -254,7 +285,7 @@ def compute_session(d, close, tickers):
                     ext.setdefault(s, []).append((dt.datetime.fromisoformat(b['t'][:19] + '+00:00'), b))
 
     m5 = {}                                                         # v740: 5-minute bars 4:00-20:00 ET for the path and swings
-    for i in range(0, len(names), 50):
+    for i in (range(0, len(names), 50) if with_path else ()):       # v751: only for the last NEED_PATH sessions
         for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(names[i:i + 50]), timeframe='5Min', start=iso(et_at(d, 4, 0)),
                                                end=iso(et_at(d, 19, 55)), limit=10000, adjustment='raw', feed='sip'), 'bars'):
             if 240 <= et_min(b['t']) < 1200: m5.setdefault(s, []).append(b)
@@ -265,13 +296,14 @@ def compute_session(d, close, tickers):
         l, ls, la = side(sym, e, False, db['l'])
         return dict(ticker=sym, session_date=d, reg_h=db['h'], reg_l=db['l'], c=db['c'], wd_h=h, wd_l=l,
                     raw_h=max([db['h']] + [b['h'] for _, b in e]), raw_l=min([db['l']] + [b['l'] for _, b in e]),
-                    wd_h_src=hs, wd_l_src=ls, wd_h_at=ha, wd_l_at=la, **path_swings(sorted(m5.get(sym, []), key=lambda b: b['t'])))
+                    wd_h_src=hs, wd_l_src=ls, wd_h_at=ha, wd_l_at=la, pc=prev_close(sym), **path_swings(sorted(m5.get(sym, []), key=lambda b: b['t'])))
 
     with cf.ThreadPoolExecutor(WORKERS) as ex:
         rows = list(ex.map(one, names))
     info = dict(session=d, names=len(rows), no_bar=len(tickers) - len(names), requests=STATS['req'] - r0, trades=STATS['trades'] - tr0,
                 ctrl=STATS['ctrl'] - c0, ext_hi=sum(1 for r in rows if r['wd_h_src'] != 'reg'), ext_lo=sum(1 for r in rows if r['wd_l_src'] != 'reg'),
-                no_path=sum(1 for r in rows if r['path5'] is None), seconds=round(time.time() - t_0, 1))
+                no_path=sum(1 for r in rows if r['path5'] is None), no_pc=sum(1 for r in rows if r['pc'] is None), with_path=with_path,
+                seconds=round(time.time() - t_0, 1))
     print('session', json.dumps(info), flush=True)
     return rows, info
 
@@ -290,7 +322,7 @@ def publish(rows):
     if not r.ok: raise RuntimeError(f'publish {d}: HTTP {r.status_code} {r.text[:300]}')
     got = {}; off = 0
     while True:
-        g = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,wd_h,wd_l,path5,sw05,sw10,sw15,sw20,bars5', 'session_date': f'eq.{d}'},
+        g = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,wd_h,wd_l,path5,sw05,sw10,sw15,sw20,bars5,pc', 'session_date': f'eq.{d}'},
                          headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
         g.raise_for_status(); pg = g.json(); got.update({x['ticker']: x for x in pg})
         if len(pg) < 1000: break
@@ -298,7 +330,7 @@ def publish(rows):
     def same(a, b):                                 # b = sent; a path sent as None keeps the stored one (coalesce in the writer)
         return b is None or (a is not None and abs(float(a) - float(b)) <= 1e-9)
     bad = [x['ticker'] for x in rows if x['ticker'] not in got
-           or not all(same(got[x['ticker']][k], x[k]) for k in ('wd_h', 'wd_l', 'path5', 'sw05', 'sw10', 'sw15', 'sw20', 'bars5'))]
+           or not all(same(got[x['ticker']][k], x[k]) for k in ('wd_h', 'wd_l', 'path5', 'sw05', 'sw10', 'sw15', 'sw20', 'bars5', 'pc'))]
     if bad: raise RuntimeError(f'publish {d}: {len(bad)} rows not read back as sent ({", ".join(bad[:8])})')
     print(f'published {d}: {r.json()}; {len(rows)} rows read back', flush=True)
 
@@ -316,15 +348,17 @@ def main():
     tickers = [t.strip().upper() for t in a.tickers.split(',') if t.strip()] or universe()
     fin = finished_sessions(max(a.sessions, 1))
     close_of = dict(fin)
+    recent = [d for d, _ in fin[-NEED_PATH:]]                       # v751: the path and swings only for these
     if a.day:
         todo = {d: list(tickers) for d in a.day.split(',')}
         for d in todo:
-            if d not in close_of: close_of.update(dict(finished_sessions(60)))
-            if d not in close_of: raise SystemExit(f'{d} is not a finished session in the last 60')
+            if d not in close_of: close_of.update(dict(finished_sessions(NEED)))
+            if d not in close_of: raise SystemExit(f'{d} is not a finished session in the last {NEED}')
+        if not set(todo) <= set(recent): recent = [d for d, _ in finished_sessions(NEED_PATH)]
     elif a.local:
         todo = {d: list(tickers) for d, _ in fin}
     else:
-        have = existing(fin[0][0])
+        have = existing(fin[0][0], recent[0])
         todo = {d: [t for t in tickers if (t, d) not in have] for d, _ in fin}
         todo = {d: v for d, v in todo.items() if v}
     total = sum(len(v) for v in todo.values())
@@ -332,7 +366,7 @@ def main():
     out, infos, err = [], [], []
     for k, d in enumerate(sorted(todo)):
         try:
-            rows, info = compute_session(d, close_of[d], todo[d])
+            rows, info = compute_session(d, close_of[d], todo[d], with_path=d in recent)
             infos.append(info)
             if a.local: out.extend(rows)
             elif rows: publish(rows)
