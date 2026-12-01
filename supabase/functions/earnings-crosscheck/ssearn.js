@@ -129,7 +129,7 @@ function ssEarnCheck(R,E,Y,X,nowMs){
       if(k2===0)c.add('Yahoo','same',yt);else if(k2>=-4&&k2<=1)c.add('Yahoo','near',yt);
       else if(k2>=2)c.add('Yahoo','newer',yt+', a later report than the one shown');else c.add('Yahoo','older',yt+', an earlier report');}
     // Finnhub: its latest past report with results (its free plan keeps past reports from the start of the previous month)
-    if(!chk)c.add('Finnhub','na','Finnhub: not checked yet');
+    if(!chk)c.add('Finnhub','na','Finnhub: no check on file');
     else if(X.fh_start&&P<X.fh_start)c.add('Finnhub','na','Finnhub: keeps past reports only from '+day(X.fh_start));
     else if(X.fh_last){var k3=ssEarnDd(X.fh_last,P),ft='Finnhub: '+day(X.fh_last)+(fhH(X.fh_last_hour)?', '+fhH(X.fh_last_hour):'')+(X.fh_last_eps!=null?', EPS '+X.fh_last_eps:'');
       if(k3===0)c.add('Finnhub','same',ft);else if(Math.abs(k3)===1)c.add('Finnhub','near',ft);
@@ -148,7 +148,7 @@ function ssEarnCheck(R,E,Y,X,nowMs){
     if(!yN||(lastP&&ssEarnDd(yN,lastP)<=1))c2.add('Yahoo','none','Yahoo: no date after the last report');
     else c2.add('Yahoo',agree(ssEarnDd(yN,N)),'Yahoo: '+day(yN)+(Y.earn_next_est===true?' (estimate)':(Y.earn_next_est===false?' (confirmed)':'')));
     var drop=chk&&X.fh_drop?' It also still lists '+day(X.fh_drop)+', the day set before the report of '+(lastP?day(lastP):'?')+'.':'';
-    if(!chk)c2.add('Finnhub','na','Finnhub: not checked yet');
+    if(!chk)c2.add('Finnhub','na','Finnhub: no check on file');
     else if(X.fh_next){var k5=ssEarnDd(X.fh_next,N),st5=agree(k5);
       c2.add('Finnhub',st5,'Finnhub: '+day(X.fh_next)+(fhH(X.fh_next_hour)?', '+fhH(X.fh_next_hour):'')+(st5==='near'?' (its far-off days often fall a day early)':'')+'.'+drop);}
     else c2.add('Finnhub','none',(X.fh_n?'Finnhub: no date in the next four months.':'Finnhub: no data for this stock.')+drop);

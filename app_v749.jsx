@@ -17517,7 +17517,7 @@ function ssEarnCheck(R,E,Y,X,nowMs){
       if(k2===0)c.add('Yahoo','same',yt);else if(k2>=-4&&k2<=1)c.add('Yahoo','near',yt);
       else if(k2>=2)c.add('Yahoo','newer',yt+', a later report than the one shown');else c.add('Yahoo','older',yt+', an earlier report');}
     // Finnhub: its latest past report with results (its free plan keeps past reports from the start of the previous month)
-    if(!chk)c.add('Finnhub','na','Finnhub: not checked yet');
+    if(!chk)c.add('Finnhub','na','Finnhub: no check on file');
     else if(X.fh_start&&P<X.fh_start)c.add('Finnhub','na','Finnhub: keeps past reports only from '+day(X.fh_start));
     else if(X.fh_last){var k3=ssEarnDd(X.fh_last,P),ft='Finnhub: '+day(X.fh_last)+(fhH(X.fh_last_hour)?', '+fhH(X.fh_last_hour):'')+(X.fh_last_eps!=null?', EPS '+X.fh_last_eps:'');
       if(k3===0)c.add('Finnhub','same',ft);else if(Math.abs(k3)===1)c.add('Finnhub','near',ft);
@@ -17536,7 +17536,7 @@ function ssEarnCheck(R,E,Y,X,nowMs){
     if(!yN||(lastP&&ssEarnDd(yN,lastP)<=1))c2.add('Yahoo','none','Yahoo: no date after the last report');
     else c2.add('Yahoo',agree(ssEarnDd(yN,N)),'Yahoo: '+day(yN)+(Y.earn_next_est===true?' (estimate)':(Y.earn_next_est===false?' (confirmed)':'')));
     var drop=chk&&X.fh_drop?' It also still lists '+day(X.fh_drop)+', the day set before the report of '+(lastP?day(lastP):'?')+'.':'';
-    if(!chk)c2.add('Finnhub','na','Finnhub: not checked yet');
+    if(!chk)c2.add('Finnhub','na','Finnhub: no check on file');
     else if(X.fh_next){var k5=ssEarnDd(X.fh_next,N),st5=agree(k5);
       c2.add('Finnhub',st5,'Finnhub: '+day(X.fh_next)+(fhH(X.fh_next_hour)?', '+fhH(X.fh_next_hour):'')+(st5==='near'?' (its far-off days often fall a day early)':'')+'.'+drop);}
     else c2.add('Finnhub','none',(X.fh_n?'Finnhub: no date in the next four months.':'Finnhub: no data for this stock.')+drop);
@@ -17986,7 +17986,7 @@ function StockSelectionPage(p){
         rows3.forEach(function(r0){X[r0.ticker]=r0;});}}catch(ex){xErr='the cross-check ('+ex.message+')';}
       if(dead)return;
       var bothDown=errs.length===2;if(xErr)errs.push(xErr);
-      setEarn(bothDown?{err:errs.join('; ')}:{e:E,y:Y,x:X,at:Date.now(),err:errs.length?errs.join('; '):null});
+      setEarn(bothDown?{err:errs.join('; ')}:{e:E,y:Y,x:X,xErr:!!xErr,at:Date.now(),err:errs.length?errs.join('; '):null});
       setSt('earn',errs.length?'Earnings dates: could not read '+errs.join('; ')+'.':'');};
     load();var iv=setInterval(function(){if(document.visibilityState==='visible')load();},30*60000);
     return function(){dead=true;clearInterval(iv);};},[tickers,reload,endKey]);
@@ -18337,7 +18337,7 @@ function StockSelectionPage(p){
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, a pre-market or after-hours price counts with 3 trades or $100k at or beyond it; back and forth and swings from 5-minute bars): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
-      {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar unless the company has announced the day'+(function(){var xs=Object.keys(earn.x||{}).map(function(k){return earn.x[k].checked_at;}).filter(Boolean).sort();if(!xs.length)return '; the cross-check against Finnhub and company announcements has not run yet';var nA=Object.keys(allRows||{}).filter(function(k){return allRows[k].earnAlert;}).length;return '; cross-checked against Finnhub and the companies’ announcements on Mondays, Wednesdays and Fridays (last check '+ssEtClock(Date.parse(xs[xs.length-1]))+' ET; '+(nA?nA+(nA===1?' stock':' stocks')+' with a difference to look at':'no difference to look at')+')';})()):'loading')+'. '}
+      {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar unless the company has announced the day'+(function(){if(earn.xErr)return '; the cross-check against Finnhub and company announcements could not be read';var xs=Object.keys(earn.x||{}).map(function(k){return earn.x[k].checked_at;}).filter(Boolean).sort();if(!xs.length)return '; the cross-check against Finnhub and company announcements has not run yet';var nA=Object.keys(allRows||{}).filter(function(k){return allRows[k].earnAlert;}).length;return '; cross-checked against Finnhub and the companies’ announcements on Mondays, Wednesdays and Fridays (last check '+ssEtClock(Date.parse(xs[xs.length-1]))+' ET; '+(nA?nA+(nA===1?' stock':' stocks')+' with a difference to look at':'no difference to look at')+')';})()):'loading')+'. '}
       {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return !anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>
 
