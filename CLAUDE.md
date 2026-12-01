@@ -1471,15 +1471,16 @@ curl -s -X POST $SB/functions/v1/premarket-actives -H "Authorization: Bearer $AN
 #  -> target 2026-11-02, 09:00:00Z -> 14:29:59Z, isPartial false, skip null (the 09:35 EST settle)
 ```
 
-**ET-timed jobs (13).** Each is scheduled in both UTC hours and guarded so it runs only in the right
+**ET-timed jobs (14; v748 added `pipeline-earnings-edgar`).** Each is scheduled in both UTC hours and guarded so it runs only in the right
 ET hour (the §5.3 pattern; every command carries a `-- DST guard` comment, so
 `select jobname from cron.job where command like '%DST guard%'` lists them):
 
 | ET time | jobs |
 |---|---|
 | 04:05 | `overnight-actives-settle` (now passes the ET date) |
-| 09:15 · 09:25 · 09:35 · 09:45 | `predictor-snap-0915`, `predictor-snap-0925`, `premarket-actives-settle`, `median-premarket` |
+| 09:15 · 09:17 · 09:25 · 09:35 · 09:45 | `predictor-snap-0915`, `pipeline-earnings-edgar` (v748), `predictor-snap-0925`, `premarket-actives-settle`, `median-premarket` |
 | 17:10 · 17:20 · 17:30 | `rth-bars-refresh`, `rth-bars-load`, `predictor-outcomes` + `iv_logger_daily` + `chop-price-postclose` |
+| 18:17 | `pipeline-earnings-edgar` (v748; one job, guarded to 9 and 18 ET) |
 | 20:02 · 20:05 · 20:15 | `chop-price-afterhours-close`, `aftermarket-actives-settle` (now passes the ET date), `median-aftermarket` |
 
 `chop-price-afterhours-close` ran at **20:00** ET until Oct 30, the same minute as `chop-price-hourly`
@@ -1704,6 +1705,11 @@ Oracle's 14 Dec is "confirmed" in Yahoo with no announcement found.
 - Jobs: earnings-edgar on GitHub 4 runs, 255 of 255 written each time (~1 min); the Yahoo job for the 255 list stocks: ok 255, earnings
   timestamps 255 (BRK.B has Yahoo data for the first time). Stub test of the Yahoo job, 4 cases, all pass; the previous file fails it.
 - The database froze at ~19:13 ET during the work (nothing heavy running) and the watchdog restarted it at 19:20 ET (§10).
+- **Live**, deployed v748 (commit `f197bb2`, live at 19:36 ET): screen test 2,127 checks, 0 failures at 1280 px; 390 px folded to
+  Last earnings, no sideways scroll; the independent recompute on the live page's values 336 names, 0 mismatches; 0 page errors, 0 writes.
+- **To check:** job 94's first scheduled runs (Tue 1 Dec 9:17 am and 6:17 pm ET): `workflow_dispatch_log` 204 and `pipeline_status`
+  mode earnings-edgar complete; after 6:17 pm Marvell's Last earnings should become Tue 1 Dec (its Q3 report that afternoon) and its
+  Next earnings blank until Yahoo moves on.
 
 FULL SWEEP: app_v747 → app_v748, banner v748, package.json 7.4.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
