@@ -17255,10 +17255,11 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 // v750 (user, 30 Nov 2026): Change since close and 52-week range position left the Standard view; both stay in the chooser.
-// v752 (user, 1 Dec 2026): the Whole-day ATR group comes first, right after Stock (on a phone it folds to Whole-day ATR20, the first
-// column there); Market cap and the $ volume group follow it.
+// v752 (user, 1 Dec 2026): the Whole-day ATR group comes first among the measures.
+// v753 (user, 1 Dec 2026): "the market cap should always be the first": Market cap right after Stock, then the Whole-day ATR group
+// (on a phone: Market cap, then Whole-day ATR20 with the group folded), then the $ volume group.
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
