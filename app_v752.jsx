@@ -17255,8 +17255,10 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 // v750 (user, 30 Nov 2026): Change since close and 52-week range position left the Standard view; both stay in the chooser.
+// v752 (user, 1 Dec 2026): the Whole-day ATR group comes first, right after Stock (on a phone it folds to Whole-day ATR20, the first
+// column there); Market cap and the $ volume group follow it.
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17926,8 +17928,7 @@ function StockSelectionPage(p){
   // with arrays (rpc wholeday_recent, under the 1,000-row cap). Every 10 minutes while visible the newest session is checked, so the
   // night's session appears without a reload. ----
   useEffect(function(){var dead=false;
-    fetch(SB_URL+'/rest/v1/rpc/wholeday_recent2',{method:'POST',headers:sbH({'Content-Type':'application/json'}),body:JSON.stringify({p_n:22})})
-      .then(function(rs){if(!rs.ok)throw new Error('HTTP '+rs.status);return rs.json();})
+    sbRpcRetry('wholeday_recent2',{p_n:22})   // v752: retried twice before the page gives up
       .then(function(rr){if(dead)return;var m={},lastW=null;
         rr.forEach(function(r0){m[r0.ticker]=(r0.d||[]).map(function(d,i){if(!lastW||d>lastW)lastW=d;
           var pv=r0.path5?r0.path5[i]:null,nv=function(a){return a&&a[i]!=null?+a[i]:null;};   // v740: null stays null (+null would be 0)
@@ -17939,8 +17940,7 @@ function StockSelectionPage(p){
   // ---- v751: the 12-month usual day per name (rpc wholeday_usual: the median whole-day true range of its last 252 stored sessions; one
   // row per ticker, under the 1,000-row cap). Same triggers as the whole-day rows, so a new night's session moves both together. ----
   useEffect(function(){var dead=false;
-    fetch(SB_URL+'/rest/v1/rpc/wholeday_usual',{method:'POST',headers:sbH({'Content-Type':'application/json'}),body:JSON.stringify({p_n:252})})
-      .then(function(rs){if(!rs.ok)throw new Error('HTTP '+rs.status);return rs.json();})
+    sbRpcRetry('wholeday_usual',{p_n:252})   // v752: retried twice before the page gives up
       .then(function(rr){if(dead)return;var m={},lastU=null;
         rr.forEach(function(r0){m[r0.ticker]={u:+r0.usual,n:+r0.n,f:r0.first_d,l:r0.last_d};if(!lastU||r0.last_d>lastU)lastU=r0.last_d;});
         setWdu({rows:m,n:rr.length,last:lastU});setSt('wdu','');})
@@ -28479,6 +28479,22 @@ async function sbPage(url,headers,what){
     }catch(e){last=(e&&e.message)||'network error';}
   }
   throw new Error((what||'Database read')+' failed for rows '+((headers&&headers.Range)||'')+' ('+last+'). Reload the page to try again.');
+}
+// One PostgREST RPC read (v752), with sbPage's retry rule: a failed call is tried again 1.5 s and 4 s later (5xx, 408, 429 or no
+// answer), then it throws 'HTTP <status>'. On 1 Dec 2026 one wholeday_recent2 call hit the anon 3 s limit during a checkpoint and the
+// live page showed every whole-day column blank until a reload (the function now also has its own 15 s limit).
+async function sbRpcRetry(fn,body){
+  var last='';
+  for(var t=0;t<3;t++){
+    if(t)await new Promise(function(res){setTimeout(res,t===1?1500:4000);});
+    try{
+      var r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+      if(r.ok)return await r.json();
+      last='HTTP '+r.status;
+      if(r.status>=400&&r.status<500&&r.status!==408&&r.status!==429)break;
+    }catch(e){last=(e&&e.message)||'network error';}
+  }
+  throw new Error(last);
 }
 async function backfillMcap(rows,pgKey,setDataFn){
   if(!pgKey||!rows||!rows.length)return;
