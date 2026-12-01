@@ -18077,12 +18077,12 @@ function StockSelectionPage(p){
         if(tp==null){txt='–';break;}
         st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
         return <td key={c.k} style={st} title={r0[c.k+'Note']||undefined}><div data-ss-td={v==null?'':v} style={{color:sgnCol(v),fontWeight:600}}>{ssSp(v,1)}</div><div data-ss-tp={tp} style={{fontSize:8.5,color:C.txtDim}}>{ssPx(tp)}</div></td>;}
-      case 'edate':{if(r0[c.k+'Fund']){txt='fund';break;}   // v748: the day on top, the session and how far away under it
+      case 'edate':{st.textAlign='left';if(r0[c.k+'Fund']){txt='fund';break;}   // v748: the day on top, the session and how far away under it
         var eD=r0[c.k+'D'];if(!eD){txt='–';st.title=r0[c.k+'Miss']||undefined;break;}
         var tdy=cxEt(now).date,dn=ssEarnDd(eD,tdy),isN=c.k==='enext',es=r0[c.k+'S'];
         var when=isN?(dn===0?'today':(dn===1?'tomorrow':(dn<0?'passed':'in '+dn+'d'))):(dn===0?'today':(dn===-1?'yesterday':(-dn)+'d ago'));
         var eCol=isN?(dn>=0&&dn<=7?C.gold:C.txtBright):(dn>=-1?C.gold:C.txtBright),eUrl=r0[c.k+'Url'];
-        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;st.textAlign='left';if(isN&&dn<0)st.opacity=0.55;
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(isN&&dn<0)st.opacity=0.55;
         return <td key={c.k} style={st} title={r0[c.k+'Note']||undefined}><div data-ss-ed={eD} style={{color:eCol,fontWeight:isN&&dn===0?800:600}}>
           {eUrl?<a href={eUrl} target="_blank" rel="noopener noreferrer" style={{color:'inherit',textDecoration:'underline dotted',textUnderlineOffset:2}}>{ssEarnDay(eD,tdy)}</a>:ssEarnDay(eD,tdy)}
           {isN&&r0.enextEst?<span data-ss-est="1" style={{fontSize:8.5,color:C.txtDim,fontWeight:400,fontStyle:'italic'}}>{' est.'}</span>:null}</div>

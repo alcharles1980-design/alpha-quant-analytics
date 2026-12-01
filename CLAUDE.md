@@ -1644,6 +1644,69 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
 
+### v748 — Stock Selection: Earnings dates (last report from SEC EDGAR, next from Yahoo) (Nov 30 2026)
+
+**User request** (30 Nov, 18:38 ET): "in the analyst ratings section, just before ... Yahoo ... add the earnings dates ... find a
+reliable source where via API we can pull the earnings dates correctly ... the last earnings dates when they reported and the next
+upcoming one. So 2 columns in the earnings date section."
+
+**Sources (chosen and measured).** Last report: **SEC EDGAR**, the official record and free with no key: the newest 8-K with
+Item 2.02 (Results of Operations and Financial Condition), which a US company files with its results; its `acceptanceDateTime` is
+UTC. Next report: no official source exists; **Yahoo's earnings calendar**, read by the app's own daily Yahoo job (no new account),
+with Yahoo's estimate flag. Rejected: Benzinga through Polygon (403 on this plan), Finnhub / FMP / Alpha Vantage / EODHD (keys and
+accounts), Nasdaq's calendar (not reachable from here). Foreign filers (6-K / 20-F) carry no item numbers, so their last day is
+Yahoo's.
+
+**Data.**
+- `earnings_edgar.js`, pipeline mode `earnings-edgar` → table `cached_earnings` (RLS: anon select / insert / update, no delete):
+  per list stock the newest and the previous Item 2.02 8-K (time, filing date, accession), and the newest 10-Q / 10-K with its
+  period. 8-K/A skipped. pg_cron `pipeline-earnings-edgar` at 9:17 am and 6:17 pm ET on weekdays (both UTC hours, ET-guarded).
+- `yahoo_ratings.js` (daily 15:40 UTC): `calendarEvents` in the same request (next date, estimate flag, call time) and the v7 quote
+  `earningsTimestamp`, 50 symbols a request; the universe always includes the list stocks (the 27 Nov chop scan was partial and
+  three runs skipped NU, STM, SKHY); BRK.B asked as BRK-B (it never had a row); a refused write ends the run in error.
+- SQL: `docs/sql/2026-11-30-earnings-dates-v748.sql`.
+
+**What the page shows (`ssEarn`).** Group **Earnings dates** (fold `ed`, lead Last earnings) before Yahoo analysts; Standard view
+after Days in regime. Each cell: the day on top (linked to the SEC filing when it comes from SEC), under it before open / after close
+(or the filing time when SEC accepted it during market hours, "weekend", "call 5:00 pm") and how far away; Next adds "est." while it
+is Yahoo's estimate, gold within a week. Rules for Last, in order:
+1. a 10-Q / 10-K for a period that ended after the newest Item 2.02 8-K → that report (BMNR: a 10-K on 10 Nov 2026, no 8-K since
+   Nov 2025);
+2. Yahoo dates the report 1-4 days before the 8-K → Yahoo's day (TER: release 27 Oct, 8-K at 6:00 am on 28 Oct; BRK.B: Saturday);
+3. the newest 8-K is not a quarterly report → the one before: when Yahoo dates the last report at the one before, or when Yahoo
+   expects the next report only 8-45 days after the newest and 50-130 after the one before (MRVL: 8-K on 2 Nov, Q3 report due 1 Dec;
+   Tesla's delivery figures each quarter);
+4. else the newest Item 2.02 8-K; accepted after 5:30 pm ET → the next business day, before the open (EDGAR publishes it at 6 am).
+Foreign filers: Yahoo's past report day, else its past call. Next: Yahoo's day unless it is not after the last report.
+
+**On 30 Nov:** 253 of the 255 list stocks have a last date (SEC 235; SEC's 8-K before the newest 1, MRVL; a 10-K 1, BMNR; Yahoo's
+day ahead of the 8-K 2, TER and BRK.B; foreign filers from Yahoo 14) and 254 a next date (113 estimated); SAP (Yahoo shows only its next
+date) and ANT (no report since listing) have no last date. Where Yahoo still shows its past date, it and SEC's 8-K are the same report on
+208 of 208 US names. Due in the next week: CRDO, MRVL, OKTA (1 Dec), CRM, SNOW (2 Dec). Checked against the companies' own releases:
+Broadcom 9 Dec, Marvell 1 Dec (1:30 pm PT), Salesforce 2 Dec; Teradyne's results are dated 27 Oct (its 8-K: 28 Oct, 6:00 am).
+Oracle's 14 Dec is "confirmed" in Yahoo with no announcement found.
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0):
+- **Independent recompute** (`check748.py`: the two tables over REST with the public key, the rules written again in Python with
+  zoneinfo, the page's own clock): **336 names, 0 mismatches** (date, session and source of Last; date, session and estimate flag of
+  Next; funds). Control: three planted errors in the page values (MRVL's date, TER's session, AAPL's flag) are all reported.
+- `ssEarn` taken from the source and run on the data and on **16 hand-written cases** (Tesla-like deliveries 8-K, a report today before
+  and after the evening read, a Friday 5:43 pm filing → Monday, a filing during market hours, a Saturday release, foreign filers with a
+  past report day / only a past call / a call over 120 days old, Marvell-like, BitMine-like, a 10-Q-only filer, a normal 10-Q): 16 of 16
+  and = the Python version. Control: moving the 5:30 pm rule to 5:00 pm is caught (CB 5:24 pm, RKT 5:19 pm).
+- Screen (`ss_ui748.js`) at 1280 px, **2,127 checks, 0 failures**: order (Days in regime, Last earnings, Next earnings, Yahoo consensus),
+  fold heading (2), every cell's two lines = the page values in the expected words, hovers, 239 links to the SEC filing index, 81 funds,
+  2 blanks with their reason, the "est." marker on 113, gold on the 5 due within a week, sort (Last newest first, Next soonest first on the
+  first click, blanks last), plain words, definitions, footer, no sideways scroll. 390 px: folded to Last earnings, no sideways scroll.
+  Screenshots read cleanly at both widths.
+- Regression against deployed v747 (`reg748.js`): 20,496 values of 61 columns (incl. the analyst groups), only Market cap differs (19,
+  shares × the live after-hours price moved between the loads).
+- Jobs: earnings-edgar on GitHub 4 runs, 255 of 255 written each time (~1 min); the Yahoo job for the 255 list stocks: ok 255, earnings
+  timestamps 255 (BRK.B has Yahoo data for the first time). Stub test of the Yahoo job, 4 cases, all pass; the previous file fails it.
+- The database froze at ~19:13 ET during the work (nothing heavy running) and the watchdog restarted it at 19:20 ET (§10).
+
+FULL SWEEP: app_v747 → app_v748, banner v748, package.json 7.4.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
+
 ### v747 — Stock Selection: Whole-day current session true range (Nov 30 2026)
 
 **User request** (30 Nov, 18:06 ET): "for the whole day ATR section, I realized that we don't have a current day, current session with
@@ -6488,7 +6551,7 @@ xargs -0` worked.)*
 Everything running without anyone present. **Re-verify with `./scripts/prod-check.sh` plus the cron
 query below; do not trust this list on its own.**
 
-**66 pg_cron jobs active (Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
+**67 pg_cron jobs active (Nov 30 2026: job 94 `pipeline-earnings-edgar` added for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
 and `cycles-weekly` were added for v700; 61 after
 job 88 `purge_hidden_levels` on Oct 31; 60 after removing `pipeline-nightly-onon` on Oct 29; 44 on
 Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in §8y. The ones most often relevant:
@@ -6507,6 +6570,8 @@ Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in 
 | 26 | `20 */6 * * *` | db size guard |
 
 **Written from the browser (v718): `stock_selector_views`**, the Stock Selection page's saved column views (a few rows, layout only).
+
+**Written by the pipeline with the public key (v748): `cached_earnings`**, the last results 8-K (and newest 10-Q / 10-K) per list stock from SEC EDGAR (job 94 dispatches `pipeline.yml` mode earnings-edgar at 9:17 am and 6:17 pm ET on weekdays; RLS allows select / insert / update, no delete; ~255 rows).
 
 **Written by a GitHub job through OIDC (v736): `wholeday_ranges`**, whole-day (4 am–8 pm) high / low (v740: plus the 5-minute path and swing counts) per list name and finished session,
 via the Edge Function `wholeday-publish` (job 92 dispatches `wholeday.yml`; job 93 keeps 60 sessions; ~1.7 MB for 25 sessions).
