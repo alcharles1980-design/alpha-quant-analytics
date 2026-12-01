@@ -1717,6 +1717,10 @@ first sight and replayed; writes blocked 0, page errors 0; `ss_test752.js`):
   2.0 s later, values on 335 names, no failure line. A 500 every time: 3 calls (1.9 s and 4.6 s apart), both "could not be loaded (HTTP
   500)" lines, the columns blank. Control, live v751 with one 500: 1 call, every whole-day column blank.
 - **Live v751 after the database fix** (before v752): the laptop check that had failed, 20 checks, 0 failures.
+- **Live**, deployed v752 (commit `827da05`, live 1 min after the push): 1280 px 10 checks, 0 failures (the seven whole-day columns first,
+  then Market cap; heading open over 7; the definitions in the view's order, 87 entries, Whole-day ATR20 first; sorts; chooser); 390 px
+  8 checks, 0 failures (Whole-day ATR20 first under "WD ATR (7)", a tap opens the group, no sideways scroll). The API log from 06:30 UTC:
+  `wholeday_recent2` 17 calls, `wholeday_usual` 12, all 200.
 
 FULL SWEEP: app_v751 → app_v752, banner v752, package.json 7.5.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
