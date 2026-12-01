@@ -96,6 +96,17 @@ for (const v of perScope.values()) if (v.lines.length > 1) dups.push(v);
 if (!dups.length) ok('no function-valued binding redefined within one scope');
 else dups.forEach(d => bad(`${d.name} redefined in the same scope at lines ${d.lines.join(', ')} — the later definition silently wins`));
 
+// ── 4. the earnings-crosscheck Edge Function's copy of the page's earnings-date rules (v749) ────────
+// The job's verdicts must be the page's: ssEarn / ssEarnCheck are copied out of the app by scripts/build-ssearn.js.
+// A changed rule with a stale copy would make the job judge dates by an old rule while the page shows the new one.
+console.log('\nearnings-crosscheck copy of the earnings rules');
+try {
+  const bs = require('./build-ssearn.js');
+  const want = bs.generate(), have = fs.existsSync(bs.OUT) ? fs.readFileSync(bs.OUT, 'utf8') : '';
+  if (want === have) ok('supabase/functions/earnings-crosscheck/ssearn.js matches the app source');
+  else bad('supabase/functions/earnings-crosscheck/ssearn.js differs from the app source: run node scripts/build-ssearn.js and redeploy earnings-crosscheck');
+} catch (e) { bad('earnings rules copy: ' + e.message); }
+
 // ── summary ───────────────────────────────────────────────────────────────────
 console.log(`\n${failures ? '\x1b[31m' : '\x1b[32m'}preflight: ${failures} failure(s), ${warnings} warning(s)\x1b[0m\n`);
 process.exit(failures ? 1 : 0);

@@ -17204,8 +17204,10 @@ var SS_COLS=[
   {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',dk:'rvolDate',d:'Last session $ volume ÷ Avg daily $ volume (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
   // v748: earnings dates. Last = SEC EDGAR (the newest 8-K with Item 2.02, Results of Operations), checked against Yahoo; foreign
   // filers (6-K reports carry no item numbers) from Yahoo. Next = Yahoo's earnings calendar with its estimate flag. ssEarn() picks.
-  {k:'elast',h:'Last earnings',g:'Earnings dates',f:'edate',d:'When the company last released its quarterly results: the day, then before the open / after the close (ET) and how long ago. US companies: the 8-K with Item 2.02 (Results of Operations and Financial Condition) that SEC received with the release, checked against Yahoo; the date links to the filing. A filing accepted after 5:30 pm ET counts for the next business day, before the open (EDGAR publishes it at 6 am that day). When Yahoo dates the release 1–4 days before the 8-K (filed the next morning, or a Saturday release such as Berkshire’s), Yahoo’s day is shown. Foreign companies that file 6-K reports (TSM, ASML, ARM …): Yahoo’s day. Hover for the times and the report before. Sorting sorts by date.'},
-  {k:'enext',h:'Next earnings',g:'Earnings dates',f:'edate',d:'The next report day from Yahoo’s earnings calendar, then "est." while it is Yahoo’s estimate (no marker once Yahoo marks it confirmed, usually because the company has announced it), before the open / after the close (Yahoo’s time code) and how many days away; gold within a week. Hover for the earnings-call time. A blank: Yahoo has no date after the last report yet. Sorting sorts by date; the first click puts the soonest first.'},
+  // v749: Next before Last (user, 30 Nov); the company's own announcement of the next day fills a missing Yahoo date and is otherwise
+  // a check; both columns carry a check mark from the earnings-crosscheck job (Finnhub's calendar and the announcements, Mon / Wed / Fri; ssEarnCheck()).
+  {k:'enext',h:'Next earnings',g:'Earnings dates',f:'edate',d:'The next report day, then before the open / after the close and how many days away; gold within a week. From Yahoo’s earnings calendar, marked "est." while it is Yahoo’s estimate (no marker once Yahoo marks it confirmed); when Yahoo has no date, the company’s own announcement of the day (found in the news by the cross-check on Mondays, Wednesdays and Fridays; the date then links to it). The mark after the day: ✓2 or ✓3 = that many sources give the same day (Yahoo, the company’s announcement, Finnhub; Finnhub’s far-off dates often fall a day early and count as the same), ≠ = the company or Finnhub gives another day (gold when the company does, or within three weeks). Hover for every source and the earnings-call time. A blank: no source has a date after the last report yet. Sorting sorts by date; the first click puts the soonest first.'},
+  {k:'elast',h:'Last earnings',g:'Earnings dates',f:'edate',d:'When the company last released its quarterly results: the day, then before the open / after the close (ET) and how long ago. US companies: the 8-K with Item 2.02 (Results of Operations and Financial Condition) that SEC received with the release, checked against Yahoo; the date links to the filing. A filing accepted after 5:30 pm ET counts for the next business day, before the open (EDGAR publishes it at 6 am that day). When Yahoo dates the release 1–4 days before the 8-K (filed the next morning, or a Saturday release such as Berkshire’s), Yahoo’s day is shown. Foreign companies that file 6-K reports (TSM, ASML, ARM …): Yahoo’s day. Hover for the times, the report before and the cross-check. The mark after the day: ✓2 or ✓3 = that many sources have the same report (SEC, Yahoo, Finnhub), ≠ = a source has a later report than this one. Sorting sorts by date.'},
   // v738: one set per source, from the app's own snapshots (yahoo_ratings, tipranks_cache; never Yahoo or TipRanks directly). Upside
   // and the lowest / highest targets are measured from Last, the current price (until v738 Upside was against Close).
   {k:'yr',h:'Yahoo consensus',g:'Yahoo analysts',f:'rating',d:'Yahoo’s consensus rating (Strong Buy, Buy, Hold, Underperform, Sell), from the app’s daily Yahoo snapshot; "fund" for funds. Hover for Yahoo’s mean score (1 = strong buy, 5 = strong sell). Called Analyst rating (#) until v738; the number of ratings is now its own column.'},
@@ -17239,7 +17241,7 @@ var SS_FOLD=[
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
   {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']},
   {id:'ret',h:'Returns',sh:'Returns',lead:'r252',ks:['r252','r126','r63','r20','r10','r5','r3','rprev','rls','r21','r84']},   // v739
-  {id:'ed',h:'Earnings dates',sh:'Earnings',lead:'elast',ks:['elast','enext']},   // v748
+  {id:'ed',h:'Earnings dates',sh:'Earnings',lead:'enext',ks:['enext','elast']},   // v748; v749 Next first
   {id:'ya',h:'Yahoo analysts',sh:'Yahoo',lead:'yr',ks:['yr','yan','yab','yah','yas','ytg','yup','yalo','yahi']},   // v738
   {id:'tpa',h:'TipRanks analysts',sh:'TipRanks',lead:'trr',ks:['trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
@@ -17247,7 +17249,7 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','since','rpos','reg','regd','elast','enext','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','since','rpos','reg','regd','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17267,7 +17269,7 @@ var SS_RET_EXPLAIN='Every return in the Returns group runs from a close to the L
 // v738: the two analyst groups, in plain words
 var SS_AN_EXPLAIN='Both analyst groups come from the app’s own snapshots, not from Yahoo or TipRanks live. Yahoo’s is refreshed each day at about 10:40 am ET (11:40 in summer), TipRanks’ each weekday at about 11:10 am ET (12:10 in summer). TipRanks is read only for the stocks in the Stocks at a Glance lists, so many list stocks have no TipRanks figures; funds have no ratings in either. Yahoo counts the ratings of the current month, with strong buy added to Buy and strong sell to Sell; its price targets come from the analysts who publish one, often a different number. TipRanks counts the ratings of the last 3 months, and its targets cover the same 3 months. Upside and the lowest and highest targets are measured from Last, the current price. A price target is an analyst’s view of where the price will be in about 12 months; it is an opinion, and targets change.';
 // v748
-var SS_EARN_EXPLAIN='Last earnings is when the company last put out its quarterly results. For US companies it comes from SEC: the company files an 8-K with Item 2.02 (Results of Operations) when it releases them, and the time SEC accepted that filing is checked against Yahoo’s date while Yahoo still shows it (after a while Yahoo shows only the next one). Foreign companies file 6-K reports, which do not say what they contain, so their day comes from Yahoo. Next earnings is Yahoo’s calendar: marked "est." while Yahoo estimates the day (estimates can move by days); without the marker Yahoo has it as confirmed, usually because the company has announced it. Before the open / after the close tells which session first trades on the news: a report after the close moves the overnight session and the next morning.';
+var SS_EARN_EXPLAIN='Last earnings is when the company last put out its quarterly results. For US companies it comes from SEC: the company files an 8-K with Item 2.02 (Results of Operations) when it releases them, and the time SEC accepted that filing is checked against Yahoo’s date while Yahoo still shows it (after a while Yahoo shows only the next one). Foreign companies file 6-K reports, which do not say what they contain, so their day comes from Yahoo. Next earnings is Yahoo’s calendar: marked "est." while Yahoo estimates the day (estimates can move by days); without the marker Yahoo has it as confirmed, usually because the company has announced it. Before the open / after the close tells which session first trades on the news: a report after the close moves the overnight session and the next morning. Every Monday, Wednesday and Friday a job checks both dates against two more sources: Finnhub’s earnings calendar and the companies’ own announcements of their next report day (press releases in the news feed). The mark after a day counts the sources that agree (✓2, ✓3); ≠ means one disagrees, and the hover says which and what it says. Finnhub’s free plan keeps past reports only from the start of the previous month, and its far-off dates are projections that often fall a day early, so it confirms recent reports and near dates best.';
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -17400,9 +17402,11 @@ function ssEarnTime(min){var h=Math.floor(min/60),m=min%60;return (h%12||12)+':'
 function ssEarnDd(a,b){return Math.round((Date.parse(a)-Date.parse(b))/864e5);}   // days from b to a, both YYYY-MM-DD
 function ssEarnDay(d,today){return ssDay(d)+(Math.abs(ssEarnDd(d,today))>180?' '+d.slice(0,4):'');}
 function ssEarnWkend(d){var w=new Date(Date.parse(d)).getUTCDay();return w===0||w===6;}
-// E = cached_earnings row (SEC EDGAR), Y = yahoo_ratings row, both or either may be missing. Returns
-// {last:{date, sess, ms, how, note, url}, next:{date, sess, ms, est, days, passed, note}, lastMiss, nextMiss}.
-function ssEarn(E,Y,nowMs){
+// E = cached_earnings row (SEC EDGAR), Y = yahoo_ratings row, both or either may be missing. A (v749) = the company's announcement of
+// its next report day found by the cross-check job: {date, sess, at, src, head, url} or null. Returns
+// {last:{date, sess, ms, how, note, url}, next:{date, sess, ms, est, conf, ann, days, passed, note, url}, lastMiss, nextMiss}.
+// The earnings-crosscheck Edge Function runs a copy of ssEarn and ssEarnCheck (scripts/build-ssearn.js; preflight checks the copy).
+function ssEarn(E,Y,nowMs,A){
   var out={last:null,next:null,lastMiss:null,nextMiss:null},today=cxEt(nowMs).date;
   var tms=function(x){var t=x?Date.parse(x):NaN;return isFinite(t)?t:null;};
   var day=function(d){return ssDay(d)+' '+d.slice(0,4);};
@@ -17464,6 +17468,84 @@ function ssEarn(E,Y,nowMs){
           (callN?' Earnings call '+day(callN.date)+', '+ssEarnTime(callN.min)+' ET.':'')+(dn<0?' The day has passed and no newer report is on file yet.':'')+
           (Y&&Y.fetched_at?' Yahoo snapshot '+String(Y.fetched_at).slice(0,10)+'.':'')};}}
   else out.nextMiss=Y?'Yahoo has no next earnings date':'Not in the app’s Yahoo snapshot';
+  // v749: when Yahoo has no date after the last report, the company's own announcement of the day (found in the news by the cross-check)
+  var an=ssEarnAnnOk(A,out.last,nowMs);
+  if(!out.next&&an){var aT=Date.parse(an.at),aS=an.sess||null,dA=ssEarnDd(an.date,today);
+    out.next={date:an.date,sess:aS,ms:Date.parse(an.date+'T'+(aS==='before open'?'11:00':(aS==='after close'?'21:00':'16:00'))+':00Z'),
+      est:false,conf:true,ann:true,days:dA,passed:dA<0,url:an.url||null,
+      note:'Announced by the company on '+day(cxEt(aT).date)+': '+day(an.date)+(aS?', '+aS:'')+(an.head?' (“'+an.head+'”'+(an.src?', '+an.src:'')+')':'')+'. '+
+        (out.nextMiss?'Yahoo: '+out.nextMiss.charAt(0).toLowerCase()+out.nextMiss.slice(1)+'.':'')+(dA<0?' The day has passed and no newer report is on file yet.':'')};
+    out.nextMiss=null;}
+  return out;
+}
+// v749: A (an announcement of the next report day) when it is about the coming report: made after the last report (and not in the
+// future), naming a day at least a week after it and not more than 3 days ago. Zscaler's of 5 Nov 2026 named 2 Dec, but Zscaler
+// reported early on 23 Nov, so it is not taken.
+function ssEarnAnnOk(A,last,nowMs){
+  var aT=A&&A.at?Date.parse(A.at):NaN;
+  if(!A||!A.date||!isFinite(aT)||aT>nowMs)return null;
+  if(last&&(aT<=last.ms||ssEarnDd(A.date,last.date)<7))return null;
+  return ssEarnDd(A.date,cxEt(nowMs).date)>=-3?A:null;
+}
+// v749: how the other sources compare with the dates ssEarn() picked. R = ssEarn() result, E / Y as for ssEarn, X = the stock's
+// earnings_crosscheck row (Finnhub's calendar and the company announcement, written by the earnings-crosscheck job on Mon / Wed / Fri).
+// Returns {last:{v, n, s:[{src, st, t}]}, next:{...}, alert}. st: same / near (both count as agreeing) / differ / newer (a later
+// report than the one shown) / older / missing / none / na. v: agree (2+ sources) / single / differ, and for Next also announced.
+// alert: a later report than the one shown, or another day within three weeks. The page and the job (a copy) both use it.
+function ssEarnCheck(R,E,Y,X,nowMs){
+  var today=cxEt(nowMs).date,out={last:null,next:null,alert:null},chk=!!(X&&X.checked_at);
+  var day=function(d){return ssDay(d)+' '+d.slice(0,4);},tms=function(x){var t=x?Date.parse(x):NaN;return isFinite(t)?t:null;};
+  var fhH=function(h){return h==='bmo'?'before open':(h==='amc'?'after close':(h==='dmh'?'during market hours':''));};
+  var mk=function(){var o={v:null,n:0,s:[]};o.add=function(src,st,t){o.s.push({src:src,st:st,t:t});if(st==='same'||st==='near')o.n++;};return o;};
+  if(R&&R.last){var P=R.last.date,c=mk();
+    // SEC: the Item 2.02 8-Ks and the newest 10-Q / 10-K, each as a report day (accepted after 5:30 pm ET: the next business day)
+    if(E&&E.filer==='us'){var best=null;
+      [[E.last_at,E.last_filed],[E.prev_at,E.prev_filed],[E.rep_at,E.rep_filed]].forEach(function(a){var t=tms(a[0]);if(t==null)return;var e=cxEt(t);
+        var d=(e.min>=1050||(a[1]&&a[1]>e.date))?(a[1]||cxAddDays(e.date,1)):e.date,k=ssEarnDd(d,P);
+        if(!best||Math.abs(k)<Math.abs(best.k))best={d:d,k:k,e:e};});
+      if(!best)c.add('SEC','none','SEC: no results filing on file');
+      else if(best.k===0)c.add('SEC','same','SEC: '+day(best.e.date)+', accepted '+ssEarnTime(best.e.min)+' ET');
+      else if(best.k>=-1&&best.k<=4)c.add('SEC','near','SEC: filed '+day(best.e.date)+', '+ssEarnTime(best.e.min)+' ET, after the release');
+      else c.add('SEC','differ','SEC: nearest results filing '+day(best.d));}
+    else if(E&&E.filer==='foreign')c.add('SEC','na','SEC: a foreign filer, whose 6-K reports carry no item numbers');
+    else c.add('SEC','none','SEC: not in the SEC table');
+    // Yahoo: its own past report day, else a past earnings call (within 120 days)
+    var qT=tms(Y&&Y.q_earn_ts),cT=tms(Y&&Y.earn_call_at),yq=qT!=null&&qT<nowMs?cxEt(qT):null,yc=cT!=null&&cT<nowMs&&nowMs-cT<120*864e5?cxEt(cT):null,yd=yq?yq.date:(yc?yc.date:null);
+    if(!Y)c.add('Yahoo','none','Yahoo: not in the app’s Yahoo snapshot');
+    else if(!yd)c.add('Yahoo','none','Yahoo: no past date (it shows only the next report)');
+    else{var k2=ssEarnDd(yd,P),yt='Yahoo: '+day(yd)+(yq?'':' (earnings call)');
+      if(k2===0)c.add('Yahoo','same',yt);else if(k2>=-4&&k2<=1)c.add('Yahoo','near',yt);
+      else if(k2>=2)c.add('Yahoo','newer',yt+', a later report than the one shown');else c.add('Yahoo','older',yt+', an earlier report');}
+    // Finnhub: its latest past report with results (its free plan keeps past reports from the start of the previous month)
+    if(!chk)c.add('Finnhub','na','Finnhub: not checked yet');
+    else if(X.fh_start&&P<X.fh_start)c.add('Finnhub','na','Finnhub: keeps past reports only from '+day(X.fh_start));
+    else if(X.fh_last){var k3=ssEarnDd(X.fh_last,P),ft='Finnhub: '+day(X.fh_last)+(fhH(X.fh_last_hour)?', '+fhH(X.fh_last_hour):'')+(X.fh_last_eps!=null?', EPS '+X.fh_last_eps:'');
+      if(k3===0)c.add('Finnhub','same',ft);else if(Math.abs(k3)===1)c.add('Finnhub','near',ft);
+      else if(k3>=2)c.add('Finnhub','newer',ft+', a later report than the one shown');else c.add('Finnhub','missing','Finnhub: no report on this day (its latest: '+day(X.fh_last)+')');}
+    else c.add('Finnhub','missing',X.fh_n?'Finnhub: no report on this day':'Finnhub: no data for this stock');
+    var nw=c.s.filter(function(x){return x.st==='newer';});
+    c.v=nw.length?'differ':(c.n>=2?'agree':'single');
+    if(nw.length)out.alert='Last earnings shown '+day(P)+'; '+nw.map(function(x){return x.t;}).join('; ');
+    out.last=c;}
+  if(R&&R.next){var N=R.next.date,dN=ssEarnDd(N,today),c2=mk(),nT=tms(Y&&Y.earn_next_start),yN=nT!=null?cxEt(nT).date:null,lastP=R.last?R.last.date:null;
+    var agree=function(k){return k===0?'same':(Math.abs(k)===1&&dN>21?'near':'differ');};
+    // the company's own announcement of the day (from the news; only one made after the last report and naming a later day)
+    var A2=chk&&X.ann_date?ssEarnAnnOk({date:X.ann_date,at:X.ann_at},R.last,nowMs):null,coSt=null;
+    if(A2){var aAt=tms(X.ann_at);coSt=X.ann_date===N?'same':'differ';
+      c2.add('Company',coSt,'The company: '+day(X.ann_date)+(X.ann_sess?', '+X.ann_sess:'')+' (announced '+day(cxEt(aAt).date)+(X.ann_src?' via '+X.ann_src:'')+')'+(coSt==='differ'?', not the day shown':''));}
+    if(!yN||(lastP&&ssEarnDd(yN,lastP)<=1))c2.add('Yahoo','none','Yahoo: no date after the last report');
+    else c2.add('Yahoo',agree(ssEarnDd(yN,N)),'Yahoo: '+day(yN)+(Y.earn_next_est===true?' (estimate)':(Y.earn_next_est===false?' (confirmed)':'')));
+    var drop=chk&&X.fh_drop?' It also still lists '+day(X.fh_drop)+', the day set before the report of '+(lastP?day(lastP):'?')+'.':'';
+    if(!chk)c2.add('Finnhub','na','Finnhub: not checked yet');
+    else if(X.fh_next){var k5=ssEarnDd(X.fh_next,N),st5=agree(k5);
+      c2.add('Finnhub',st5,'Finnhub: '+day(X.fh_next)+(fhH(X.fh_next_hour)?', '+fhH(X.fh_next_hour):'')+(st5==='near'?' (its far-off days often fall a day early)':'')+'.'+drop);}
+    else c2.add('Finnhub','none',(X.fh_n?'Finnhub: no date in the next four months.':'Finnhub: no data for this stock.')+drop);
+    var fD=c2.s.filter(function(x){return x.src==='Finnhub';})[0];
+    c2.v=coSt==='differ'?'differ':(coSt==='same'?'announced':(fD.st==='differ'?'differ':(c2.n>=2?'agree':'single')));
+    // alert: the company names another day (any distance), or Finnhub does within three weeks
+    var why=coSt==='differ'?c2.s.filter(function(x){return x.src==='Company';})[0].t:fD.t;
+    if(c2.v==='differ'&&dN>=0&&(coSt==='differ'||dN<=21))out.alert=(out.alert?out.alert+' · ':'')+'Next earnings shown '+day(N)+'; '+why;
+    out.next=c2;}
   return out;
 }
 function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA){
@@ -17654,11 +17736,14 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA){
   if(fund&&!row.yr)row.yr='fund';if(fund&&!row.trr)row.trr='fund';
   // v748: earnings dates (EA = {e: cached_earnings row, y: yahoo_ratings row, now} | false when the read failed | null while loading)
   if(fund){row.elastFund=row.enextFund=true;}
-  else if(EA){var ea=ssEarn(EA.e,EA.y,EA.now);
-    if(ea.last){row.elast=ea.last.ms;row.elastD=ea.last.date;row.elastS=ea.last.sess;row.elastNote=ea.last.note;row.elastUrl=ea.last.url;row.elastHow=ea.last.how;}
+  else if(EA){var ex=EA.x||null,ea=ssEarn(EA.e,EA.y,EA.now,ex&&ex.ann_date?{date:ex.ann_date,sess:ex.ann_sess,at:ex.ann_at,src:ex.ann_src,head:ex.ann_head,url:ex.ann_url}:null);
+    var ck=ssEarnCheck(ea,EA.e,EA.y,ex,EA.now);   // v749: the cross-check against Finnhub and the company's announcement
+    if(ea.last){row.elast=ea.last.ms;row.elastD=ea.last.date;row.elastS=ea.last.sess;row.elastNote=ea.last.note;row.elastUrl=ea.last.url;row.elastHow=ea.last.how;row.elastCk=ck.last;}
     else row.elastMiss=ea.lastMiss;
-    if(ea.next){row.enext=ea.next.ms;row.enextD=ea.next.date;row.enextS=ea.next.sess;row.enextNote=ea.next.note;row.enextEst=ea.next.est;row.enextConf=ea.next.conf;}
-    else row.enextMiss=ea.nextMiss;}
+    if(ea.next){row.enext=ea.next.ms;row.enextD=ea.next.date;row.enextS=ea.next.sess;row.enextNote=ea.next.note;row.enextEst=ea.next.est;row.enextConf=ea.next.conf;
+      row.enextAnn=!!ea.next.ann;row.enextUrl=ea.next.url||null;row.enextCk=ck.next;}
+    else row.enextMiss=ea.nextMiss+(ex&&ex.fh_next?'. Finnhub: '+ssDay(ex.fh_next)+' '+ex.fh_next.slice(0,4):'');
+    row.earnAlert=ck.alert;row.earnChecked=ex?ex.checked_at:null;}
   else row.elastMiss=row.enextMiss=EA===false?'Earnings dates could not be loaded':'Loading the earnings dates…';
   return row;
 }
@@ -17896,8 +17981,12 @@ function StockSelectionPage(p){
         rows.forEach(function(r0){E[r0.ticker]=r0;});}}catch(ex){errs.push('SEC table ('+ex.message+')');}
       try{for(var j=0;j<qs.length;j+=100){var rows2=await sbAll('yahoo_ratings?select=ticker,earn_next_start,earn_next_est,earn_call_at,q_earn_ts,fetched_at&ticker=in.'+inList(qs.slice(j,j+100)));
         rows2.forEach(function(r0){Y[String(r0.ticker).replace(/-/g,'.')]=r0;});}}catch(ex){errs.push('Yahoo ('+ex.message+')');}
+      var X={},xErr=null;   // v749: the cross-check job's rows (Finnhub's calendar, the company's announcement)
+      try{for(var m=0;m<tickers.length;m+=100){var rows3=await sbAll('earnings_crosscheck?select=ticker,checked_at,fh_start,fh_n,fh_last,fh_last_hour,fh_last_eps,fh_next,fh_next_hour,fh_drop,ann_date,ann_sess,ann_at,ann_src,ann_head,ann_url&ticker=in.'+inList(tickers.slice(m,m+100)));
+        rows3.forEach(function(r0){X[r0.ticker]=r0;});}}catch(ex){xErr='the cross-check ('+ex.message+')';}
       if(dead)return;
-      setEarn(errs.length===2?{err:errs.join('; ')}:{e:E,y:Y,at:Date.now(),err:errs.length?errs.join('; '):null});
+      var bothDown=errs.length===2;if(xErr)errs.push(xErr);
+      setEarn(bothDown?{err:errs.join('; ')}:{e:E,y:Y,x:X,at:Date.now(),err:errs.length?errs.join('; '):null});
       setSt('earn',errs.length?'Earnings dates: could not read '+errs.join('; ')+'.':'');};
     load();var iv=setInterval(function(){if(document.visibilityState==='visible')load();},30*60000);
     return function(){dead=true;clearInterval(iv);};},[tickers,reload,endKey]);
@@ -17964,7 +18053,7 @@ function StockSelectionPage(p){
     var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
       out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk],cal,
         wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:null,
-        earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,now:nowE}:false):null);});
+        earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,now:nowE}:false):null);});
     try{window.__ssRows=out;}catch(e3){}
     return out;},[lists,hist,live,anl,regm,mu,cal,wdm,wdl,earn]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
@@ -18082,10 +18171,17 @@ function StockSelectionPage(p){
         var tdy=cxEt(now).date,dn=ssEarnDd(eD,tdy),isN=c.k==='enext',es=r0[c.k+'S'];
         var when=isN?(dn===0?'today':(dn===1?'tomorrow':(dn<0?'passed':'in '+dn+'d'))):(dn===0?'today':(dn===-1?'yesterday':(-dn)+'d ago'));
         var eCol=isN?(dn>=0&&dn<=7?C.gold:C.txtBright):(dn>=-1?C.gold:C.txtBright),eUrl=r0[c.k+'Url'];
+        // v749: the cross-check mark (✓n = n sources agree; ≠ = one disagrees) and every source in the hover
+        var eCk=r0[c.k+'Ck'],eCkOn=eCk&&(eCk.v==='differ'||eCk.n>=2);
+        var eCkCo=eCk&&eCk.s.some(function(x){return x.src==='Company'&&x.st==='differ';});
+        var eCkCol=!eCk?null:(eCk.v==='differ'?(isN?(eCkCo||(dn>=0&&dn<=21)?C.gold:C.txtDim):C.warn):C.accent);
+        var eTitle=(r0[c.k+'Note']||'')+(eCk?'\n\nOther sources'+(r0.earnChecked?' (checked '+ssDay(cxEt(Date.parse(r0.earnChecked)).date)+')':'')+':\n'+
+          eCk.s.map(function(x){return (x.st==='same'||x.st==='near'?'✓ ':(x.st==='differ'||x.st==='newer'?'≠ ':'– '))+x.t;}).join('\n'):'');
         st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(isN&&dn<0)st.opacity=0.55;
-        return <td key={c.k} style={st} title={r0[c.k+'Note']||undefined}><div data-ss-ed={eD} style={{color:eCol,fontWeight:isN&&dn===0?800:600}}>
+        return <td key={c.k} style={st} title={eTitle||undefined}><div data-ss-ed={eD} style={{color:eCol,fontWeight:isN&&dn===0?800:600}}>
           {eUrl?<a href={eUrl} target="_blank" rel="noopener noreferrer" style={{color:'inherit',textDecoration:'underline dotted',textUnderlineOffset:2}}>{ssEarnDay(eD,tdy)}</a>:ssEarnDay(eD,tdy)}
-          {isN&&r0.enextEst?<span data-ss-est="1" style={{fontSize:8.5,color:C.txtDim,fontWeight:400,fontStyle:'italic'}}>{' est.'}</span>:null}</div>
+          {isN&&r0.enextEst?<span data-ss-est="1" style={{fontSize:8.5,color:C.txtDim,fontWeight:400,fontStyle:'italic'}}>{' est.'}</span>:null}
+          {eCkOn?<span data-ss-ck={eCk.v+'|'+eCk.n} style={{fontSize:8,fontWeight:700,color:eCkCol}}>{eCk.v==='differ'?' ≠':' ✓'+eCk.n}</span>:null}</div>
           <div data-ss-eds={(es||'')+'|'+when} style={{fontSize:8.5,color:C.txtDim}}>{(es?es+' · ':'')+when}</div></td>;}
       case 'peak':if(v==null||!isFinite(v)){txt='–';break;}
         return <td key={c.k} style={st}>{ssPx(v)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{ssDmy(r0.peakDate)}</span></td>;
@@ -18241,7 +18337,7 @@ function StockSelectionPage(p){
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, a pre-market or after-hours price counts with 3 trades or $100k at or beyond it; back and forth and swings from 5-minute bars): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
-      {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar'):'loading')+'. '}
+      {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar unless the company has announced the day'+(function(){var xs=Object.keys(earn.x||{}).map(function(k){return earn.x[k].checked_at;}).filter(Boolean).sort();if(!xs.length)return '; the cross-check against Finnhub and company announcements has not run yet';var nA=Object.keys(allRows||{}).filter(function(k){return allRows[k].earnAlert;}).length;return '; cross-checked against Finnhub and the companies’ announcements on Mondays, Wednesdays and Fridays (last check '+ssEtClock(Date.parse(xs[xs.length-1]))+' ET; '+(nA?nA+(nA===1?' stock':' stocks')+' with a difference to look at':'no difference to look at')+')';})()):'loading')+'. '}
       {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return !anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>
 
