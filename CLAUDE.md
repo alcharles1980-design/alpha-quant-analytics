@@ -1691,6 +1691,9 @@ so the overnight price could not move between them; writes blocked 0, page error
 - 390 px, 351 checks, 0 failures (folded: 14 headers vs 16), no sideways scroll.
 - One failure on the first run was time, not the change: the Last hover adds " · N min ago" once a trade is older than
   `SS_STALE_S`, so three trades crossed it between the two loads; the comparison now strips that suffix.
+- **Live**, deployed v750 (live by 21:34 ET, `ss_live750.js`): banner v750; neither column on screen, Regime right after the Returns
+  group, the chooser offers both, both definitions gone and the returns texts point to Columns; 336 rows; no sideways scroll at 390 or
+  1280 px; 0 page errors, 0 writes.
 
 FULL SWEEP: app_v749 → app_v750, banner v750, package.json 7.5.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
