@@ -1752,8 +1752,10 @@ close, like the other single-day columns. Hover: where the two ends traded ("hig
 - **Live**, deployed v747 (commit `d3b3d98`, live 30 s after the push): screen 348 checks at 1280 px and the phone checks at 390 px, 0
   failures; as of 17:45 ET against `wd747_live.py` 336 of 336 identical; the stored path (Wed 25 Nov with its rows visible): 0 requests,
   all 336 = Whole-day last session true range of the same date and = the live run with the rows hidden.
-- **To check after the first live night** (scheduled for 30 Nov 20:10 ET): the page's own figure for Mon 30 Nov at ~20:10 ET (finished,
-  not yet stored) against the night job's stored rows once written (~20:26 ET).
+- **First live night checked** (30 Nov): at 20:16 ET the live page worked out Mon 30 Nov itself (finished, not yet stored; 336 names, 0 failed
+  requests); the night job stored the session at 20:23 ET; its rows = the page's own figures on **336 of 336** (worst difference 0;
+  control with the rule left out: 141 differ). Reloaded after: the page used the stored rows (0 requests, 0 names worked out live) and
+  Whole-day current session true range = Whole-day last session true range of 30 Nov on 336 of 336.
 
 FULL SWEEP: app_v746 → app_v747, banner v747, package.json 7.4.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
