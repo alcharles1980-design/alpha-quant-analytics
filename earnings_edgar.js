@@ -16,7 +16,8 @@
 //
 // Writes cached_earnings: ticker, cik, filer, last_at, last_filed (EDGAR filingDate: a filing accepted
 // after 5:30 pm ET gets the next business day and is disseminated at 6 am that day), last_form, last_acc
-// (accession number), last_items, prev_at / prev_filed / prev_acc (the Item 2.02 8-K before it), checked_at. Every row carries the same keys
+// (accession number), last_items, prev_at / prev_filed / prev_acc (the Item 2.02 8-K before it), rep_at / rep_filed / rep_form /
+// rep_acc / rep_period (the newest 10-Q / 10-K and the period it covers), checked_at. Every row carries the same keys
 // (a bulk insert with mixed keys is refused whole, CLAUDE.md §5.4) and a refused write ends the
 // run in 'error'.
 //
@@ -59,6 +60,21 @@ function scanBlock(b, found) {
   }
 }
 
+// The newest quarterly or annual report (10-Q / 10-K / 10-KT, not amendments) in one filings block: a company that reports a
+// quarter without an Item 2.02 8-K (BMNR since Nov 2025: 10-Qs and a 10-K only) is dated by it on the page.
+function scanReport(b, rep) {
+  if (rep.r) return;
+  var forms = b.form || [];
+  for (var i = 0; i < forms.length; i++) {
+    var f = forms[i];
+    if (f !== '10-Q' && f !== '10-K' && f !== '10-KT') continue;
+    var at = b.acceptanceDateTime && b.acceptanceDateTime[i];
+    if (!at) continue;
+    rep.r = { at: at, filed: (b.filingDate && b.filingDate[i]) || null, form: f, acc: b.accessionNumber && b.accessionNumber[i], period: (b.reportDate && b.reportDate[i]) || null };
+    return;
+  }
+}
+
 function filerKind(forms) {
   var s = {};
   forms.forEach(function (f) { s[f] = 1; });
@@ -71,17 +87,17 @@ async function edgarLast(cik) {
   var j = await secJson('https://data.sec.gov/submissions/CIK' + String(cik).padStart(10, '0') + '.json');
   if (!j || j._status || j._err) return { _err: j && (j._err || ('HTTP ' + j._status)) };
   var rec = (j.filings && j.filings.recent) || {};
-  var found = [];
-  scanBlock(rec, found);
+  var found = [], rp = {};
+  scanBlock(rec, found); scanReport(rec, rp);
   var files = (j.filings && j.filings.files) || [];
-  for (var k = 0; k < files.length && k < MAX_OLDER_FILES && found.length < 2; k++) {
+  for (var k = 0; k < files.length && k < MAX_OLDER_FILES && (found.length < 2 || !rp.r); k++) {
     await sleep(SEC_GAP_MS);
     var o = await secJson('https://data.sec.gov/submissions/' + files[k].name);
-    if (o && !o._status && !o._err) scanBlock(o, found);
+    if (o && !o._status && !o._err) { scanBlock(o, found); scanReport(o, rp); }
   }
   // every form in 'recent' (big banks file hundreds of 424B2 / FWP a month, so their 10-Q can sit past the first few hundred);
   // a company with an Item 2.02 8-K is a US filer whatever else it files
-  return { filer: found.length ? 'us' : filerKind(rec.form || []), last: found[0] || null, prev: found[1] || null };
+  return { filer: (found.length || rp.r) ? 'us' : filerKind(rec.form || []), last: found[0] || null, prev: found[1] || null, report: rp.r || null };
 }
 
 async function runEarningsEdgar(deps, opts) {
@@ -119,7 +135,7 @@ async function runEarningsEdgar(deps, opts) {
   for (var i = 0; i < tickers.length; i++) {
     var t = tickers[i];
     var cik = cikOf[t] || cikOf[t.replace(/\./g, '-')] || null;
-    var row = { ticker: t, cik: cik, filer: 'unknown', last_at: null, last_filed: null, last_form: null, last_acc: null, last_items: null, prev_at: null, prev_filed: null, prev_acc: null, checked_at: new Date().toISOString() };
+    var row = { ticker: t, cik: cik, filer: 'unknown', last_at: null, last_filed: null, last_form: null, last_acc: null, last_items: null, prev_at: null, prev_filed: null, prev_acc: null, rep_at: null, rep_filed: null, rep_form: null, rep_acc: null, rep_period: null, checked_at: new Date().toISOString() };
     if (!cik) { nNoCik++; out.push(row); continue; }
     await sleep(SEC_GAP_MS);
     var e = await edgarLast(cik);
@@ -128,6 +144,7 @@ async function runEarningsEdgar(deps, opts) {
     if (e.filer === 'us') nUs++; else if (e.filer === 'foreign') nForeign++;
     if (e.last) { nFound++; row.last_at = e.last.at; row.last_filed = e.last.filed; row.last_form = e.last.form; row.last_acc = e.last.acc; row.last_items = e.last.items; }
     if (e.prev) { row.prev_at = e.prev.at; row.prev_filed = e.prev.filed; row.prev_acc = e.prev.acc; }
+    if (e.report) { row.rep_at = e.report.at; row.rep_filed = e.report.filed; row.rep_form = e.report.form; row.rep_acc = e.report.acc; row.rep_period = e.report.period; }
     out.push(row);
     if (i % 25 === 0) await reportProgress({ mode: MODE, ticker: t, status: 'running', progress_pct: Math.round(i / tickers.length * 95), message: 'EDGAR ' + (i + 1) + '/' + tickers.length });
   }
@@ -141,4 +158,4 @@ async function runEarningsEdgar(deps, opts) {
   if (refused) process.exitCode = 1;
 }
 
-module.exports = { runEarningsEdgar, edgarLast, scanBlock, filerKind };
+module.exports = { runEarningsEdgar, edgarLast, scanBlock, scanReport, filerKind };
