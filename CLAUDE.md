@@ -1784,7 +1784,17 @@ session are the previous session's (dated in the headers and now in the summary)
   failed on purpose): each says what failed in its status line and cells, 0 page errors; a single failed bars request now recovers by
   itself; a failed snapshot leaves the SIP price in Last (Blue Ocean on 3 names, the newer, against 336 in v753); a TipRanks outage costs
   8 requests (v753: 119 and counting).
-- LIVE_RESULTS
+- **Live**, deployed v754 (commit `cf62b22`, 05:21 ET): recompute 63,712 values on 336 names, all equal except Whole-day current session
+  true range, which moves with the tape and was checked on its own: 336 of 336 against the night job's rule at 05:22 ET (69 names with no
+  trade yet, "–"); 29,232 cells 0 mismatches, colours 0, 336 × 3 links; Refresh reads each source once (bars 14, share counts 4, earnings
+  4 + 4 + 4, TipRanks again, lists / regime / whole day / usual / calendar 1); phone 390 and laptop 1280: 20 checks, 0 failures; failure
+  scenarios (bars once, bars, snapshots after the first pull, calendar, regime, TipRanks, whole-day ranges): each names what failed, 0 page
+  errors, one failed bars request recovers by itself, a failed snapshot keeps the SIP price in Last (333 SIP, 3 Blue Ocean, the newer).
+- **Found on the live check, not changed yet:** a TipRanks outage reads "337 tickers not read" (BRK.B is asked as BRK.B and BRK-B; there
+  are 336 names); Whole-day current session true range waits for the whole-day ranges read, which it needs only to skip sessions the night
+  job has stored, so a failed read blanks it. The SIP snapshot's daily bar still held Mon 30 Nov at 05:33 ET.
+- **To check in regular hours:** what the snapshot's daily bar holds just before 9:30 ET, and the recompute, cells and whole day so far while
+  the session trades.
 
 FULL SWEEP: app_v753 → app_v754, banner v754, package.json 7.5.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
