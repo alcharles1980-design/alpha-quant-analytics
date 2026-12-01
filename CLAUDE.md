@@ -1125,6 +1125,11 @@ live app and inspect it:
   than the horizon the label stops being true (5-day window: OBV over 4 sessions, money flow "nan", squeeze capped at 5). Take
   them from the whole fetched history; differences of a running total do not depend on where it starts, so long windows are
   unchanged. Readings that are *about* the window ("since the window start") stay window-based.
+- **A ratio against a short trailing average cannot show a regime** (v751). A wild spell lifts its own 20-day average, so "days in the
+  current label ÷ 20-day average" read 0.86 / 0.84 / 0.98 / 1.02 for compression / normal / elevated / extreme on the 328 labelled list
+  names: the labels looked alike. Against 12 months it read 0.99 / 1.03 / 1.39 / 1.71, against the whole history (the lab's own
+  yardstick) 0.94 / 1.14 / 1.71 / 2.88. To say "how unusual is now", divide by a baseline long enough that the current state cannot
+  move it; a 20-day ratio answers a different question ("is today unusual for this month", Whole-day relative true range).
 - **An EWM remembers where it started, and on long candles that memory is long** (v706). A 26-period EWM keeps
   `(25/27)^k` of its starting point after k candles: ~1e-6 after the lab's ~180 daily warm-up sessions, but ~1% after 60
   monthly candles, so monthly MACD/RSI depended on how much history was fetched. Size the warm-up in candles, not days

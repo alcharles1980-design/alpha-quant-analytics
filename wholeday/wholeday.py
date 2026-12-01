@@ -174,7 +174,7 @@ def existing(first, path_from):
     url = os.environ['SUPABASE_URL']; have = set(); off = 0
     while True:
         r = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,session_date,path5,pc', 'session_date': f'gte.{first}',
-                                                                    'order': 'session_date,ticker'},
+                                                                    'order': 'ticker,session_date'},   # the primary key's order: stable Range pages, no sort
                          headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
         r.raise_for_status(); pg = r.json()
         have |= {(x['ticker'], x['session_date']) for x in pg if x['pc'] is not None and (x['session_date'] < path_from or x['path5'] is not None)}
