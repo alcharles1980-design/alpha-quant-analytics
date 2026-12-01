@@ -1723,6 +1723,9 @@ before their early reports (dropped as superseded).
   and footer. At 390 px: 0 failures and no sideways scroll. Failure path (the cross-check read returning 500): dates still shown,
   status line and footer say it could not be read. Regression against deployed v748: of 25,200 values, only Market cap differs
   (7 cells; it moves with the live price).
+- **Live**, deployed v749 (commit `6b2f515`, live by 20:42 ET): screen suite 2,830 checks, 0 failures at 1280 px; 0 failures at
+  390 px; 0 page errors, 0 writes. The live page's dates and verdicts equal the stored rows on 255 of 255 (`cmp_live749.py`;
+  control: 3 planted errors, all reported).
 - **To check:** the first scheduled run, Wed 2 Dec 16:47 UTC: `pipeline_status` mode earnings-crosscheck complete,
   `integrity_log` OK or WARN with a reason. CRDO, OKTA and MRVL report on 1 Dec, so their Last earnings should read 1 Dec and agree
   with Finnhub.
