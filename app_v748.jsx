@@ -17046,7 +17046,7 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // since v738 the analyst columns are two groups, Yahoo consensus / ratings / buy / hold / sell / avg target / upside / lowest / highest target and the
 // same for TipRanks, with upside measured from Last; since v739 the returns are the Returns group, each ending at the Last session's
 // close); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Back and forth','Volatility regime','Trend and position','Yahoo analysts','TipRanks analysts'];   // v738: one group per source
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Back and forth','Volatility regime','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -17202,6 +17202,10 @@ var SS_COLS=[
   {k:'dvol',h:'Last session $ volume',g:'Size and liquidity',f:'big',dk:'lsDate',d:'$ traded in the latest session (shares × VWAP, 4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called $ volume (latest session) until v731): the figure Relative $ volume divides by Avg daily $ volume (20 days). Live while the session trades.'},
   {k:'ntr',h:'Last session trades',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Number of trades in the latest session (4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Trades (latest session) until v731): the figure Relative trades divides by Avg daily trades (20 days). Live while the session trades.'},
   {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',dk:'rvolDate',d:'Last session $ volume ÷ Avg daily $ volume (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
+  // v748: earnings dates. Last = SEC EDGAR (the newest 8-K with Item 2.02, Results of Operations), checked against Yahoo; foreign
+  // filers (6-K reports carry no item numbers) from Yahoo. Next = Yahoo's earnings calendar with its estimate flag. ssEarn() picks.
+  {k:'elast',h:'Last earnings',g:'Earnings dates',f:'edate',d:'When the company last released its quarterly results: the day, then before the open / after the close (ET) and how long ago. US companies: the 8-K with Item 2.02 (Results of Operations and Financial Condition) that SEC received with the release, checked against Yahoo; the date links to the filing. A filing accepted after 5:30 pm ET counts for the next business day, before the open (EDGAR publishes it at 6 am that day). When Yahoo dates the release 1–4 days before the 8-K (filed the next morning, or a Saturday release such as Berkshire’s), Yahoo’s day is shown. Foreign companies that file 6-K reports (TSM, ASML, ARM …): Yahoo’s day. Hover for the times and the report before. Sorting sorts by date.'},
+  {k:'enext',h:'Next earnings',g:'Earnings dates',f:'edate',d:'The next report day from Yahoo’s earnings calendar, then "est." while it is Yahoo’s estimate (no marker once Yahoo marks it confirmed, usually because the company has announced it), before the open / after the close (Yahoo’s time code) and how many days away; gold within a week. Hover for the earnings-call time. A blank: Yahoo has no date after the last report yet. Sorting sorts by date; the first click puts the soonest first.'},
   // v738: one set per source, from the app's own snapshots (yahoo_ratings, tipranks_cache; never Yahoo or TipRanks directly). Upside
   // and the lowest / highest targets are measured from Last, the current price (until v738 Upside was against Close).
   {k:'yr',h:'Yahoo consensus',g:'Yahoo analysts',f:'rating',d:'Yahoo’s consensus rating (Strong Buy, Buy, Hold, Underperform, Sell), from the app’s daily Yahoo snapshot; "fund" for funds. Hover for Yahoo’s mean score (1 = strong buy, 5 = strong sell). Called Analyst rating (#) until v738; the number of ratings is now its own column.'},
@@ -17235,6 +17239,7 @@ var SS_FOLD=[
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
   {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']},
   {id:'ret',h:'Returns',sh:'Returns',lead:'r252',ks:['r252','r126','r63','r20','r10','r5','r3','rprev','rls','r21','r84']},   // v739
+  {id:'ed',h:'Earnings dates',sh:'Earnings',lead:'elast',ks:['elast','enext']},   // v748
   {id:'ya',h:'Yahoo analysts',sh:'Yahoo',lead:'yr',ks:['yr','yan','yab','yah','yas','ytg','yup','yalo','yahi']},   // v738
   {id:'tpa',h:'TipRanks analysts',sh:'TipRanks',lead:'trr',ks:['trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
@@ -17242,7 +17247,7 @@ var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not 
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','since','rpos','reg','regd','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','since','rpos','reg','regd','elast','enext','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17261,6 +17266,8 @@ var SS_CH_EXPLAIN='Close → next-day high measures how far each day’s whole-d
 var SS_RET_EXPLAIN='Every return in the Returns group runs from a close to the Last session’s close: the latest session, live while it trades, its official close once it has closed. The 20-day return compares it with the close 20 sessions earlier, so it covers the last 20 sessions; the 3-day return is the last three sessions compounded; Last session return is the latest session alone and Previous day return the session before it. The after-hours and overnight move since the last close is not in them: it is in Change since close. 12, 6 and 3 months are 252, 126 and 63 sessions. Prices are as traded, so dividends are not added back.';
 // v738: the two analyst groups, in plain words
 var SS_AN_EXPLAIN='Both analyst groups come from the app’s own snapshots, not from Yahoo or TipRanks live. Yahoo’s is refreshed each day at about 10:40 am ET (11:40 in summer), TipRanks’ each weekday at about 11:10 am ET (12:10 in summer). TipRanks is read only for the stocks in the Stocks at a Glance lists, so many list stocks have no TipRanks figures; funds have no ratings in either. Yahoo counts the ratings of the current month, with strong buy added to Buy and strong sell to Sell; its price targets come from the analysts who publish one, often a different number. TipRanks counts the ratings of the last 3 months, and its targets cover the same 3 months. Upside and the lowest and highest targets are measured from Last, the current price. A price target is an analyst’s view of where the price will be in about 12 months; it is an opinion, and targets change.';
+// v748
+var SS_EARN_EXPLAIN='Last earnings is when the company last put out its quarterly results. For US companies it comes from SEC: the company files an 8-K with Item 2.02 (Results of Operations) when it releases them, and the time SEC accepted that filing is checked against Yahoo’s date while Yahoo still shows it (after a while Yahoo shows only the next one). Foreign companies file 6-K reports, which do not say what they contain, so their day comes from Yahoo. Next earnings is Yahoo’s calendar: marked "est." while Yahoo estimates the day (estimates can move by days); without the marker Yahoo has it as confirmed, usually because the company has announced it. Before the open / after the close tells which session first trades on the news: a report after the close moves the overnight session and the next morning.';
 
 function ssLs(key,val){try{if(val===undefined){var x=localStorage.getItem(key);return x?JSON.parse(x):null;}localStorage.setItem(key,JSON.stringify(val));}catch(e){return null;}return null;}
 function ssUuid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
@@ -17386,7 +17393,80 @@ function ssWdTip(WL,R){var hm=function(ms){return ssEtHm(new Date(ms).toISOStrin
   t+=R.regH!=null?' · regular-session true range so far '+ssPc((Math.max(R.regH,R.pc)-Math.min(R.regL,R.pc))/R.pc*100,2):' · the regular session has not opened yet';
   return t;}
 
-function ssRow(base,H,L,Y,T,G,M,CAL,W,WL){
+// ---- v748: earnings dates --------------------------------------------------------------------------------------------------
+// Yahoo stores a time code rather than the real time: 08:30 ET = before the open, 16:00 / 17:00 ET = after the close.
+function ssEarnSess(min){return min<570?'before open':(min>=960?'after close':null);}
+function ssEarnTime(min){var h=Math.floor(min/60),m=min%60;return (h%12||12)+':'+(m<10?'0':'')+m+(h<12?' am':' pm');}
+function ssEarnDd(a,b){return Math.round((Date.parse(a)-Date.parse(b))/864e5);}   // days from b to a, both YYYY-MM-DD
+function ssEarnDay(d,today){return ssDay(d)+(Math.abs(ssEarnDd(d,today))>180?' '+d.slice(0,4):'');}
+function ssEarnWkend(d){var w=new Date(Date.parse(d)).getUTCDay();return w===0||w===6;}
+// E = cached_earnings row (SEC EDGAR), Y = yahoo_ratings row, both or either may be missing. Returns
+// {last:{date, sess, ms, how, note, url}, next:{date, sess, ms, est, days, passed, note}, lastMiss, nextMiss}.
+function ssEarn(E,Y,nowMs){
+  var out={last:null,next:null,lastMiss:null,nextMiss:null},today=cxEt(nowMs).date;
+  var tms=function(x){var t=x?Date.parse(x):NaN;return isFinite(t)?t:null;};
+  var day=function(d){return ssDay(d)+' '+d.slice(0,4);};
+  var secUrl=function(acc){return E&&E.cik&&acc?'https://www.sec.gov/Archives/edgar/data/'+E.cik+'/'+String(acc).replace(/-/g,'')+'/'+acc+'-index.htm':null;};
+  // an Item 2.02 8-K -> the day the results came out and the session. Accepted after 5:30 pm ET: EDGAR gives it the next business
+  // day (filed) and publishes it at 6 am that day, so it counts for that day, before the open.
+  var rel=function(at,filed,acc){var t=tms(at);if(t==null)return null;var e=cxEt(t);
+    if(e.min>=1050||(filed&&filed>e.date))return {date:filed||cxAddDays(e.date,1),sess:'before open',ms:t,e:e,late:true,acc:acc};
+    var ss=ssEarnSess(e.min);return {date:e.date,sess:ss||('filed '+ssEarnTime(e.min)),hours:!ss,ms:t,e:e,acc:acc};};
+  var secTxt=function(r,what){return 'SEC accepted the '+(what||'8-K with Item 2.02 (Results of Operations)')+' at '+ssEarnTime(r.e.min)+' ET on '+day(r.e.date)+
+    (r.late?' (after 5:30 pm, so EDGAR published it at 6 am on '+day(r.date)+')':'')+(r.hours?', during market hours: the press release itself may have come out earlier, before the open':'');};
+  var qT=tms(Y&&Y.q_earn_ts),cT=tms(Y&&Y.earn_call_at),nT=tms(Y&&Y.earn_next_start);
+  var yq=qT!=null&&qT<nowMs?cxEt(qT):null;                                  // Yahoo's own past report date (its time code)
+  var yc=cT!=null&&cT<nowMs&&nowMs-cT<120*864e5?cxEt(cT):null;              // a past earnings call, within 120 days
+  var YLd=yq?yq.date:(yc?yc.date:null);
+  var sameRep=function(yd,d){var k=ssEarnDd(yd,d);return k>=-4&&k<=1;};     // Yahoo's day and an 8-K's day are one report
+  var nd=nT!=null?cxEt(nT).date:null;
+  var R=E&&E.filer==='us'&&E.rep_at?rel(E.rep_at,E.rep_filed,E.rep_acc):null;
+  if(E&&E.filer==='us'&&(E.last_at||(R&&E.rep_period))){
+    var L=rel(E.last_at,E.last_filed,E.last_acc),P=rel(E.prev_at,E.prev_filed,E.prev_acc),pk=L?{date:L.date,sess:L.sess,ms:L.ms}:null,how='sec',n2,url=L?secUrl(L.acc):null;
+    if(R&&E.rep_period&&(!L||E.rep_period>L.date)){   // a quarter reported without an Item 2.02 8-K: the newest 10-Q / 10-K covers a period ending after it
+      how='sec-report';pk={date:R.date,sess:R.sess,ms:R.ms};url=secUrl(R.acc);
+      n2='Released '+day(R.date)+', '+R.sess+'. '+secTxt(R,(E.rep_form||'report')+' (the report for the period to '+day(E.rep_period)+')')+'; '+
+        (L?'there has been no 8-K with Item 2.02 since '+day(L.date)+'.':'the company files no 8-K with Item 2.02.');}
+    else if(yq&&ssEarnDd(L.date,yq.date)>=1&&ssEarnDd(L.date,yq.date)<=4){   // released before the 8-K was filed (next morning, or a weekend)
+      how='yahoo-early';pk={date:yq.date,sess:ssEarnWkend(yq.date)?'weekend':ssEarnSess(yq.min),ms:qT};
+      n2='Released '+day(yq.date)+(pk.sess==='weekend'?' (a weekend release)':(pk.sess?', '+pk.sess+' (Yahoo’s day)':' (Yahoo’s day)'))+'. '+secTxt(L)+'.';}
+    else if(P&&YLd&&sameRep(YLd,P.date)&&ssEarnDd(L.date,YLd)>4&&nd&&nT>=nowMs&&ssEarnDd(nd,L.date)>7){
+      // the newest Item 2.02 8-K is not the quarterly report (delivery figures, preliminary results …): Yahoo dates the last
+      // report at the one before it and still expects the next more than a week after the newest
+      how='sec-prev';pk={date:P.date,sess:P.sess,ms:P.ms};
+      n2='Released '+day(P.date)+', '+P.sess+'. '+secTxt(P)+'; Yahoo has the same report. SEC also has an Item 2.02 8-K of '+day(L.date)+
+        ' ('+ssEarnTime(L.e.min)+' ET), not counted: Yahoo still dates the last report '+day(YLd)+' and expects the next on '+day(nd)+' (an Item 2.02 8-K is also used for news such as delivery figures or preliminary results).';}
+    else if(P&&nd&&nd>=today&&ssEarnDd(nd,L.date)>=8&&ssEarnDd(nd,L.date)<=45&&ssEarnDd(nd,P.date)>=50&&ssEarnDd(nd,P.date)<=130){
+      // Yahoo expects the next report only 8-45 days after the newest Item 2.02 8-K but a normal quarter after the one before it:
+      // the newest is not a quarterly report (Marvell's of 2 Nov 2026, with its Q3 report due 1 Dec)
+      how='sec-prev';pk={date:P.date,sess:P.sess,ms:P.ms};
+      n2='Released '+day(P.date)+', '+P.sess+'. '+secTxt(P)+'. SEC also has an Item 2.02 8-K of '+day(L.date)+' ('+ssEarnTime(L.e.min)+' ET), not counted: Yahoo expects the next report on '+
+        day(nd)+', only '+ssEarnDd(nd,L.date)+' days after it, so it is not a quarterly report (an Item 2.02 8-K is also used for news such as preliminary results).';}
+    else{n2='Released '+day(L.date)+', '+L.sess+'. '+secTxt(L)+'.'+
+      (YLd?(sameRep(YLd,L.date)?' Yahoo has the same report ('+day(YLd)+').':' Yahoo’s last date: '+day(YLd)+'.'):'');}
+    if(how!=='sec-prev'&&how!=='sec-report'&&P)n2+=' The Item 2.02 8-K before it: '+day(P.e.date)+', '+ssEarnTime(P.e.min)+' ET.';
+    if(how==='sec-prev')url=secUrl(P.acc);
+    out.last={date:pk.date,sess:pk.sess,ms:pk.ms,how:how,note:n2,url:url};}
+  else if(E&&E.filer==='us'){out.lastMiss='No 8-K with Item 2.02 (Results of Operations) at SEC yet: no quarterly report since it listed';}
+  else if(yq||yc){   // foreign filers (6-K reports carry no item number) and names without a CIK: Yahoo's day
+    var fy=yq?{date:yq.date,sess:ssEarnWkend(yq.date)?'weekend':ssEarnSess(yq.min),ms:qT}:{date:yc.date,sess:'call '+ssEarnTime(yc.min),ms:cT};
+    out.last={date:fy.date,sess:fy.sess,ms:fy.ms,how:yq?'yahoo':'yahoo-call',url:null,
+      note:'Released '+day(fy.date)+(yq?(fy.sess?', '+fy.sess:'')+' (Yahoo’s day)':', earnings call '+ssEarnTime(yc.min)+' ET (Yahoo)')+'. '+
+        (E&&E.filer==='foreign'?'A foreign company: its SEC reports (6-K) do not carry item numbers, so SEC cannot date its results.':'Not found at SEC.')};}
+  else out.lastMiss=E&&E.filer==='foreign'?'A foreign company: its SEC reports (6-K) carry no item number, and Yahoo shows only the next date':
+    (E?'Not found at SEC, and Yahoo has no past date':'Not in the earnings table yet (filled at 9:17 am and 6:17 pm ET on weekdays)');
+  if(nd){var ne=cxEt(nT),lastD=out.last?out.last.date:null;
+    if(lastD&&ssEarnDd(nd,lastD)<=1)out.nextMiss='Yahoo has no date after the report of '+day(lastD)+' yet';
+    else{var ns=ssEarnSess(ne.min),dn=ssEarnDd(nd,today),est=Y.earn_next_est===true,cf=Y.earn_next_est===false;
+      var callN=cT!=null&&cT>=nowMs&&Math.abs(ssEarnDd(cxEt(cT).date,nd))<=1?cxEt(cT):null;
+      out.next={date:nd,sess:ns,ms:nT,est:est,conf:cf,days:dn,passed:dn<0,
+        note:'Yahoo: '+day(nd)+(ns?', '+ns+' (Yahoo’s time code)':'')+'. '+(cf?'Yahoo marks it confirmed (usually because the company has announced it).':(est?'Yahoo’s estimate: not announced yet, so it can move.':''))+
+          (callN?' Earnings call '+day(callN.date)+', '+ssEarnTime(callN.min)+' ET.':'')+(dn<0?' The day has passed and no newer report is on file yet.':'')+
+          (Y&&Y.fetched_at?' Yahoo snapshot '+String(Y.fetched_at).slice(0,10)+'.':'')};}}
+  else out.nextMiss=Y?'Yahoo has no next earnings date':'Not in the app’s Yahoo snapshot';
+  return out;
+}
+function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA){
   var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};
   var nH=H.c.length,sn=L.snap||null,dB=sn&&sn.dailyBar,pB=sn&&sn.prevDailyBar;
   var dDate=dB&&dB.t?cxEt(Date.parse(dB.t)).date:null;
@@ -17572,6 +17652,14 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL){
   row.yaMiss=fund?'funds have no analyst ratings':(Y?null:'not in the app’s Yahoo snapshot');
   row.tpMiss=fund?'funds have no analyst ratings':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?null:'not in the app’s TipRanks cache (the daily TipRanks sync reads the Stocks at a Glance lists)'));
   if(fund&&!row.yr)row.yr='fund';if(fund&&!row.trr)row.trr='fund';
+  // v748: earnings dates (EA = {e: cached_earnings row, y: yahoo_ratings row, now} | false when the read failed | null while loading)
+  if(fund){row.elastFund=row.enextFund=true;}
+  else if(EA){var ea=ssEarn(EA.e,EA.y,EA.now);
+    if(ea.last){row.elast=ea.last.ms;row.elastD=ea.last.date;row.elastS=ea.last.sess;row.elastNote=ea.last.note;row.elastUrl=ea.last.url;row.elastHow=ea.last.how;}
+    else row.elastMiss=ea.lastMiss;
+    if(ea.next){row.enext=ea.next.ms;row.enextD=ea.next.date;row.enextS=ea.next.sess;row.enextNote=ea.next.note;row.enextEst=ea.next.est;row.enextConf=ea.next.conf;}
+    else row.enextMiss=ea.nextMiss;}
+  else row.elastMiss=row.enextMiss=EA===false?'Earnings dates could not be loaded':'Loading the earnings dates…';
   return row;
 }
 function ssSortVal(row,k){
@@ -17610,6 +17698,7 @@ function StockSelectionPage(p){
   var s22=useState(function(){var v=ssLs('ss_fold');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}),foldSet=s22[0],setFoldSet=s22[1]; // v728: {group id: folded?}
   var s23=useState(null),wdm=s23[0],setWdm=s23[1];              // v736: {rows:{ticker:[whole-day rows]}, last, n} or {err}
   var s24=useState(0),wdPoke=s24[0],setWdPoke=s24[1];
+  var s26=useState(null),earn=s26[0],setEarn=s26[1];            // v748: {e:{ticker: cached_earnings row}, y:{ticker: yahoo earnings}, at} | {err}
   var s25=useState(null),wdl=s25[0],setWdl=s25[1];              // v747: ssWdLive result {d, prog, at, rows:{ticker: result}} for the session in progress
   var wdLastRef=useRef(null);
   var wdlMem=useRef({}),wdlBusy=useRef(false),wdlIn=useRef({}),wdlStep=useRef(null);
@@ -17796,6 +17885,23 @@ function StockSelectionPage(p){
     })();
     return function(){dead=true;};},[tickers,reload,endKey]);
 
+  // ---- v748: earnings dates: SEC EDGAR's last results 8-K (cached_earnings) and Yahoo's dates (yahoo_ratings). Small reads, not
+  // kept on the device: SEC's table changes at 9:17 am and 6:17 pm ET, so they are read again every 30 minutes while the page is open. ----
+  useEffect(function(){if(!tickers.length)return;var dead=false;
+    var load=async function(){
+      var qs=[];tickers.forEach(function(tk){qs.push(tk);if(tk.indexOf('.')>=0)qs.push(tk.replace(/\./g,'-'));});
+      var inList=function(arr){return encodeURIComponent('('+arr.map(function(x){return '"'+x+'"';}).join(',')+')');};
+      var E={},Y={},errs=[];
+      try{for(var i=0;i<qs.length;i+=100){var rows=await sbAll('cached_earnings?select=ticker,cik,filer,last_at,last_filed,last_acc,prev_at,prev_filed,prev_acc,rep_at,rep_filed,rep_form,rep_acc,rep_period,checked_at&ticker=in.'+inList(qs.slice(i,i+100)));
+        rows.forEach(function(r0){E[r0.ticker]=r0;});}}catch(ex){errs.push('SEC table ('+ex.message+')');}
+      try{for(var j=0;j<qs.length;j+=100){var rows2=await sbAll('yahoo_ratings?select=ticker,earn_next_start,earn_next_est,earn_call_at,q_earn_ts,fetched_at&ticker=in.'+inList(qs.slice(j,j+100)));
+        rows2.forEach(function(r0){Y[String(r0.ticker).replace(/-/g,'.')]=r0;});}}catch(ex){errs.push('Yahoo ('+ex.message+')');}
+      if(dead)return;
+      setEarn(errs.length===2?{err:errs.join('; ')}:{e:E,y:Y,at:Date.now(),err:errs.length?errs.join('; '):null});
+      setSt('earn',errs.length?'Earnings dates: could not read '+errs.join('; ')+'.':'');};
+    load();var iv=setInterval(function(){if(document.visibilityState==='visible')load();},30*60000);
+    return function(){dead=true;clearInterval(iv);};},[tickers,reload,endKey]);
+
   // ---- v724: market calendar (Alpaca trading API through the proxy, no X-Alpaca-Base): early closes ----
   useEffect(function(){if(!p.alpKey||!p.alpSecret)return;var dead=false;
     fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':'/v2/calendar?start='+cxAddDays(endKey,-21)+'&end='+cxAddDays(endKey,7)}})
@@ -17854,12 +17960,13 @@ function StockSelectionPage(p){
     lists.rows.forEach(function(x){if(top[x.ticker]==null||x.list_order<top[x.ticker])top[x.ticker]=x.list_order;
       if(!base[x.ticker])base[x.ticker]={ticker:x.ticker,name:x.name,type:x.asset_type,typeL:SS_TYPE[x.asset_type]||x.asset_type,adv20l:x.adv20_notional!=null?+x.adv20_notional:null,trades20l:x.avg20_trades!=null?+x.avg20_trades:null};});
     // v747: the session for Whole-day current session true range, and the page's own result for it (stored rows win inside ssRow)
-    var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows);
+    var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows),nowE=Date.now();
     var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
       out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk],cal,
-        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:null);});
+        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:null,
+        earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,now:nowE}:false):null);});
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,hist,live,anl,regm,mu,cal,wdm,wdl]);
+    return out;},[lists,hist,live,anl,regm,mu,cal,wdm,wdl,earn]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
@@ -17899,7 +18006,7 @@ function StockSelectionPage(p){
   var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;
     if(dk==='wcsDate')return ssDay(d)+(d!==todayEt?' · latest session':(wdS&&wdS.prog&&wdS.d===d?' · so far':''));
     return ssDay(d)+((dk==='rvolDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate'||dk==='rlsDate')&&d!==todayEt?' · latest session':'');};
-  var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker';
+  var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker'||k==='enext';   // v748: the soonest report first
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
 
@@ -17970,6 +18077,16 @@ function StockSelectionPage(p){
         if(tp==null){txt='–';break;}
         st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
         return <td key={c.k} style={st} title={r0[c.k+'Note']||undefined}><div data-ss-td={v==null?'':v} style={{color:sgnCol(v),fontWeight:600}}>{ssSp(v,1)}</div><div data-ss-tp={tp} style={{fontSize:8.5,color:C.txtDim}}>{ssPx(tp)}</div></td>;}
+      case 'edate':{if(r0[c.k+'Fund']){txt='fund';break;}   // v748: the day on top, the session and how far away under it
+        var eD=r0[c.k+'D'];if(!eD){txt='–';st.title=r0[c.k+'Miss']||undefined;break;}
+        var tdy=cxEt(now).date,dn=ssEarnDd(eD,tdy),isN=c.k==='enext',es=r0[c.k+'S'];
+        var when=isN?(dn===0?'today':(dn===1?'tomorrow':(dn<0?'passed':'in '+dn+'d'))):(dn===0?'today':(dn===-1?'yesterday':(-dn)+'d ago'));
+        var eCol=isN?(dn>=0&&dn<=7?C.gold:C.txtBright):(dn>=-1?C.gold:C.txtBright),eUrl=r0[c.k+'Url'];
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;st.textAlign='left';if(isN&&dn<0)st.opacity=0.55;
+        return <td key={c.k} style={st} title={r0[c.k+'Note']||undefined}><div data-ss-ed={eD} style={{color:eCol,fontWeight:isN&&dn===0?800:600}}>
+          {eUrl?<a href={eUrl} target="_blank" rel="noopener noreferrer" style={{color:'inherit',textDecoration:'underline dotted',textUnderlineOffset:2}}>{ssEarnDay(eD,tdy)}</a>:ssEarnDay(eD,tdy)}
+          {isN&&r0.enextEst?<span data-ss-est="1" style={{fontSize:8.5,color:C.txtDim,fontWeight:400,fontStyle:'italic'}}>{' est.'}</span>:null}</div>
+          <div data-ss-eds={(es||'')+'|'+when} style={{fontSize:8.5,color:C.txtDim}}>{(es?es+' · ':'')+when}</div></td>;}
       case 'peak':if(v==null||!isFinite(v)){txt='–';break;}
         return <td key={c.k} style={st}>{ssPx(v)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{ssDmy(r0.peakDate)}</span></td>;
       case 'prange':if(r0.plo==null||!isFinite(r0.plo)){txt='–';break;}
@@ -17999,7 +18116,7 @@ function StockSelectionPage(p){
   // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
   var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
   var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','bars','live','mcap','cal','anl','wd','wdl'].map(function(k){return stat[k];}).filter(Boolean);
+  var statusLines=['lists','bars','live','mcap','cal','anl','earn','wd','wdl'].map(function(k){return stat[k];}).filter(Boolean);
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
@@ -18100,7 +18217,7 @@ function StockSelectionPage(p){
           <th style={Object.assign({},thBase,{left:0,zIndex:3,minWidth:30,maxWidth:30,width:30,padding:'5px 4px',boxSizing:'border-box',textAlign:'left',cursor:'default'})}>#</th>
           <th style={Object.assign({},thBase,{left:lefts[1],zIndex:3,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',textAlign:'left',color:srt&&srt.k==='ticker'?C.gold:C.txtDim})}
             onClick={function(){clickHdr('ticker');}}>{'Stock'+(srt&&srt.k==='ticker'?(srt.dir==='desc'?' ▾':' ▴'):'')}</th>
-          {vcols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating',ed=edge[c.k]||'';
+          {vcols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating'||f==='edate',ed=edge[c.k]||'';
             var sh='inset 0 -1px 0 '+C.border+(ed.indexOf('l')>=0?', inset 1px 0 0 '+EDGE_C:'')+(ed.indexOf('r')>=0?', inset -1px 0 0 '+EDGE_C:'');
             return <th key={c.k} data-ss-h={c.k} title={SS_BYK[c.k].d} onClick={function(){clickHdr(c.k);}}
               style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right',boxShadow:sh})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}
@@ -18124,6 +18241,7 @@ function StockSelectionPage(p){
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, a pre-market or after-hours price counts with 3 trades or $100k at or beyond it; back and forth and swings from 5-minute bars): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
+      {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar'):'loading')+'. '}
       {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return !anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>
 
@@ -18138,6 +18256,8 @@ function StockSelectionPage(p){
           <b style={{color:C.gold}}>Close → next-day high, in plain words. </b>{SS_CH_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Back and forth';})&&<div data-testid="ss-bf-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Back and forth, in plain words. </b>{SS_BF_EXPLAIN}</div>}
+        {cols.some(function(c){return SS_BYK[c.k].g==='Earnings dates';})&&<div data-testid="ss-earn-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Earnings dates, in plain words. </b>{SS_EARN_EXPLAIN}</div>}
         {cols.some(function(c){var g=SS_BYK[c.k].g;return g==='Yahoo analysts'||g==='TipRanks analysts';})&&<div data-testid="ss-an-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Analyst ratings, in plain words. </b>{SS_AN_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Returns';})&&<div data-testid="ss-ret-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
