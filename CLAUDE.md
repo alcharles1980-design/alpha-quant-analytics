@@ -1200,7 +1200,10 @@ live app and inspect it:
   high $246.56 = the regular-session high). So every true range / ATR on Stock Selection and Chart Export excludes pre-market, after-hours
   and overnight prices; they enter only through the gap from the previous close. The few cells off by a cent from minute buckets were
   regular-session prints: the 13:00:00 closing cross (in the 13:00 minute bar) and opening prints whose condition minute bars count
-  differently. Not yet observed: what the snapshot `dailyBar` holds before 9:30 am.
+  differently. **Before 9:30 am the snapshot `dailyBar` is still the previous session** (observed Tue 1 Dec 2026 at 04:01, 05:33 and
+  09:28 ET, `scripts/ss-audit/snapobs.py`: AAPL, AMD, F, MSFT, NVDA, PLTR, SNXX, SOXL, SPY, TSLA all `dailyBar` = Mon 30 Nov, `prevDailyBar` =
+  Fri 27 Nov, while `latestTrade` and `minuteBar` were live, 09:28 ET). So in pre-market the snapshot gives no "today" bar: anything that
+  reads `dailyBar` as today (Stock Selection's Today / Daily return / Last session) shows the previous session until the open, dated so.
 - **The raw SIP tape carries prints far from the market that bars leave out** (measured Nov 27 2026, NVDA extended hours, 20 sessions,
   2.78M trades): average-price (`W`), sold out of sequence (`U`), prior reference price (`P`), seller (`R`), qualified contingent (`7`),
   corrected close (`9`). One was at $213.35 on a day NVDA traded near $150. Odd lots (`I`) do not set a bar's high / low either. So a
@@ -6557,7 +6560,7 @@ simulator changes only when the user asks).
 >    as −57%). `split,spin-off` (§5.1h) would give both pages traded prices with spin-offs handled.
 > 3. **The cycles reports include inverse ETFs** (SOXS, SQQQ, PSQ, QID, RWM, NVD in the day / 5- / 22-session / 52-week reports of
 >    20–24 Nov), against the standing rule. Their list builder does not apply `adv_list_exclusions`.
-> Still to check: during pre-market (4–9:30 am ET), whether the snapshot's `dailyBar` is still the previous session or a new day's.
+> Checked Dec 1 2026: during pre-market (4–9:30 am ET) the snapshot's `dailyBar` is still the previous session (§5.9).
 > Left after v725: (a) the cycles simulator still feeds raw minute bars across a spin-off (only splits are put on one basis), so HON's
 > 52-week continuous run (range $196.98–$497.00, Capital now, Open P&L) treats the Jun 29 spin-off as a crash; changing it means
 > adjusting the simulator's input, which was not asked. (b) The fallback copies of the format (Supabase `claude_reference`
