@@ -17278,7 +17278,7 @@ var SS_CH_EXPLAIN='Close → next-day high measures how far each day’s whole-d
 // v739: the Returns group, in plain words
 var SS_RET_EXPLAIN='Every return in the Returns group runs from a close to the Last session’s close: the latest session, live while it trades, its official close once it has closed. The 20-day return compares it with the close 20 sessions earlier, so it covers the last 20 sessions; the 3-day return is the last three sessions compounded; Last session return is the latest session alone and Previous day return the session before it. The after-hours and overnight move since the last close is not in them: Change since close shows it (add it under Columns). 12, 6 and 3 months are 252, 126 and 63 sessions. Prices are as traded, so dividends are not added back.';
 // v738: the two analyst groups, in plain words
-var SS_AN_EXPLAIN='Both analyst groups come from the app’s own snapshots, not from Yahoo or TipRanks live. Yahoo’s is refreshed each day at about 10:40 am ET (11:40 in summer), TipRanks’ each weekday at about 11:10 am ET (12:10 in summer). TipRanks is read only for the stocks in the Stocks at a Glance lists, so many list stocks have no TipRanks figures; funds have no ratings in either. Yahoo counts the ratings of the current month, with strong buy added to Buy and strong sell to Sell; its price targets come from the analysts who publish one, often a different number. TipRanks counts the ratings of the last 3 months, and its targets cover the same 3 months. Upside and the lowest and highest targets are measured from Last, the current price. A price target is an analyst’s view of where the price will be in about 12 months; it is an opinion, and targets change.';
+var SS_AN_EXPLAIN='Both analyst groups come from the app’s own snapshots, not from Yahoo or TipRanks live. Yahoo’s is refreshed each day at about 10:40 am ET (11:40 in summer), TipRanks’ each weekday from about 11:10 am ET (12:10 in summer; the sync takes about 2½ hours). Since 28 Nov 2026 the TipRanks sync reads every stock on the lists (before, only the Stocks at a Glance lists); a stock can still lack TipRanks figures when TipRanks has none for it, and funds have no ratings in either. Yahoo counts the ratings of the current month, with strong buy added to Buy and strong sell to Sell; its price targets come from the analysts who publish one, often a different number. TipRanks counts the ratings of the last 3 months, and its targets cover the same 3 months. Upside and the lowest and highest targets are measured from Last, the current price. A price target is an analyst’s view of where the price will be in about 12 months; it is an opinion, and targets change.';
 // v748
 var SS_EARN_EXPLAIN='Last earnings is when the company last put out its quarterly results. For US companies it comes from SEC: the company files an 8-K with Item 2.02 (Results of Operations) when it releases them, and the time SEC accepted that filing is checked against Yahoo’s date while Yahoo still shows it (after a while Yahoo shows only the next one). Foreign companies file 6-K reports, which do not say what they contain, so their day comes from Yahoo. Next earnings is Yahoo’s calendar: marked "est." while Yahoo estimates the day (estimates can move by days); without the marker Yahoo has it as confirmed, usually because the company has announced it. Before the open / after the close tells which session first trades on the news: a report after the close moves the overnight session and the next morning. Every Monday, Wednesday and Friday a job checks both dates against two more sources: Finnhub’s earnings calendar and the companies’ own announcements of their next report day (press releases in the news feed). The mark after a day counts the sources that agree (✓2, ✓3); ≠ means one disagrees, and the hover says which and what it says. Finnhub’s free plan keeps past reports only from the start of the previous month, and its far-off dates are projections that often fall a day early, so it confirms recent reports and near dates best.';
 
@@ -17560,7 +17560,10 @@ function ssEarnCheck(R,E,Y,X,nowMs){
   return out;
 }
 function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
-  var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};
+  // v754: H === false = the daily bars could not be loaded, null = still loading: the cells say so (they used to say "Needs 200
+  // finished sessions (0 so far)" and "No whole-day ranges for this name yet", as if the stock had no history)
+  var hMiss=H===false?'The daily bars could not be loaded (↻ Refresh tries again)':(H==null?'Loading the daily bars…':null);
+  var row=Object.assign({},base);H=H||{d:[],o:[],h:[],l:[],c:[],v:[],dv:[],n:[]};L=L||{};if(hMiss)row.histMiss=hMiss;
   var nH=H.c.length,sn=L.snap||null,dB=sn&&sn.dailyBar,pB=sn&&sn.prevDailyBar;
   var dDate=dB&&dB.t?cxEt(Date.parse(dB.t)).date:null;
   // v730: once the latest session is in the finished history (after 8 pm, on days the market is shut), its bar comes from there:
@@ -17576,12 +17579,15 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
   var prevC=iD>0?cl[iD-1]:(pB?+pB.c:null);
   var tr=L.trade||null,last=tr?tr.p:(cl.length?cl[cl.length-1]:null);
   row.last=last;row.lastMs=tr?tr.t:null;row.lastFeed=tr?tr.feed:null;
+  if(!tr&&last!=null)row.lastNoTrade=dates[dates.length-1];   // v754: no live trade received: Last is that session's close (greyed, said in the hover)
   // Close = the latest official 4 pm close before the last trade
   // (no live trade: Last is the latest close, treated as inside its own session, so the returns count back from the one before)
   var iRef=null;
   // v724: the session's real close time (13:00 on early-close days) from the market calendar, 4 pm when it is not known
   var cc=(CAL&&CAL[dDate])||'16:00';
   if(tr&&dDate&&iD>=0){iRef=tr.t>=Date.parse(etIso(dDate,+cc.slice(0,2),+cc.slice(3,5),0))?iD:iD-1;}
+  else if(tr&&cl.length){var dl=dates[dates.length-1],cl2=(CAL&&CAL[dl])||'16:00';   // v754: a live trade but no snapshot for this name: the
+    iRef=tr.t>=Date.parse(etIso(dl,+cl2.slice(0,2),+cl2.slice(3,5),0))?cl.length-1:cl.length-2;}   // same rule against the last finished close (it took the one before)
   else if(cl.length){iRef=cl.length-2;}
   var close=tr?(iRef!=null&&iRef>=0?cl[iRef]:null):(cl.length?cl[cl.length-1]:null);row.close=close;
   row.since=tr&&close?(last/close-1)*100:null;row.sinced=tr&&close?last-close:null;
@@ -17659,13 +17665,16 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       // v747: the current session from its stored row once the night job has added it (it is then the last session too)
       if(WL&&WL.d){var iCS=H.d.lastIndexOf(WL.d);if(iCS>0&&wt[iCS]){row.wcsd=wt[iCS].tr;row.wcs=row.wcsd/wt[iCS].pc*100;row.wcsNote=row.wcsdNote=wdTip(iCS)+' · stored by the night job';}}
       row.wdEnd=H.d[iL];row.wdN=nW;}}
-  if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded':(W==null?'Whole-day ranges are still loading':'No whole-day ranges for this name yet (the night job adds every list name)');
+  if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded':(W==null?'Whole-day ranges are still loading':(hMiss||'No whole-day ranges for this name yet (the night job adds every list name)'));
   // v747: otherwise the page's own whole day so far (ssWdLive), with the night job's rule
   if(WL&&WL.d){row.wcsDate=WL.d;
     if(row.wcs==null){var wR=WL.r;
-      if(wR&&!wR.err&&wR.pc>0){row.wcsd=wR.top-wR.bot;row.wcs=row.wcsd/wR.pc*100;row.wcsLive=true;row.wcsNote=row.wcsdNote=ssWdTip(WL,wR);}
+      // v754: no trade at all since 4 am and no regular session yet: nothing has traded, so no range (it read 0.00%)
+      if(wR&&!wR.err&&wR.pc>0&&wR.nMin===0&&wR.regH==null){row.wcsNote=row.wcsdNote='No trade yet in the session of '+ssDay(WL.d)+' (since 4 am ET), so no range so far';}
+      else if(wR&&!wR.err&&wR.pc>0){row.wcsd=wR.top-wR.bot;row.wcs=row.wcsd/wR.pc*100;row.wcsLive=true;row.wcsNote=row.wcsdNote=ssWdTip(WL,wR);}
       else row.wcsNote=row.wcsdNote=wR&&wR.err?('The whole day so far could not be worked out for this name ('+wR.err+')'):
-        (W===false?'Whole-day ranges could not be loaded':(WL.pend?'Working out the whole day so far…':'No whole day so far for '+ssDay(WL.d)+' yet'));}}
+        (W===false?'Whole-day ranges could not be loaded':(hMiss||(WL.pend?'Working out the whole day so far…':'No whole day so far for '+ssDay(WL.d)+' yet')));}}
+  else if(WL&&WL.calErr){row.wcsNote=row.wcsdNote='The market calendar could not be loaded, so the session in progress is not known (↻ Refresh tries again)';}   // v754
   // v739: returns end at the Last session's close (dates / cl index iE: the snapshot's session while it trades, else the last finished
   // one) and start at the close N sessions before it. Previous day = the session before (the same as the true-range Previous day).
   var iE=iD>=0?iD:dates.length-1;
@@ -17673,7 +17682,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
   var cLab=function(j){return (j===iE&&lsOpen?'Price so far ':'Close ')+ssDay(dates[j])+(j<iE-4?' '+String(dates[j]).slice(0,4):'')+' '+ssPx(cl[j]);};
   if(iE>=0)[[252,'r252'],[126,'r126'],[84,'r84'],[63,'r63'],[21,'r21'],[20,'r20'],[10,'r10'],[5,'r5'],[3,'r3']].forEach(function(x){var j=iE-x[0];
     if(j>=0&&cl[j]>0&&cl[iE]>0){row[x[1]]=(cl[iE]/cl[j]-1)*100;row[x[1]+'Note']=cLab(iE)+' vs '+cLab(j).replace(/^C/,'c')+' ('+x[0]+' sessions earlier)';}
-    else{row[x[1]]=null;row[x[1]+'Note']='Needs '+x[0]+' sessions before the last session ('+iE+' so far)';}});
+    else{row[x[1]]=null;row[x[1]+'Note']=hMiss||('Needs '+x[0]+' sessions before the last session ('+iE+' so far)');}});
   if(iE>=1&&cl[iE-1]>0&&cl[iE]>0){row.rls=(cl[iE]/cl[iE-1]-1)*100;row.rlsDate=dates[iE];row.rlsNote=cLab(iE)+' vs '+cLab(iE-1).replace(/^C/,'c');}
   if(iE>=2&&cl[iE-2]>0&&cl[iE-1]>0){row.rprev=(cl[iE-1]/cl[iE-2]-1)*100;row.rprevDate=dates[iE-1];row.rprevNote=cLab(iE-1)+' vs '+cLab(iE-2).replace(/^C/,'c');}
   // moving averages of finished closes
@@ -17702,6 +17711,8 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
   row.rvol=row.dvol!=null&&row.adv20>0?row.dvol/row.adv20:null;if(row.rvol!=null)row.rvolDate=dDate;   // v727: dated under its header
   row.rtc=row.ntr!=null&&row.tr20>0?row.ntr/row.tr20:null;if(row.rtc!=null)row.rtcDate=dDate;
   // market cap = shares outstanding × Last (M = the market_universe_full row; sector-refresh reads the counts nightly)
+  // v754: M = false when the share counts could not be loaded, null while loading, undefined when the name has no row: said in the hover
+  if(!M)row.mcapNote=M===false?'Share counts could not be loaded (↻ Refresh tries again)':(M===null?'Loading the share counts…':'No share count for this name');
   if(M){var shM=M.shares_outstanding!=null?+M.shares_outstanding:null,asofM=M.shares_as_of||null,fundM=!!SS_FUND[base.type];
     var fresh=asofM&&asofM>=cxAddDays(cxEt(Date.now()).date,-SS_SHARES_DAYS);
     if(shM>0&&last>0&&asofM){row.mcap=shM*last;row.mcapOld=!fresh;
@@ -17710,6 +17721,8 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       row.mcapNote='Polygon’s market cap at a close, stored '+String(M.updated_at||'').slice(0,10)+' (no share count yet)';}
     else{row.mcap=null;row.mcapNote=fundM?'Polygon has no current share count for this fund':'no share count';}}
   // regime
+  // v754: G = false when the labels could not be loaded, null while they load, {} when the lab has no row for this name
+  row.regMiss=G===false?'The regime labels could not be loaded (↻ Refresh tries again)':(G==null?'Loading the regime labels…':null);
   if(G&&G.label){row.reg=G.label;row.regd=G.days_in_label!=null?+G.days_in_label:null;row.regs=G.shift||null;row.rego=G.p_down5!=null?100*G.p_down5:null;row.regRow=G;}
   else if(G){row.regRow=G;}
   // v751: how much wilder than usual. usual = the median whole-day true range of the last 252 finished sessions (rpc wholeday_usual:
@@ -17727,7 +17740,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
     if(row.wtr!=null){row.wrx1=row.wtr/row.wusual;row.wrx1Date=row.wtrDate;
       row.wrx1Note='Whole-day true range '+ssDay(row.wtrDate)+' '+ssPc(row.wtr,2)+' ÷ '+wuTxt;}
     else row.wrx1Note=row.wdMiss||'No finished whole-day session';
-    if(!(G&&G.label))row.wrxlNote='No regime label for this name'+(G&&G.note?': '+G.note:'');
+    if(!(G&&G.label))row.wrxlNote=row.regMiss||('No regime label for this name'+(G&&G.note?': '+G.note:''));
     else if(!(wt&&nH>1))row.wrxlNote=row.wdMiss||'No whole-day ranges for this name yet';
     else{var spA=H.d.lastIndexOf(G.asof),spOpen=false;
       if(spA<0&&G.asof>H.d[nH-1]){spA=nH;spOpen=true;}            // the label's session is today and not finished yet (8 pm)
@@ -17771,13 +17784,16 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
     row.tploP=T.lo;row.tplo=dist(T.lo);row.tploNote=T.lo>0?tgtNote('Lowest','TipRanks',T.lo)+' · read '+td:null;
     row.tphiP=T.hi;row.tphi=dist(T.hi);row.tphiNote=T.hi>0?tgtNote('Highest','TipRanks',T.hi)+' · read '+td:null;}
   // why a cell is blank
-  row.yaMiss=fund?'funds have no analyst ratings':(Y?null:'not in the app’s Yahoo snapshot');
-  row.tpMiss=fund?'funds have no analyst ratings':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?null:'not in the app’s TipRanks cache (the daily TipRanks sync reads the Stocks at a Glance lists)'));
+  // v754: Y / T = false when that read failed, null while loading (both used to say "not in the snapshot"); since 28 Nov the TipRanks
+  // sync reads every list stock (the note said only the Stocks at a Glance lists)
+  row.yaMiss=fund?'funds have no analyst ratings':(Y===false?'Yahoo’s analyst data could not be loaded (↻ Refresh tries again)':(Y===null?'Loading the analyst data…':(Y?null:'not in the app’s Yahoo snapshot')));
+  row.tpMiss=fund?'funds have no analyst ratings':(T===false?'TipRanks’ analyst data could not be loaded (↻ Refresh tries again)':(T===null?'Loading the analyst data…':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?null:'not in the app’s TipRanks cache (the sync reads every list stock each weekday; TipRanks has no figures for some)'))));
   if(fund&&!row.yr)row.yr='fund';if(fund&&!row.trr)row.trr='fund';
   // v748: earnings dates (EA = {e: cached_earnings row, y: yahoo_ratings row, now} | false when the read failed | null while loading)
   if(fund){row.elastFund=row.enextFund=true;}
   else if(EA){var ex=EA.x||null,ea=ssEarn(EA.e,EA.y,EA.now,ex&&ex.ann_date?{date:ex.ann_date,sess:ex.ann_sess,at:ex.ann_at,src:ex.ann_src,head:ex.ann_head,url:ex.ann_url}:null);
     var ck=ssEarnCheck(ea,EA.e,EA.y,ex,EA.now);   // v749: the cross-check against Finnhub and the company's announcement
+    if(EA.xErr)['last','next'].forEach(function(w){var o=ck[w];if(o)o.s.forEach(function(x){if(x.src==='Finnhub')x.t='Finnhub: the cross-check could not be loaded';});});   // v754 (it said "no check on file")
     if(ea.last){row.elast=ea.last.ms;row.elastD=ea.last.date;row.elastS=ea.last.sess;row.elastNote=ea.last.note;row.elastUrl=ea.last.url;row.elastHow=ea.last.how;row.elastCk=ck.last;}
     else row.elastMiss=ea.lastMiss;
     if(ea.next){row.enext=ea.next.ms;row.enextD=ea.next.date;row.enextS=ea.next.sess;row.enextNote=ea.next.note;row.enextEst=ea.next.est;row.enextConf=ea.next.conf;
@@ -17826,20 +17842,34 @@ function StockSelectionPage(p){
   var s24=useState(0),wdPoke=s24[0],setWdPoke=s24[1];
   var s26=useState(null),earn=s26[0],setEarn=s26[1];            // v748: {e:{ticker: cached_earnings row}, y:{ticker: yahoo earnings}, at} | {err}
   var s25=useState(null),wdl=s25[0],setWdl=s25[1];              // v747: ssWdLive result {d, prog, at, rows:{ticker: result}} for the session in progress
+  var s27=useState(false),calErr=s27[0],setCalErr=s27[1];       // v754: the market calendar could not be loaded
   var wdLastRef=useRef(null);
   var wdlMem=useRef({}),wdlBusy=useRef(false),wdlIn=useRef({}),wdlStep=useRef(null);
-  var reqRef=useRef(0);
+  var reqRef=useRef(0),liveHad=useRef(false);
   var phone=winW<760;
   useEffect(function(){var onR=function(){setWinW(window.innerWidth);};window.addEventListener('resize',onR);return function(){window.removeEventListener('resize',onR);};},[]);
   var setSt=function(k,v){setStat(function(o){var n2=Object.assign({},o);n2[k]=v;return n2;});};
   var sbH=function(extra){return Object.assign({apikey:SB_KEY,Authorization:'Bearer '+SB_KEY},extra||{});};
   // REST read, Range pages until a short page (CLAUDE.md 5.1b), capped at 10 pages
+  // v754: each window is tried again 1.5 s and 4 s after a failure (5xx, 408, 429, no answer), as sbRpcRetry does: a database stall of
+  // a few seconds used to leave the whole page empty ("The lists could not be loaded") until a Refresh
   var sbAll=async function(path){var out=[];for(var off=0;off<10000;off+=1000){
-    var rs=await fetch(SB_URL+'/rest/v1/'+path,{headers:sbH({'Range-Unit':'items','Range':off+'-'+(off+999)})});
-    if(!rs.ok)throw new Error('HTTP '+rs.status);var jj=await rs.json();out=out.concat(jj);if(jj.length<1000)return out;}
+    var rs=null,last='';
+    for(var t=0;t<3;t++){if(t)await new Promise(function(res){setTimeout(res,t===1?1500:4000);});
+      try{rs=await fetch(SB_URL+'/rest/v1/'+path,{headers:sbH({'Range-Unit':'items','Range':off+'-'+(off+999)})});
+        if(rs.ok)break;last='HTTP '+rs.status;if(rs.status>=400&&rs.status<500&&rs.status!==408&&rs.status!==429)break;}
+      catch(ne){rs=null;last=(ne&&ne.message)||'no answer';}}
+    if(!rs||!rs.ok)throw new Error(last||'no answer');var jj=await rs.json();out=out.concat(jj);if(jj.length<1000)return out;}
     throw new Error('more than 10,000 rows');};
-  var alp=function(path){return fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':path,'X-Alpaca-Base':'data'}})
-    .then(function(rs){if(!rs.ok)throw new Error('Alpaca '+rs.status);return rs.json();});};
+  // v754: a refused (429) or failed (5xx, no answer) Alpaca request is tried twice more, 0.6 s and 1.5 s later (Chart Export's rule,
+  // v746): one transient error among the ~10 daily-bar requests used to leave every history column blank. base 'data' = the market
+  // data API, null = the trading API (the market calendar).
+  var alp=function(path,base){var wait=function(k){return new Promise(function(r){setTimeout(r,k?1500:600);});};
+    var hd={'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':path};if(base!==null)hd['X-Alpaca-Base']='data';
+    var one=function(k){return fetch(PROXY,{headers:hd})
+      .then(function(rs){if(!rs.ok){if((rs.status===429||rs.status>=500)&&k<2)return wait(k).then(function(){return one(k+1);});throw new Error('Alpaca '+rs.status);}return rs.json();},
+        function(ne){if(k<2)return wait(k).then(function(){return one(k+1);});throw new Error('Alpaca: no answer ('+((ne&&ne.message)||ne)+')');});};
+    return one(0);};
 
   // ---- the lists ----
   useEffect(function(){var dead=false;setSt('lists','Loading the lists…');
@@ -17850,7 +17880,10 @@ function StockSelectionPage(p){
         var m0=rows[0]||{};setLists({rows:rows,meta:{snap:m0.snapshot_date,ws:m0.window_start,we:m0.window_end,dropped:dropped}});setSt('lists','');})
       .catch(function(ex){if(!dead){setLists({rows:[],meta:{}});setSt('lists','The lists could not be loaded ('+ex.message+').');}});
     return function(){dead=true;};},[reload]);
-  var tickers=React.useMemo(function(){if(!lists)return [];var seen={},out=[];lists.rows.forEach(function(x){if(!seen[x.ticker]){seen[x.ticker]=1;out.push(x.ticker);}});return out;},[lists]);
+  // v754: keyed on the names, not on the lists object: Refresh reloads the lists, and a new array with the same names restarted every
+  // load a second time; the analysts' second start took the 6-hour device copy, so Refresh never read them again
+  var tkKey=lists?lists.rows.map(function(x){return x.ticker;}).join(','):'';
+  var tickers=React.useMemo(function(){if(!lists)return [];var seen={},out=[];lists.rows.forEach(function(x){if(!seen[x.ticker]){seen[x.ticker]=1;out.push(x.ticker);}});return out;},[tkKey]);
 
   // ---- daily bars (finished sessions; a session is finished at 8 pm ET) ----
   useEffect(function(){if(!tickers.length)return;if(!p.alpKey||!p.alpSecret){setSt('bars','Waiting for the Alpaca keys…');return;}
@@ -17859,16 +17892,18 @@ function StockSelectionPage(p){
       var END=endKey,start=cxAddDays(END,-430);
       var endIso=new Date(Date.parse(etIso(END,0,0,0))-60000).toISOString(),chunks=[],bySym={},nBars=0;
       for(var b0=0;b0<tickers.length;b0+=50)chunks.push(tickers.slice(b0,b0+50));
-      var next=0,done=0;
-      var worker=async function(){while(next<chunks.length){var ch=chunks[next++];
+      var next=0,done=0,bad=false;
+      // v754: after a failed batch the other workers stop, so their progress lines can no longer overwrite the error (the page read
+      // "Daily bars: 6 of 7 batches" for good, every history column blank, after one failed request)
+      var worker=async function(){while(next<chunks.length&&!bad){var ch=chunks[next++];
         var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Day&start='+start+'T00:00:00Z&end='+encodeURIComponent(endIso)+'&limit=10000&adjustment=split%2Cspin-off&feed=sip';
         var path=base,guard=0;
-        while(path){if(my!==reqRef.current)return;
-          var jj=await alp(path);guard++;
+        while(path){if(my!==reqRef.current||bad)return;
+          var jj;try{jj=await alp(path);}catch(e0){bad=true;throw e0;}guard++;
           if(jj.bars)for(var sy in jj.bars){var arr=jj.bars[sy]||[];nBars+=arr.length;bySym[sy]=(bySym[sy]||[]).concat(arr);}
-          if(jj.next_page_token&&guard>=60)throw new Error('pagination guard hit: the bars would be truncated');
+          if(jj.next_page_token&&guard>=60){bad=true;throw new Error('pagination guard hit: the bars would be truncated');}
           path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}
-        done++;setSt('bars','Daily bars: '+done+' of '+chunks.length+' batches ('+nBars.toLocaleString()+' bars)');}};
+        done++;if(!bad&&my===reqRef.current)setSt('bars','Daily bars: '+done+' of '+chunks.length+' batches ('+nBars.toLocaleString('en-US')+' bars)');}};
       await Promise.all([worker(),worker(),worker()]);
       if(my!==reqRef.current)return;
       var H={},noBars=[];tickers.forEach(function(tk){var arr=(bySym[tk]||[]).filter(function(bb){return cxEt(Date.parse(bb.t)).date<END;})
@@ -17877,7 +17912,7 @@ function StockSelectionPage(p){
       H.__meta={end:END,lastD:lastD,bars:nBars,noBars:noBars,stale:tickers.filter(function(tk){var dd=H[tk].d;return dd.length&&dd[dd.length-1]<lastD;})};
       try{window.__ssHist=H;}catch(e1){}
       setHist(H);setSt('bars','');
-    }catch(ex){if(my===reqRef.current)setSt('bars','Daily bars could not be loaded ('+ex.message+').');}})();
+    }catch(ex){if(my===reqRef.current){setHist(false);setSt('bars','Daily bars could not be loaded ('+ex.message+'): every column built on the daily history is blank. ↻ Refresh tries again.');}}})();
   },[tickers,p.alpKey,p.alpSecret,reload,endKey]);
 
   // ---- live: SIP snapshots + Blue Ocean latest trade and quote; the newer of each. Every 30 s while visible. ----
@@ -17895,14 +17930,18 @@ function StockSelectionPage(p){
       setLive(function(old){var out={};tickers.forEach(function(tk){var sn=snaps[tk]||null,o=old[tk]||{};
         var cands=[];if(sn&&sn.latestTrade&&+sn.latestTrade.p>0)cands.push({p:+sn.latestTrade.p,t:Date.parse(sn.latestTrade.t),feed:'sip'});
         if(btr[tk]&&+btr[tk].p>0)cands.push({p:+btr[tk].p,t:Date.parse(btr[tk].t),feed:'boats'});
+        if(o.trade)cands.push(o.trade);   // v754: a failed request leaves the trade shown as it was, never an older one (a failed snapshot put Blue Ocean's 3:59 am print back as Last)
         var trd=null;cands.forEach(function(c){if(isFinite(c.t)&&(!trd||c.t>trd.t))trd=c;});
         var qc=[];if(sn&&sn.latestQuote)qc.push({bp:+sn.latestQuote.bp,ap:+sn.latestQuote.ap,t:Date.parse(sn.latestQuote.t),feed:'sip'});
         if(bq[tk])qc.push({bp:+bq[tk].bp,ap:+bq[tk].ap,t:Date.parse(bq[tk].t),feed:'boats'});
+        if(o.quote)qc.push(o.quote);   // v754: the same for the quote
         var qt=null;qc.forEach(function(c){if(isFinite(c.t)&&(c.bp>0||c.ap>0)&&(!qt||c.t>qt.t))qt=c;});
-        // a failed pull keeps what was shown
-        out[tk]={snap:sn||o.snap||null,trade:trd||o.trade||null,quote:qt||o.quote||null};});
+        out[tk]={snap:sn||o.snap||null,trade:trd,quote:qt};});
         return out;});
-      setSt('live',fails?('Live prices: '+fails+' request'+(fails>1?'s':'')+' failed at '+ssEtClock(Date.now())+' ET; the last good values are shown.'):'');
+      // v754: until a first trade arrives there are no last good values: say what Last shows instead
+      if(Object.keys(snaps).some(function(k){return snaps[k]&&snaps[k].latestTrade;})||Object.keys(btr).length)liveHad.current=true;
+      setSt('live',fails?(liveHad.current?('Live prices: '+fails+' request'+(fails>1?'s':'')+' failed at '+ssEtClock(Date.now())+' ET; the last good values are shown.'):
+        ('Live prices could not be loaded ('+fails+' request'+(fails>1?'s':'')+' failed at '+ssEtClock(Date.now())+' ET): Last shows the last close (greyed) until they answer; tried again every 30 s.')):'');
       try{window.__ssLiveAt=Date.now();}catch(e2){}};
     var onVis=function(){if(!document.hidden)pull();};pull();var iv=setInterval(pull,30000);document.addEventListener('visibilitychange',onVis);
     return function(){dead=true;clearInterval(iv);document.removeEventListener('visibilitychange',onVis);};},[tickers,p.alpKey,p.alpSecret,reload]);
@@ -17922,7 +17961,8 @@ function StockSelectionPage(p){
   useEffect(function(){var dead=false;
     Promise.all([sbAll('cached_regime_labels?select=*&order=ticker'),fetch(SB_URL+'/rest/v1/cached_regime_meta?id=eq.1&select=*',{headers:sbH()}).then(function(rs){return rs.ok?rs.json():[];})])
       .then(function(x){if(dead)return;var m={};x[0].forEach(function(r0){m[r0.ticker]=r0;});setRegm({rows:m,meta:x[1][0]||null});})
-      .catch(function(ex){if(!dead)setRegm({err:ex.message});});
+      .then(function(){if(!dead)setSt('reg','');})
+      .catch(function(ex){if(!dead){setRegm({err:ex.message});setSt('reg','Regime labels could not be loaded ('+ex.message+'): the Volatility regime columns are blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,endKey]);
 
   // ---- v736: whole-day ranges (wholeday_ranges, written each night by the wholeday workflow): the last 22 sessions, one row per ticker
@@ -17994,10 +18034,14 @@ function StockSelectionPage(p){
       catch(ex){errs.push('Yahoo ('+ex.message+')');}
       // 20 at a time under the anon 3 s timeout; a batch that fails with a server error is split and retried down to one ticker
       // (cycles/analyst_snapshot.py, v703). A ticker that still fails is counted, not fatal.
-      var trFail=0;
-      var getTr=async function(batch){var rs=await fetch(SB_URL+'/rest/v1/tipranks_cache?select=ticker,fetched_at,cons:data->consensuses,pt:data->ptConsensus&ticker=in.'+inList(batch),{headers:sbH()});
-        if(rs.status>=500&&batch.length>1){var hf=batch.length>>1;return (await getTr(batch.slice(0,hf))).concat(await getTr(batch.slice(hf)));}
-        if(!rs.ok){trFail+=batch.length;return [];}return rs.json();};
+      // v754: the tickers that could not be read are kept (their cells say so, not "not in the cache"), and after 3 single-ticker
+      // failures in a row the rest are not asked: the service is down, not one batch too slow (it split down to ~2 requests a ticker)
+      var trFail=0,trBad={},trSingle=0;
+      var getTr=async function(batch){var mark=function(){trFail+=batch.length;batch.forEach(function(x){trBad[String(x).replace(/-/g,'.')]=1;});return [];};
+        if(trSingle>=3)return mark();
+        var rs;try{rs=await fetch(SB_URL+'/rest/v1/tipranks_cache?select=ticker,fetched_at,cons:data->consensuses,pt:data->ptConsensus&ticker=in.'+inList(batch),{headers:sbH()});}catch(ne){rs=null;}
+        if((!rs||rs.status>=500)&&batch.length>1){var hf=batch.length>>1;return (await getTr(batch.slice(0,hf))).concat(await getTr(batch.slice(hf)));}
+        if(!rs||!rs.ok){if(batch.length===1)trSingle++;return mark();}trSingle=0;return rs.json();};
       var now=Date.now();
       try{for(var j=0;j<qs.length;j+=20){if(dead)return;var tr=await getTr(qs.slice(j,j+20));
         // the latest 3-month consensus of all analysts (mStars 1; mStars 2-5 are TipRanks' subsets by analyst star rating)
@@ -18010,10 +18054,11 @@ function StockSelectionPage(p){
             target:num(pt.priceTarget),lo:num(pt.low),hi:num(pt.high),fetched:r0.fetched_at};});
         setSt('anl','Analysts: TipRanks '+Math.min(j+20,qs.length)+' of '+qs.length+'…');}}
       catch(ex){errs.push('TipRanks ('+ex.message+')');}
-      if(trFail)errs.push('TipRanks: '+trFail+' tickers not read');
+      if(trFail){errs.push('TipRanks: '+trFail+' tickers not read');Object.keys(trBad).forEach(function(k){if(!T[k])T[k]=false;});}
       if(dead)return;
       var yd=Object.keys(Y).map(function(k){return Y[k].fetched;}).filter(Boolean).sort(),asked={};tickers.forEach(function(tk){asked[tk]=1;});
-      var res={y:Y,t:T,stale:stale,yFrom:yd[0],yTo:yd[yd.length-1],at:Date.now(),asked:asked,err:errs.length?errs.join('; '):null};
+      var res={y:Y,t:T,stale:stale,yFrom:yd[0],yTo:yd[yd.length-1],at:Date.now(),asked:asked,err:errs.length?errs.join('; '):null,
+        yErr:errs.some(function(e){return /^Yahoo/.test(e);}),tErr:errs.some(function(e){return /^TipRanks \(/.test(e);})};   // v754: a whole source failed
       setAnl(res);if(!errs.length)ssLs('ss_anl2',res);
       setSt('anl',errs.length?'Analyst data: could not read '+errs.join('; ')+'.':'');
     })();
@@ -18041,12 +18086,12 @@ function StockSelectionPage(p){
     return function(){dead=true;clearInterval(iv);};},[tickers,reload,endKey]);
 
   // ---- v724: market calendar (Alpaca trading API through the proxy, no X-Alpaca-Base): early closes ----
+  // v754: through alp (retried twice); a failure is now said in the Whole-day current session cells too (they were blank with no reason)
   useEffect(function(){if(!p.alpKey||!p.alpSecret)return;var dead=false;
-    fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,'X-Alpaca-Path':'/v2/calendar?start='+cxAddDays(endKey,-21)+'&end='+cxAddDays(endKey,7)}})
-      .then(function(rs){if(!rs.ok)throw new Error('HTTP '+rs.status);return rs.json();})
+    alp('/v2/calendar?start='+cxAddDays(endKey,-21)+'&end='+cxAddDays(endKey,7),null)
       .then(function(arr){if(dead)return;var m={};(Array.isArray(arr)?arr:[]).forEach(function(x){if(x&&x.date&&/^\d\d:\d\d$/.test(x.close||''))m[x.date]=x.close;});
-        if(!Object.keys(m).length)throw new Error('empty answer');setCal(m);setSt('cal','');})
-      .catch(function(ex){if(!dead){setCal({});setSt('cal','Market calendar could not be loaded ('+ex.message+'): an early close (1 pm) is treated as 4 pm.');}});
+        if(!Object.keys(m).length)throw new Error('empty answer');setCal(m);setCalErr(false);setSt('cal','');})
+      .catch(function(ex){if(!dead){setCal({});setCalErr(true);setSt('cal','Market calendar could not be loaded ('+ex.message+'): an early close (1 pm) is treated as 4 pm, and Whole-day current session true range is blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[endKey,p.alpKey,p.alpSecret,reload]);
 
   // ---- saved views: the database first, a localStorage copy as the fallback ----
@@ -18100,12 +18145,12 @@ function StockSelectionPage(p){
     // v747: the session for Whole-day current session true range, and the page's own result for it (stored rows win inside ssRow)
     var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows),nowE=Date.now();
     var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
-      out[tk]=ssRow(b,hist&&hist[tk],live[tk],anl&&anl.y&&anl.y[tk],anl&&anl.t&&anl.t[tk],regm&&regm.rows&&regm.rows[tk],mu&&mu.rows&&mu.rows[tk],cal,
-        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:null,
-        earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,now:nowE}:false):null,
+      out[tk]=ssRow(b,hist===false?false:(hist&&hist[tk]),live[tk],anl?(anl.yErr?false:anl.y[tk]):null,anl?(anl.tErr?false:anl.t[tk]):null,regm?(regm.err?false:(regm.rows[tk]||{})):null,mu?(mu.err?false:mu.rows[tk]):null,cal,
+        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:(calErr?{calErr:true}:null),
+        earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,xErr:!!earn.xErr,now:nowE}:false):null,
         wdu?(wdu.err?false:(wdu.rows[tk]||{n:0})):null);});   // v751: the 12-month usual day
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,hist,live,anl,regm,mu,cal,wdm,wdl,earn,wdu]);
+    return out;},[lists,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
@@ -18153,7 +18198,8 @@ function StockSelectionPage(p){
   var sumLine=(function(){if(!members.length)return '';var up=0,dn=0;members.forEach(function(r0){if(r0.dayret>0)up++;else if(r0.dayret<0)dn++;});
     var a200=members.filter(function(r0){return r0.vs200!=null;}),ab=a200.filter(function(r0){return r0.vs200>0;}).length;
     var parts=[members.length+' names'];
-    var md=ssMed(members.map(function(r0){return r0.dayret;}));if(md!=null)parts.push('daily return: median '+ssSp(md)+' (up '+up+', down '+dn+')');
+    var md=ssMed(members.map(function(r0){return r0.dayret;})),mdd=colDate('lsDate');   // v754: dated (before 9:30 it is the previous session's)
+    if(md!=null)parts.push('daily return'+(mdd?' '+ssDay(mdd):'')+': median '+ssSp(md)+' (up '+up+', down '+dn+')');
     // v743: the whole-day figures (was median ATR14 and median true range, regular session)
     var ma=ssMed(members.map(function(r0){return r0.watr20;}));if(ma!=null)parts.push('median whole-day ATR20 '+ssPc(ma,2));
     var mt=ssMed(members.map(function(r0){return r0.wtr;}));if(mt!=null){var mtd=colDate('wtrDate');parts.push('median whole-day true range '+(mtd?ssDay(mtd)+' ':'')+ssPc(mt,2));}
@@ -18180,11 +18226,11 @@ function StockSelectionPage(p){
         st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
         return <td key={c.k} style={st} title={ti}><div data-ss-hi={hv==null?'':hv}>{ssPx(hv)}{od2&&od2!==DK[col.dk]?<span data-ss-od={od2} style={{fontSize:8.5,color:C.gold}}>{' '+ssDay(od2)}</span>:null}</div><div data-ss-lo={lv==null?'':lv}>{ssPx(lv)}</div>{rw!=null?<div data-ss-rg={rw} style={{fontSize:8.5,color:C.txtDim}}>{'↕'+ssRg(rw)}</div>:null}</td>;}
       case 'mav':{var dv=r0[col.vk],mv=r0[col.mk];   // v735: the distance on top (green + above, red − below), the average under it
-        if(mv==null){txt='–';st.title='Needs '+col.n+' finished sessions'+(r0.nHist!=null?' ('+r0.nHist+' so far)':'');break;}
+        if(mv==null){txt='–';st.title=r0.histMiss||('Needs '+col.n+' finished sessions'+(r0.nHist!=null?' ('+r0.nHist+' so far)':''));break;}
         var ti2=dv==null?col.n+'-day average '+ssPx(mv):'Last '+ssPx(r0.last)+' is '+(+Math.abs(dv).toFixed(1)===0?'at':ssPc(Math.abs(dv),1)+(dv>0?' above':' below'))+' the '+col.n+'-day average of '+ssPx(mv)+' (the last '+col.n+' finished closes)';
         st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
         return <td key={c.k} style={st} title={ti2}><div data-ss-mvd={dv==null?'':dv} style={{color:sgnCol(dv),fontWeight:600}}>{ssSp(dv,1)}</div><div data-ss-mva={mv} style={{fontSize:8.5,color:C.txtDim}}>{ssPx(mv)}</div></td>;}
-      case 'susd':txt=v==null||!isFinite(v)?'–':((v>0?'+':(v<0?'-':''))+ssPx(Math.abs(v)));st.color=sgnCol(v);break;
+      case 'susd':txt=v==null||!isFinite(v)?'–':((v>0?'+':(v<0?'−':''))+ssPx(Math.abs(v)));st.color=sgnCol(v);break;   // v754: a true minus, as every signed column
       case 'sp1':txt=ssSp(v,1);st.color=sgnCol(v);break;
       case 'p2':txt=ssPc(v,2);break;
       case 'chp':txt=ssSp(v,2);if(v!=null&&v<0)st.color=C.red;break;   // v737: close to next-day high, red when the high stayed under the close
@@ -18198,12 +18244,13 @@ function StockSelectionPage(p){
       case 'x2':txt=v==null||!isFinite(v)?'–':v.toFixed(2)+'x';if(v!=null&&(c.k==='rvol'||c.k==='rtc'||c.k==='wrtr'||c.k==='wrch'||c.k==='rbf'||c.k==='wrx1'||c.k==='wrxl')&&v>=1.5)st.color=C.gold;if(c.k==='wrch'&&v!=null&&v<0)st.color=C.red;break;
       case 'last':txt=ssPx(v);st.color=C.txtBright;st.fontWeight=700;
         if(r0.lastMs){var ag=(now-r0.lastMs)/1000;if(ag>SS_STALE_S)st.opacity=0.55;
-          st.title='Last trade '+ssEtClock(r0.lastMs)+' ET'+(r0.lastFeed==='boats'?' (overnight, Blue Ocean)':'')+(ag>SS_STALE_S?' · '+Math.round(ag/60)+' min ago':'');}break;
+          st.title='Last trade '+ssEtClock(r0.lastMs)+' ET'+(r0.lastFeed==='boats'?' (overnight, Blue Ocean)':'')+(ag>SS_STALE_S?' · '+Math.round(ag/60)+' min ago':'');}
+        else if(v!=null&&r0.lastNoTrade){st.opacity=0.55;st.title='No live trade received: the close of '+ssDay(r0.lastNoTrade)+' '+r0.lastNoTrade.slice(0,4);}break;   // v754
       case 'lastt':txt=r0.lastMs?(ssEtClock(r0.lastMs)+(r0.lastFeed==='boats'?' overnight':'')):'–';st.color=C.txtDim;break;
       case 'quote':txt=ssPx(v);if(r0.quoteMs&&(now-r0.quoteMs)/1000>SS_STALE_S)st.opacity=0.55;break;
       case 'spread':txt=v==null||!isFinite(v)?'–':v.toFixed(Math.abs(v)<0.1?3:2)+'%';st.color=v==null?C.txtDim:(v<0?C.gold:(v<0.05?C.accent:(v<0.5?C.txt:C.red)));if(r0.quoteMs&&(now-r0.quoteMs)/1000>SS_STALE_S)st.opacity=0.55;break;
       case 'reg':txt=v||'–';st.textAlign='left';st.color=REGC[v]||C.txtDim;st.fontWeight=REGC[v]?700:400;
-        var G=r0.regRow;st.title=G&&G.label?(['compression','normal','elevated','extreme'].map(function(k){return k+' '+Math.round(100*(Number(G['p_'+k])||0))+'%';}).join(' · ')+' · '+(G.source||'')+' · as of '+G.asof):((G&&G.note)||'no label');break;
+        var G=r0.regRow;st.title=G&&G.label?(['compression','normal','elevated','extreme'].map(function(k){return k+' '+Math.round(100*(Number(G['p_'+k])||0))+'%';}).join(' · ')+' · '+(G.source||'')+' · as of '+G.asof):(r0.regMiss||(G&&G.note)||'The research lab has no label for this name');break;
       case 'shift':txt=v==='up'?'↑ up':v==='down'?'↓ down':v==='steady'?'steady':'–';st.textAlign='left';st.color=v==='up'?C.warn:(v==='down'?C.blue:C.txtDim);break;
       case 'rating':txt=v||'–';st.textAlign='left';   // v738: the label only; the number of ratings is its own column
         st.color=SS_RATE[v]>=4?C.accent:(SS_RATE[v]<=2&&SS_RATE[v]!=null?C.red:(v?C.txt:C.txtDim));
@@ -18263,7 +18310,7 @@ function StockSelectionPage(p){
   // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
   var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
   var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','bars','live','mcap','cal','anl','earn','wd','wdl','wdu'].map(function(k){return stat[k];}).filter(Boolean);
+  var statusLines=['lists','bars','live','mcap','cal','reg','anl','earn','wd','wdl','wdu'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
@@ -18390,7 +18437,7 @@ function StockSelectionPage(p){
       {'Usual day for the × usual columns: '+(wdu?(wdu.err?'could not be loaded ('+wdu.err+')':'median whole-day true range of the last 252 finished sessions, for '+wdu.n+' names, to '+(wdu.last||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, a pre-market or after-hours price counts with 3 trades or $100k at or beyond it; back and forth and swings from 5-minute bars): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
       {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar unless the company has announced the day'+(function(){if(earn.xErr)return '; the cross-check against Finnhub and company announcements could not be read';var xs=Object.keys(earn.x||{}).map(function(k){return earn.x[k].checked_at;}).filter(Boolean).sort();if(!xs.length)return '; the cross-check against Finnhub and company announcements has not run yet';var nA=Object.keys(allRows||{}).filter(function(k){return allRows[k].earnAlert;}).length;return '; cross-checked against Finnhub and the companies’ announcements on Mondays, Wednesdays and Fridays (last check '+ssEtClock(Date.parse(xs[xs.length-1]))+' ET; '+(nA?nA+(nA===1?' stock':' stocks')+' with a difference to look at':'no difference to look at')+')';})()):'loading')+'. '}
-      {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return !anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
+      {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return anl.t[k]&&!anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>
 
     <div style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
