@@ -100,3 +100,57 @@ $cmd$);
 
 -- Revert: drop function public.wholeday_usual(integer); restore wholeday_publish from docs/sql/2026-11-28-wholeday-path-swings.sql;
 -- alter table public.wholeday_ranges drop column pc; set job 93 back to 60 sessions (offset 59, n > 60).
+
+-- 5. Data fix after the backfill (1 Dec 2026, 00:55 ET). Alpaca's single-day bar requests (the job asks one session at a time) return
+--    another security's bars under a reused ticker, and zero-volume placeholder bars, which a range request (the page's) leaves out:
+--    SPCX before its 12 Jun 2026 listing was an old ETF (~$25, a few hundred shares a day), then 0-volume bars at $21.98. 142 such
+--    SPCX rows were stored (2025-11-17 to 2026-06-11); no other name had any (every stored row checked against the name's own range
+--    history). Their pc is cleared so wholeday_usual leaves them out (SPCX: 252 sessions, usual 1.91% -> 117 sessions, 6.16%), and the
+--    job now computes only sessions in each name's own range history (own_history in wholeday/wholeday.py) and skips 0-volume bars.
+update public.wholeday_ranges set pc = null where ticker = 'SPCX' and session_date < '2026-06-12' and pc is not null;
+
+-- 6. The usual day is precomputed (migrations wholeday_usual_cache_v751, wholeday_usual_ops_grants_v751; 1 Dec 2026, ~01:20 ET).
+--    Computed live over ~87k rows, rpc wholeday_usual took 0.4-1.7 s and failed with 57014 (the anon key's 3 s) right after the backfill,
+--    so the page reads a ~336-row cache. Additive only (a first try with a DELETE in the refresh and a DROP POLICY was cancelled by the
+--    connector): the refresh upserts, and the reader takes the latest refresh, so a ticker no longer computed drops out.
+create table if not exists public.wholeday_usual_cache (
+  ticker text primary key, usual numeric not null, n integer not null, first_d date not null, last_d date not null,
+  refreshed_at timestamptz not null default now());
+alter table public.wholeday_usual_cache enable row level security;
+create policy wholeday_usual_cache_read on public.wholeday_usual_cache for select using (true);
+grant select on public.wholeday_usual_cache to anon, authenticated;
+create or replace function ops.wholeday_usual_compute(p_n integer default 252)
+ returns table(ticker text, usual numeric, n integer, first_d date, last_d date) language sql stable set search_path to 'public' as $function$
+  with r as (
+    select w.ticker, w.session_date, (greatest(w.wd_h, w.pc) - least(w.wd_l, w.pc)) / w.pc * 100 as tr,
+           row_number() over (partition by w.ticker order by w.session_date desc) as rn
+    from public.wholeday_ranges w where w.pc > 0)
+  select r.ticker, (percentile_cont(0.5) within group (order by r.tr))::numeric, count(*)::int, min(r.session_date), max(r.session_date)
+  from r where r.rn <= greatest(1, least(coalesce(p_n, 252), 400)) group by r.ticker order by r.ticker
+$function$;
+create or replace function ops.wholeday_usual_refresh() returns integer language plpgsql set search_path to 'public' as $function$
+declare v_now timestamptz := clock_timestamp(); v_n int;
+begin
+  insert into public.wholeday_usual_cache as c (ticker, usual, n, first_d, last_d, refreshed_at)
+  select x.ticker, x.usual, x.n, x.first_d, x.last_d, v_now from ops.wholeday_usual_compute(252) x
+  on conflict (ticker) do update set usual = excluded.usual, n = excluded.n, first_d = excluded.first_d, last_d = excluded.last_d,
+     refreshed_at = excluded.refreshed_at;
+  get diagnostics v_n = row_count;
+  if v_n < 100 then raise exception 'wholeday_usual_refresh: only % tickers computed', v_n; end if;
+  return v_n;
+end $function$;
+revoke execute on function ops.wholeday_usual_compute(integer) from public, anon, authenticated;
+revoke execute on function ops.wholeday_usual_refresh() from public, anon, authenticated;
+grant execute on function ops.wholeday_usual_compute(integer) to service_role;
+grant execute on function ops.wholeday_usual_refresh() to service_role;
+create or replace function public.wholeday_usual(p_n integer default 252)
+ returns table(ticker text, usual numeric, n integer, first_d date, last_d date) language sql stable set search_path to 'public' as $function$
+  select c.ticker, c.usual, c.n, c.first_d, c.last_d from public.wholeday_usual_cache c
+  where c.refreshed_at = (select max(refreshed_at) from public.wholeday_usual_cache) order by c.ticker
+$function$;
+grant execute on function public.wholeday_usual(integer) to anon, authenticated;
+-- pg_cron: 01:53 UTC (30 min after the 01:23 dispatch, before the 02:2x window) and 04:53 UTC as a catch-all; minute 53 is clear of the
+-- */2 */3 */5 */10 jobs. After a manual backfill: select ops.wholeday_usual_refresh();
+select cron.schedule('wholeday-usual-refresh', '53 1,4 * * *', $cmd$select ops.wholeday_usual_refresh();$cmd$);
+-- Also run once by hand after the cache was created (336 rows) and a vacuum (analyze) of wholeday_ranges after the backfill (its
+-- visibility map was stale: 13.5k heap fetches in wholeday_recent2's index-only scan; after it, 0.36-0.42 s through the API warm).

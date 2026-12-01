@@ -169,18 +169,45 @@ def universe():
     return sorted(out)
 
 
-def existing(first, path_from):
-    """(ticker, session) pairs already stored complete: a row needs pc (v751), and from path_from on also path5 (v740); others are recomputed."""
-    url = os.environ['SUPABASE_URL']; have = set(); off = 0
-    while True:
-        r = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,session_date,path5,pc', 'session_date': f'gte.{first}',
-                                                                    'order': 'ticker,session_date'},   # the primary key's order: stable Range pages, no sort
-                         headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
-        r.raise_for_status(); pg = r.json()
-        have |= {(x['ticker'], x['session_date']) for x in pg if x['pc'] is not None and (x['session_date'] < path_from or x['path5'] is not None)}
-        if len(pg) < 1000: break
-        off += 1000
+def sb_get(path, params, rng=None):
+    """A Supabase REST read, retried on a 5xx / timeout (the anon key's 3 s limit is close on a busy night)."""
+    url = os.environ['SUPABASE_URL']; h = sb_headers()
+    if rng: h = dict(h, **{'Range-Unit': 'items', 'Range': rng})
+    for a in range(4):
+        try:
+            r = requests.get(f'{url}/rest/v1/{path}', params=params, headers=h, timeout=60)
+            if r.status_code < 500:
+                r.raise_for_status(); return r.json()
+        except (requests.ConnectionError, requests.Timeout):
+            pass
+        time.sleep(3 * 2 ** a)
+    raise RuntimeError(f'{path}: no answer after 4 tries')
+
+
+def existing(sessions, path_from, first_of):
+    """(ticker, session) pairs already stored complete: a row needs pc (v751; not on a name's first session, which has no previous
+    close), and from path_from on also path5 (v740); others are recomputed. Read two sessions at a time (~700 rows, under the 1,000-row
+    cap; a short index read each, retried on a 5xx)."""
+    have = set()
+    for i in range(0, len(sessions), 2):
+        ds = sessions[i:i + 2]
+        pg = sb_get('wholeday_ranges', {'select': 'ticker,session_date,path5,pc', 'session_date': 'in.(' + ','.join(ds) + ')'}, '0-999')
+        if len(pg) >= 1000: raise RuntimeError('existing(): 1,000 rows or more for ' + ','.join(ds))
+        have |= {(x['ticker'], x['session_date']) for x in pg
+                 if (x['pc'] is not None or x['session_date'] == first_of.get(x['ticker'])) and (x['session_date'] < path_from or x['path5'] is not None)}
     return have
+
+
+def own_history(tickers, first):
+    """The sessions each name has in its own daily history: one range request, split,spin-off, as the page makes it. A single-day
+    request can return another security's bar under the same ticker, or a zero-volume placeholder (SPCX before 12 Jun 2026: an old ETF,
+    then 0-volume bars at $21.98), which a range request leaves out. Only these sessions are computed (v751)."""
+    out = {}; end = dt.datetime.now(ET).date().isoformat() + 'T23:59:59Z'
+    for i in range(0, len(tickers), 50):
+        for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(tickers[i:i + 50]), timeframe='1Day', start=first, end=end, limit=10000,
+                                               adjustment=ADJ, feed='sip'), 'bars'):
+            out.setdefault(s, set()).add(bar_day(b))
+    return out
 
 
 def swings(px, thr):
@@ -275,7 +302,7 @@ def compute_session(d, close, tickers, with_path=True):
         return round(before[-1] * daily[sym]['c'] / today[-1], 6)
     win = [(et_at(d, 4, 0), et_at(d, 9, 29)), (et_at(d, ch, cm), et_at(d, 19, 59))]   # extended hours; `end` is inclusive for bars
     ext = {}
-    names = [t for t in tickers if t in daily]
+    names = [t for t in tickers if t in daily and (daily[t].get('v') or 0) > 0]      # v751: a 0-volume bar is no session
     for i in range(0, len(names), 50):
         for a, z in win:
             for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(names[i:i + 50]), timeframe='1Min', start=iso(a), end=iso(z), limit=10000,
@@ -322,9 +349,9 @@ def publish(rows):
     if not r.ok: raise RuntimeError(f'publish {d}: HTTP {r.status_code} {r.text[:300]}')
     got = {}; off = 0
     while True:
-        g = requests.get(f'{url}/rest/v1/wholeday_ranges', params={'select': 'ticker,wd_h,wd_l,path5,sw05,sw10,sw15,sw20,bars5,pc', 'session_date': f'eq.{d}'},
-                         headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
-        g.raise_for_status(); pg = g.json(); got.update({x['ticker']: x for x in pg})
+        pg = sb_get('wholeday_ranges', {'select': 'ticker,wd_h,wd_l,path5,sw05,sw10,sw15,sw20,bars5,pc', 'session_date': f'eq.{d}', 'order': 'ticker'},
+                    f'{off}-{off + 999}')
+        got.update({x['ticker']: x for x in pg})
         if len(pg) < 1000: break
         off += 1000
     def same(a, b):                                 # b = sent; a path sent as None keeps the stored one (coalesce in the writer)
@@ -349,17 +376,19 @@ def main():
     fin = finished_sessions(max(a.sessions, 1))
     close_of = dict(fin)
     recent = [d for d, _ in fin[-NEED_PATH:]]                       # v751: the path and swings only for these
+    days = [d for d in a.day.split(',') if d]
+    own = own_history(tickers, min([fin[0][0]] + days))              # v751: only sessions in each name's own history
     if a.day:
-        todo = {d: list(tickers) for d in a.day.split(',')}
+        todo = {d: [t for t in tickers if d in own.get(t, ())] for d in days}
         for d in todo:
             if d not in close_of: close_of.update(dict(finished_sessions(NEED)))
             if d not in close_of: raise SystemExit(f'{d} is not a finished session in the last {NEED}')
         if not set(todo) <= set(recent): recent = [d for d, _ in finished_sessions(NEED_PATH)]
     elif a.local:
-        todo = {d: list(tickers) for d, _ in fin}
+        todo = {d: [t for t in tickers if d in own.get(t, ())] for d, _ in fin}
     else:
-        have = existing(fin[0][0], recent[0])
-        todo = {d: [t for t in tickers if (t, d) not in have] for d, _ in fin}
+        have = existing([d for d, _ in fin], recent[0], {t: min(v) for t, v in own.items() if v})
+        todo = {d: [t for t in tickers if d in own.get(t, ()) and (t, d) not in have] for d, _ in fin}
         todo = {d: v for d, v in todo.items() if v}
     total = sum(len(v) for v in todo.values())
     status('running', f'whole-day ranges: {total} name-sessions to compute over {len(todo)} sessions ({len(tickers)} names, last {len(fin)} sessions)', 3)
