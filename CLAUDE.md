@@ -1090,7 +1090,10 @@ live app and inspect it:
 - **Stop recording a page's inputs when you read its outputs** (v730). A harness that read `__ssRows` once and kept capturing the
   live payloads for five more minutes compared every row with newer quotes: 495 "mismatches", all in Bid / Ask / Spread and the
   columns computed from Last, none in the history columns. Read the rows ~2 s after a live pull lands and freeze the capture there
-  (`ss_test730.js`): 0 mismatches. When only the live fields disagree, suspect the capture before the page.
+  (`ss_test730.js`): 0 mismatches. When only the live fields disagree, suspect the capture before the page. **The reverse too**
+  (Dec 1 2026, `wdlive.py` in regular hours): a checker that fetches a live input itself, after the page did, judges the page against a
+  newer moment (43 false flags: names that had made a new high or low in the two minutes between). Take the input the page used from the
+  capture, and check that input on its own (inside the newer one, between the minute bars before and after the page's pull).
 - **Check arithmetic on rounded screen numbers with their rounding range, not a fixed tolerance** (v731). "$5.5bn ÷ $3.9bn" allows
   1.38-1.44x, so a 1% tolerance flagged the page's correct 1.39x; take half a step of each number's last digit and require the
   displayed ratio inside [ (x-hx)/(y+hy), (x+hx)/(y-hy) ] (`ss_test731.js`). Check the unrounded page values separately and exactly.
@@ -1204,6 +1207,15 @@ live app and inspect it:
   09:28 ET, `scripts/ss-audit/snapobs.py`: AAPL, AMD, F, MSFT, NVDA, PLTR, SNXX, SOXL, SPY, TSLA all `dailyBar` = Mon 30 Nov, `prevDailyBar` =
   Fri 27 Nov, while `latestTrade` and `minuteBar` were live, 09:28 ET). So in pre-market the snapshot gives no "today" bar: anything that
   reads `dailyBar` as today (Stock Selection's Today / Daily return / Last session) shows the previous session until the open, dated so.
+  **After the open** (observed 1 Dec 2026 at 09:46 and 10:12 ET on all 336 list names, `wdlive.py`, `snapobs.py`): `dailyBar` is today's;
+  its volume and trades count from 4 am (= pre-market + regular 1-minute bars, ratio 1.00-1.04 on AAPL, NVDA, SOXL, SPY, MSFT); its
+  high / low come from **completed minutes only** (334 of 336 equal the completed 1-minute bars' high, 0 include the minute in progress),
+  so Today's high / low and the regular range of the whole day so far trail the tape by up to a minute plus the page's 30 s pull (Last
+  does not: it is the latest trade). It leaves out pre-open trades stamped 09:30:00 with condition **T** (Form T), which 1-minute bars
+  include (MSFT, GOOG, HYG, BRK.B: single prints of 76-811 shares, each under $100k, so the whole-day rule would drop them too; neither the
+  page nor the night job counts them as pre-market, which ends at 9:29), and it can keep a print the minute bars drop: MNST's low
+  $42.0728 is 1,104 shares sold out of sequence (**Z**, FINRA) at 09:30:20, the minute bars' low $42.095. Whether the finished bar keeps it
+  is open (F, 25 Nov: the finished bar dropped one): `select reg_l from wholeday_ranges where ticker='MNST' and session_date='2026-12-01'`.
 - **The raw SIP tape carries prints far from the market that bars leave out** (measured Nov 27 2026, NVDA extended hours, 20 sessions,
   2.78M trades): average-price (`W`), sold out of sequence (`U`), prior reference price (`P`), seller (`R`), qualified contingent (`7`),
   corrected close (`9`). One was at $213.35 on a day NVDA traded near $150. Odd lots (`I`) do not set a bar's high / low either. So a
@@ -1752,8 +1764,13 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 - **Phones** (`phone.js`, 320 and 390 px): the view bar, the column chooser, the Save as new box and the definitions fit the screen with
   no sideways scroll, 0 page errors; noted, not changed: the chooser's rename boxes are 21 px tall and the view-name box 23 px (WCAG
   2.5.8 asks 24 px for touch targets).
-- **To check in regular hours** (scheduled for 09:27 and 09:45 ET): what the snapshot's daily bar holds just before 9:30, and the
-  recompute, cells and whole day so far while the session trades.
+- **Regular hours** (live v755, 09:46 and 10:12 ET): recompute 63,712 values on 336 names, equal except the whole day so far (checked
+  on its own); cells 29,232 at 1280 px and 4,368 at 390 px, 0 mismatches, colours 0, 336 × 3 links, no sideways scroll, 0 page errors;
+  whole day so far **336 of 336** against the night job's rule at both moments (control with the rule left out: 183 flagged). The
+  checker's first run flagged 43: it had fetched a snapshot ~2 minutes newer than the page's, and those names had made a new high or low
+  since (the page's range lay inside the newer one on all 336); `wdlive.py` now takes the range the page used and checks it separately
+  (§5.7a). The snapshot's daily bar: the previous session at 09:28 ET, today's after the open, high / low from completed minutes only
+  (§5.9). **The database froze at ~09:50 ET during the check**; the watchdog restarted it at 10:00:34 and it answered at 10:10 (§10).
 
 FULL SWEEP: app_v754 → app_v755, banner v755, package.json 7.5.5 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
@@ -6534,6 +6551,14 @@ simulator changes only when the user asks).
 > baseline and Postgres's own ~0.5 GB a day of reads**: cumulative `disk_rd` was 2.1 TB since the Nov 28 restart. Something
 > outside Postgres reads the disk continuously (swap is the prime suspect; the Worker records no memory or swap series, only
 > 8 CPU and 5 disk counters, `metrics: "ok 13 via mgmt"`), which drains the burst budget until it stalls.
+>
+> **Eighth freeze: Tue 1 Dec 2026 ~09:50 ET, in regular hours** (14:50 UTC; the first outside the evening). The watchdog's probe was
+> fine at 14:50:34; from ~14:50:45 every read timed out (the keys RPC and a one-row table read, 25-30 s each); its 14:55 and 15:00 probes
+> failed and it restarted the database at 15:00:34 UTC (10:00:34 ET); 15:05 still down (522, RESTARTING); answering at 15:10:34
+> (10:10 ET): about 20 minutes. Host disk reads 6-15 MB/s in every 5-minute step from 07:45 to 09:50 ET (KV `m:2026-12-01T12..14`),
+> the same pattern as the seventh. The Stock Selection regular-hours check was running; it did not raise the rate (11.2 MB/s in the
+> 09:45-09:50 step, within the morning's range). While the database is down a page opened anew cannot get its Alpaca keys (they come
+> from `app_config`), so it shows no live prices either; an open page keeps its prices and shows the failure lines.
 >
 > **NEW (Nov 29 2026) — the saved keys in `app_config` keep their history** (user request: "ensure that these saved tokens and keys
 > ... never get lost or overwritten"). The free plan has no Supabase backups, and `set_app_client_key` (the Settings save, anon-executable)

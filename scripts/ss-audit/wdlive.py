@@ -20,13 +20,42 @@ for i in range(0, len(tks), 100):
     for s, b in WD.pages(f'{WD.DATA}/bars', dict(symbols=','.join(tks[i:i+100]), timeframe='1Day', start=(dt.date.fromisoformat(d) - dt.timedelta(days=10)).isoformat(),
                                                  end=d + 'T00:00:00Z', limit=10000, adjustment='split,spin-off', feed='sip'), 'bars'):
         if dt.datetime.fromisoformat(b['t'][:19] + '+00:00').astimezone(WD.ET).date().isoformat() < d: pc[s] = b['c']
-reg = {}
+reg = {}; regchk = {}
 if mins_now >= 570:
+    fresh = {}
     for i in range(0, len(tks), 100):
         j = WD.aget(f'{WD.DATA}/snapshots', dict(symbols=','.join(tks[i:i+100]), feed='sip'))
         for s, v in (j.get('snapshots', j) or {}).items():
             db = (v or {}).get('dailyBar')
-            if db and dt.datetime.fromisoformat(db['t'][:19] + '+00:00').astimezone(WD.ET).date().isoformat() == d: reg[s] = (db['h'], db['l'])
+            if db and dt.datetime.fromisoformat(db['t'][:19] + '+00:00').astimezone(WD.ET).date().isoformat() == d: fresh[s] = (db['h'], db['l'])
+    # Regular hours (1 Dec 2026): a snapshot fetched now is newer than the one the page used (the range only widens while the session
+    # trades), so the first RTH run flagged 43 names that had made a new high or low in between. Use the page's own regular range
+    # (L['rows'][t].regH/regL; check.py proves it equals the captured pull's daily bar) and check it two ways instead: inside the fresh
+    # snapshot's range, and between the 1-minute regular bars before the page's pull and those up to its minute. REGSRC=fresh = old way.
+    if os.environ.get('REGSRC') == 'fresh': reg = fresh
+    else:
+        reg = {t: (r['regH'], r['regL']) for t, r in (L.get('rows') or {}).items() if r and r.get('regH') is not None}
+        out_fresh = [t for t, (h, l) in reg.items() if t in fresh and (fresh[t][0] < h - 1e-9 or fresh[t][1] > l + 1e-9)]
+        rb = {}
+        for i in range(0, len(tks), 50):
+            for s, b in WD.pages(f'{WD.DATA}/bars', dict(symbols=','.join(tks[i:i+50]), timeframe='1Min', start=WD.iso(WD.et_at(d, 9, 30)),
+                                                         end=WD.iso(at.replace(second=0, microsecond=0)), limit=10000, adjustment='raw', feed='sip'), 'bars'):
+                rb.setdefault(s, []).append((WD.et_min(b['t']), b['h'], b['l']))
+        lo_m = (at - dt.timedelta(seconds=30)).hour * 60 + (at - dt.timedelta(seconds=30)).minute - 1   # completed before the page's pull (<=30 s before its run)
+        inside = cent = beyond = 0; ex_b = []
+        for t, (h, l) in reg.items():
+            bs = rb.get(t)
+            if not bs: continue
+            hl = max(x[1] for x in bs if x[0] <= lo_m) if any(x[0] <= lo_m for x in bs) else None; hu = max(x[1] for x in bs)
+            ll = min(x[2] for x in bs if x[0] <= lo_m) if any(x[0] <= lo_m for x in bs) else None; lu = min(x[2] for x in bs)
+            okh = (hl is None or h >= hl - 1e-9) and h <= hu + 1e-9; okl = (ll is None or l <= ll + 1e-9) and l >= lu - 1e-9
+            if okh and okl: inside += 1; continue
+            dh = 0 if okh else max((hl - h) if hl is not None and h < hl else 0, h - hu); dl = 0 if okl else max((l - ll) if ll is not None and l > ll else 0, lu - l)
+            if max(dh, dl) <= 0.0100001: cent += 1
+            else: beyond += 1
+            ex_b.append((t, h, hl, hu, l, ll, lu))
+        regchk = dict(regular_source='page', fresh_snapshots=len(fresh), page_outside_fresh=len(out_fresh), fresh_wider=sum(1 for t in reg if t in fresh and fresh[t] != reg[t]),
+                      minute_bounds=dict(inside=inside, off_by_a_cent=cent, beyond=beyond, names=[x[0] for x in ex_b], examples=ex_b[:4]))
 win = [(WD.et_at(d, 4, 0), min(WD.et_at(d, 9, 29), z)), (WD.et_at(d, 16, 0), min(WD.et_at(d, 19, 59), z))]
 ext = {}
 for i in range(0, len(tks), 50):
@@ -61,4 +90,4 @@ for t in tks:
         continue
     if abs(pr['wcsd'] - tr) > 1e-6 * max(1, tr) or abs(pr['wcs'] - pct) > 1e-9 * max(1, pct): bad += 1; ex_.append((t, round(pr['wcsd'], 6), round(tr, 6)))
 print(json.dumps(dict(no_trade_names=len(notr), session=d, page_time_et=at.strftime('%H:%M:%S'), window_end=z.strftime('%H:%M'), regular_from_snapshot=len(reg), compared=n, mismatches=bad,
-                      examples=ex_[:6], control=ctrl)))
+                      examples=ex_[:6], control=ctrl, **regchk)))
