@@ -1703,6 +1703,9 @@ alpaca-proxy reply recorded on first sight and replayed; writes blocked 0, page 
 - 390 px **18 checks, 0 failures**: Market cap, then Whole-day ATR20 (13 columns, 4,368 common cells identical); the "WD ATR (7)"
   heading folded over Whole-day ATR20 only; no sideways scroll; a tap opens the seven columns right after Market cap and leaves the
   other groups folded.
+- **Live**, deployed v753 (commit `bd9a677`, live within 2 min of the push): 1280 px 12 checks, 0 failures (Market cap, then the seven
+  whole-day columns; heading row and alignment; definitions and chooser in the new order; sorts); 390 px 10 checks, 0 failures
+  (Market cap, then Whole-day ATR20; a tap opens the group right after Market cap; no sideways scroll).
 
 FULL SWEEP: app_v752 → app_v753, banner v753, package.json 7.5.3 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
