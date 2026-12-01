@@ -16,7 +16,7 @@
 //
 // Writes cached_earnings: ticker, cik, filer, last_at, last_filed (EDGAR filingDate: a filing accepted
 // after 5:30 pm ET gets the next business day and is disseminated at 6 am that day), last_form, last_acc
-// (accession number), last_items, prev_at / prev_filed (the Item 2.02 8-K before it), checked_at. Every row carries the same keys
+// (accession number), last_items, prev_at / prev_filed / prev_acc (the Item 2.02 8-K before it), checked_at. Every row carries the same keys
 // (a bulk insert with mixed keys is refused whole, CLAUDE.md §5.4) and a refused write ends the
 // run in 'error'.
 //
@@ -119,7 +119,7 @@ async function runEarningsEdgar(deps, opts) {
   for (var i = 0; i < tickers.length; i++) {
     var t = tickers[i];
     var cik = cikOf[t] || cikOf[t.replace(/\./g, '-')] || null;
-    var row = { ticker: t, cik: cik, filer: 'unknown', last_at: null, last_filed: null, last_form: null, last_acc: null, last_items: null, prev_at: null, prev_filed: null, checked_at: new Date().toISOString() };
+    var row = { ticker: t, cik: cik, filer: 'unknown', last_at: null, last_filed: null, last_form: null, last_acc: null, last_items: null, prev_at: null, prev_filed: null, prev_acc: null, checked_at: new Date().toISOString() };
     if (!cik) { nNoCik++; out.push(row); continue; }
     await sleep(SEC_GAP_MS);
     var e = await edgarLast(cik);
@@ -127,7 +127,7 @@ async function runEarningsEdgar(deps, opts) {
     row.filer = e.filer;
     if (e.filer === 'us') nUs++; else if (e.filer === 'foreign') nForeign++;
     if (e.last) { nFound++; row.last_at = e.last.at; row.last_filed = e.last.filed; row.last_form = e.last.form; row.last_acc = e.last.acc; row.last_items = e.last.items; }
-    if (e.prev) { row.prev_at = e.prev.at; row.prev_filed = e.prev.filed; }
+    if (e.prev) { row.prev_at = e.prev.at; row.prev_filed = e.prev.filed; row.prev_acc = e.prev.acc; }
     out.push(row);
     if (i % 25 === 0) await reportProgress({ mode: MODE, ticker: t, status: 'running', progress_pct: Math.round(i / tickers.length * 95), message: 'EDGAR ' + (i + 1) + '/' + tickers.length });
   }
