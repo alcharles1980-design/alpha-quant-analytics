@@ -10,6 +10,7 @@ on:
   #   chop-scan-daily          01:30 UTC Tue-Sat  chop-screener ALL (reads the screener's universe)
   #   pipeline-sector-refresh  02:45 UTC Tue-Sat  sector-refresh ALL (also uses yesterday's bars)
   #   pipeline-yahoo-ratings   15:40 UTC daily    yahoo-ratings ALL (session-independent -> RTH)
+  #   pipeline-earnings-edgar  09:17 + 17:17 ET Mon-Fri  earnings-edgar ALL (ET-guarded, both UTC hours; v748)
   # Do NOT add a `schedule:` back here, or every mode runs twice. See CLAUDE.md §8y.
     # HOURLY CRON REMOVED (2026-08-14). It fired 16x/day x 5 days = 336 runs a month to process
     # a SINGLE ticker (tickers=ONON) -- one fetch and one prediction per run. At ~3 min a run that
@@ -47,6 +48,7 @@ on:
           - atr-analysis
           - tipranks-sync
           - sector-refresh
+          - earnings-edgar
       tickers:
         description: 'Comma-separated tickers'
         required: true
@@ -142,6 +144,7 @@ jobs:
             chop-screener)                echo "mins=60"  >> $GITHUB_OUTPUT ;;
             screener|yahoo-ratings)       echo "mins=45"  >> $GITHUB_OUTPUT ;;
             sector-refresh|tipranks-sync) echo "mins=30"  >> $GITHUB_OUTPUT ;;
+            earnings-edgar)               echo "mins=15"  >> $GITHUB_OUTPUT ;;
             nightly|autotune|mfe)         echo "mins=90"  >> $GITHUB_OUTPUT ;;
             backfill|backfill-mcap)       echo "mins=340" >> $GITHUB_OUTPUT ;;
             *)                            echo "mins=60"  >> $GITHUB_OUTPUT ;;

@@ -5899,7 +5899,7 @@ async function main() {
   if (!SB_KEY) { console.error('Missing SUPABASE_KEY'); process.exit(1); }
 
   var args = process.argv.slice(2);
-  var mode = args.includes('--sector-refresh') ? 'sector-refresh' : args.includes('--yahoo-ratings') ? 'yahoo-ratings' : args.includes('--chop-screener') ? 'chop-screener' : args.includes('--tipranks-sync') ? 'tipranks-sync' : args.includes('--minute-osc') ? 'minute-osc' : args.includes('--build-universe') ? 'build-universe' : args.includes('--extended-volume') ? 'extended-volume' : args.includes('--trade-analysis') ? 'trade-analysis' : args.includes('--atr-analysis') ? 'atr-analysis' : args.includes('--backfill-mcap') ? 'backfill-mcap' : args.includes('--mfe') ? 'mfe' : args.includes('--screener') ? 'screener' : args.includes('--autotune') ? 'autotune' : args.includes('--backfill') ? 'backfill' : args.includes('--hourly') ? 'hourly' : args.includes('--nightly') ? 'nightly' : 'nightly';
+  var mode = args.includes('--earnings-edgar') ? 'earnings-edgar' : args.includes('--sector-refresh') ? 'sector-refresh' : args.includes('--yahoo-ratings') ? 'yahoo-ratings' : args.includes('--chop-screener') ? 'chop-screener' : args.includes('--tipranks-sync') ? 'tipranks-sync' : args.includes('--minute-osc') ? 'minute-osc' : args.includes('--build-universe') ? 'build-universe' : args.includes('--extended-volume') ? 'extended-volume' : args.includes('--trade-analysis') ? 'trade-analysis' : args.includes('--atr-analysis') ? 'atr-analysis' : args.includes('--backfill-mcap') ? 'backfill-mcap' : args.includes('--mfe') ? 'mfe' : args.includes('--screener') ? 'screener' : args.includes('--autotune') ? 'autotune' : args.includes('--backfill') ? 'backfill' : args.includes('--hourly') ? 'hourly' : args.includes('--nightly') ? 'nightly' : 'nightly';
   var tickerIdx = args.indexOf('--tickers');
   var tickers = tickerIdx >= 0 && args[tickerIdx + 1] ? args[tickerIdx + 1].split(',') : ['ONON'];
   var startIdx = args.indexOf('--start');
@@ -5943,6 +5943,17 @@ async function main() {
     } catch (e) {
       console.error('YAHOO-RATINGS CRASHED:', e.message, e.stack);
       await reportProgress({ mode: 'yahoo-ratings', ticker: 'ALL', status: 'error', progress_pct: 0, message: 'Crashed: ' + e.message });
+    }
+  } else if (mode === 'earnings-edgar') {
+    // v748: last earnings release per ADV-list stock from SEC EDGAR (8-K Item 2.02) -> cached_earnings
+    try {
+      var ee = require('./earnings_edgar.js');
+      var eeTickers = (tickers.length === 1 && (tickers[0] === 'ALL' || tickers[0] === 'ONON' || tickers[0] === 'SP500')) ? null : tickers;
+      await ee.runEarningsEdgar({ SB_URL, sbHeaders, sbUpsert, reportProgress }, { tickers: eeTickers });
+    } catch (e) {
+      console.error('EARNINGS-EDGAR CRASHED:', e.message, e.stack);
+      await reportProgress({ mode: 'earnings-edgar', ticker: 'ALL', status: 'error', progress_pct: 0, message: 'Crashed: ' + e.message });
+      process.exitCode = 1;
     }
   } else if (mode === 'chop-screener') {
     try {
