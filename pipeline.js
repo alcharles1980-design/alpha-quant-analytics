@@ -3798,17 +3798,20 @@ async function runSectorRefresh() {
   // Nov 25), and Step 3 only multiplies the stored count by a new price. So the ~70 list funds are re-read every night
   // (share_class_shares_outstanding) and sized as shares × price ≈ net assets. Other funds keep their stored count. A fund
   // Polygon gives no count for (SNXX) is left as it is, and shares_as_of tells a reader how old its count is.
+  // v757: and the funds in Stock Selection's Other and Shortlist (stock_selection_names: every name the page shows). A name whose
+  // type is not known yet (not in this table) is left to Step 5, which adds it with its type for the next night.
+  var FUND_T = { ETF: 1, ETV: 1, ETN: 1, ETS: 1, FUND: 1 };
   var fundsDone = 0, fundsNoCount = 0, listFunds = [];
   try {
-    var lr = await fetch(SB_URL + '/rest/v1/segmented_lists?select=ticker,asset_type', { headers: sbHeaders() });
+    var lr = await fetch(SB_URL + '/rest/v1/stock_selection_names?select=ticker,asset_type', { headers: sbHeaders() });
     if (lr.ok) {
       var lrows = await lr.json(), seenF = {};
       for (var q = 0; q < lrows.length; q++) {
         var ft = lrows[q].ticker;
-        if (lrows[q].asset_type !== 'CS' && lrows[q].asset_type !== 'ADRC' && !seenF[ft]) { seenF[ft] = 1; listFunds.push(ft); }
+        if (FUND_T[lrows[q].asset_type] && !seenF[ft]) { seenF[ft] = 1; listFunds.push(ft); }
       }
-    } else { console.log('segmented_lists read HTTP ' + lr.status + ': list funds not refreshed'); }
-  } catch (e) { console.log('segmented_lists read failed: ' + e.message); }
+    } else { console.log('stock_selection_names read HTTP ' + lr.status + ': list funds not refreshed'); }
+  } catch (e) { console.log('stock_selection_names read failed: ' + e.message); }
   var fundShareRows = [];
   for (var fi = 0; fi < listFunds.length; fi++) {
     var ftk = listFunds[fi];
@@ -5571,15 +5574,19 @@ async function getLatestScreenerDate() {
 // TipRanks Daily Sync — fetches TipRanks data for the watchlist tickers and (Nov 28 2026) every stock on
 // the four ADV lists, via the CF Worker proxy, saves to tipranks_cache (+ stocks_glance_cache for
 // watchlist tickers). Since Nov 28 2026 at a quarter of the old speed: 10 s between calls (was 2.5 s).
+// v757 (2 Dec 2026): also every stock in Stock Selection's Other and Shortlist (stock_selection_names); and onlyTickers (the
+// workflow's tickers input, sent by the catch-up ops.tracked_fill for names just added) reads TipRanks for just those stocks into
+// tipranks_cache, at the same pace, with no watchlist, Polygon or Stocks at a Glance step.
 // ═══════════════════════════════════════════════════════════════════════════════
-async function runTipRanksSync() {
-  console.log('\n=== DAILY DATA SYNC (Polygon + TipRanks) ===\n');
-  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'running', progress_pct: 0, message: 'Starting daily sync' });
+async function runTipRanksSync(onlyTickers) {
+  var subset = Array.isArray(onlyTickers) && onlyTickers.length > 0;
+  console.log(subset ? '\n=== TIPRANKS CATCH-UP for ' + onlyTickers.length + ' names ===\n' : '\n=== DAILY DATA SYNC (Polygon + TipRanks) ===\n');
+  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'running', progress_pct: 0, message: subset ? 'Catch-up for ' + onlyTickers.length + ' names just added (' + onlyTickers.join(' ') + ')' : 'Starting daily sync' });
 
-  // 1. Get all unique tickers across all watchlists
+  // 1. Get all unique tickers across all watchlists (not for a catch-up)
   var allRows = [];
   var offset = 0;
-  while (true) {
+  while (!subset) {
     var r = await sbFetch('stocks_watchlist?select=ticker&order=ticker.asc&limit=1000&offset=' + offset);
     if (!r.length) break;
     allRows = allRows.concat(r);
@@ -5595,7 +5602,7 @@ async function runTipRanksSync() {
   });
 
   console.log('Unique watchlist tickers: ' + tickers.length);
-  if (tickers.length === 0) { console.log('No tickers found.'); return; }
+  if (tickers.length === 0 && !subset) { console.log('No tickers found.'); return; }
 
   // Nov 28 2026 (user request): TipRanks is also read for every STOCK on the four ADV lists that no watchlist holds, so Stock
   // Selection and the cycles reports have TipRanks figures for the whole list; and funds are no longer asked at all.
@@ -5615,15 +5622,19 @@ async function runTipRanksSync() {
     }
   } catch (e) { fundSkip = {}; console.log('market_universe_full read failed (' + e.message + '): watchlist funds asked as before'); }
   var listOnly = [], listErr = null;
-  try {
-    var lrows = await sbFetchPaginated('segmented_lists?select=ticker,asset_type&order=ticker.asc');
+  if (subset) {   // v757: the catch-up's names, as given (the catch-up sends stocks only)
+    var sseen = {};
+    onlyTickers.forEach(function(t0) { var t1 = String(t0 || '').trim().toUpperCase(); if (t1 && !sseen[t1]) { sseen[t1] = true; listOnly.push(t1); } });
+  } else try {
+    // v757: every stock Stock Selection shows (the lists, Other, Shortlist), not only the lists
+    var lrows = await sbFetchPaginated('stock_selection_names?select=ticker,asset_type&order=ticker.asc');
     var lseen = {};
     lrows.forEach(function(r0) {
       if (!r0.ticker || lseen[r0.ticker] || seen[r0.ticker]) return;
       lseen[r0.ticker] = true;
       if (!FUND_TYPES[r0.asset_type]) listOnly.push(r0.ticker);
     });
-  } catch (e) { listErr = e.message; console.log('segmented_lists read failed (' + e.message + '): list stocks not added today'); }
+  } catch (e) { listErr = e.message; console.log('stock_selection_names read failed (' + e.message + '): list stocks not added today'); }
   var trTickers = tickers.filter(function(t) { return !fundSkip[t]; }).concat(listOnly);
   var glanceOf = {}; tickers.forEach(function(t) { glanceOf[t] = true; });
   console.log('TipRanks tickers: ' + trTickers.length + ' (' + (tickers.length - Object.keys(fundSkip).length) + ' watchlist, ' +
@@ -5734,7 +5745,7 @@ async function runTipRanksSync() {
   }
 
   console.log('Polygon complete: ' + polyOk + ' ok, ' + polyFail + ' fail');
-  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'running', progress_pct: 30, message: 'Polygon done (' + polyOk + '/' + tickers.length + '). Starting TipRanks...' });
+  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'running', progress_pct: 30, message: subset ? 'Catch-up: TipRanks for ' + trTickers.length + ' names...' : 'Polygon done (' + polyOk + '/' + tickers.length + '). Starting TipRanks...' });
 
   // ═══════════════════════════════════════════════════════════════════════
   // PHASE 2: TIPRANKS DATA (Smart Score, PT, B/H/S)
@@ -5890,7 +5901,7 @@ async function runTipRanksSync() {
   console.log('\nDaily sync complete:');
   console.log('  Polygon:  ' + polyOk + ' ok, ' + polyFail + ' fail');
   console.log('  TipRanks: ' + success + ' ok, ' + nocov + ' no coverage, ' + failed + ' refused (' + retried + ' recovered on retry)');
-  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'done', progress_pct: 100, message: 'Polygon ' + polyOk + '/' + tickers.length + ' · TipRanks ' + success + '/' + trTickers.length + ' (' + listOnly.length + ' list-only' + (listErr ? ', LIST READ FAILED' : '') + ', ' + Object.keys(fundSkip).length + ' funds skipped; ' + failed + ' fail, ' + nocov + ' no coverage, ' + retried + ' recovered on retry)' });
+  await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'done', progress_pct: 100, message: (subset ? 'Catch-up · TipRanks ' + success + '/' + trTickers.length + ' (' + trTickers.join(' ') + '; ' : 'Polygon ' + polyOk + '/' + tickers.length + ' · TipRanks ' + success + '/' + trTickers.length + ' (' + listOnly.length + ' list-only' + (listErr ? ', LIST READ FAILED' : '') + ', ' + Object.keys(fundSkip).length + ' funds skipped; ') + failed + ' fail, ' + nocov + ' no coverage, ' + retried + ' recovered on retry)' });
 }
 
 async function main() {
@@ -5997,7 +6008,9 @@ async function main() {
       await reportProgress({ mode: 'atr-analysis', ticker: 'ALL', status: 'error', progress_pct: 0, message: 'Crashed: ' + e.message });
     }
   } else if (mode === 'tipranks-sync') {
-    try { await runTipRanksSync(); } catch (e) {
+    // v757: --tickers A,B (the catch-up for names just added) reads TipRanks for just those; ALL (the daily run) reads everything
+    var trOnly = (tickers.length === 1 && (tickers[0] === 'ALL' || tickers[0] === 'ONON' || tickers[0] === 'SP500')) ? null : tickers;
+    try { await runTipRanksSync(trOnly); } catch (e) {
       console.error('TIPRANKS-SYNC CRASHED:', e.message, e.stack);
       await reportProgress({ mode: 'tipranks-sync', ticker: 'ALL', status: 'error', progress_pct: 0, message: 'Crashed: ' + e.message });
     }

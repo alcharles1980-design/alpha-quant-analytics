@@ -1,7 +1,8 @@
 // ============================================================================
 // SEC EDGAR LAST-EARNINGS PIPELINE  (mode: 'earnings-edgar')  ·  v748
 // ----------------------------------------------------------------------------
-// For every stock on the ADV lists (segmented_lists, funds left out), or --tickers, find the newest
+// For every stock on the ADV lists and in Stock Selection's Other and Shortlist (stock_selection_names, v757; funds left out), or
+// --tickers, find the newest
 // 8-K whose items include 2.02, "Results of Operations and Financial Condition", in SEC
 // EDGAR's submissions JSON. A US company files it when it releases its quarterly results, so its
 // acceptanceDateTime is when the results came out. That time is UTC (checked Nov 30 2026: AAL
@@ -106,7 +107,7 @@ async function runEarningsEdgar(deps, opts) {
   var MODE = 'earnings-edgar';
   await reportProgress({ mode: MODE, ticker: 'ALL', status: 'running', progress_pct: 0, message: 'Reading the lists...' });
 
-  // ---- universe: the ADV-list stocks (funds have no earnings), or an explicit list ----
+  // ---- universe: every stock Stock Selection shows (funds have no earnings), or an explicit list ----
   var tickers = [];
   if (opts.tickers && opts.tickers.length) {
     tickers = opts.tickers.map(function (t) { return String(t).trim().toUpperCase(); }).filter(Boolean);
@@ -114,8 +115,8 @@ async function runEarningsEdgar(deps, opts) {
     var seen = {};
     for (var off = 0; off < 10000; off += 1000) {
       var h = sbHeaders(); h['Range-Unit'] = 'items'; h['Range'] = off + '-' + (off + 999);
-      var r = await fetch(SB_URL + '/rest/v1/segmented_lists?select=ticker,asset_type', { headers: h });
-      if (!r.ok) { await reportProgress({ mode: MODE, ticker: 'ALL', status: 'error', progress_pct: 0, message: 'segmented_lists read failed: HTTP ' + r.status }); return; }
+      var r = await fetch(SB_URL + '/rest/v1/stock_selection_names?select=ticker,asset_type', { headers: h });   // v757: the lists plus Stock Selection's Other and Shortlist
+      if (!r.ok) { await reportProgress({ mode: MODE, ticker: 'ALL', status: 'error', progress_pct: 0, message: 'stock_selection_names read failed: HTTP ' + r.status }); return; }
       var rows = await r.json();
       rows.forEach(function (x) { if (!FUND_TYPES[String(x.asset_type || '').toUpperCase()] && !seen[x.ticker]) { seen[x.ticker] = 1; tickers.push(x.ticker); } });
       if (rows.length < 1000) break;

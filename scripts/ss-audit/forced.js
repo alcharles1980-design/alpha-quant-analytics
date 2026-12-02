@@ -168,6 +168,34 @@ const health = page => page.evaluate(() => { const h = document.querySelector('[
     ok('page errors 0', S.errs.length === 0, S.errs);
     await br.close();
   }
+  else if (SC === 'usualver') {
+    // v757: the server gives the usual day's version as 'date/count' (a catch-up refresh that adds a name moves the count): the page
+    // must read the same version as unchanged and a moved count as newer, once
+    let U = null, bump = 0;
+    const { br, page, S } = await setup({ sb: async (r, u) => {
+      if (/rpc\/wholeday_usual\b/.test(u)) { const resp = await r.fetch(); const rows = await resp.json();
+        U = { n: rows.length, last: rows.reduce((a, x) => (!a || x.last_d > a ? x.last_d : a), null) };
+        await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); return true; }
+      if (!/rpc\/data_freshness/.test(u)) return false;
+      const resp = await r.fetch(); const rows = await resp.json();
+      rows.forEach(x => { if (x.src === 'usual' && U) x.ver = U.last + '/' + (U.n + bump); });
+      await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); return true; } });
+    await waitRows(page); await page.waitForFunction(() => Object.values(window.__ssRows).filter(r => r.wusual != null).length > 250, null, { timeout: 120000 });
+    const cnt = () => ({ usual: S.sb.filter(x => /rpc\/wholeday_usual\b/.test(x.u)).length, fresh: S.sb.filter(x => /data_freshness/.test(x.u)).length });
+    const step = async () => { const f0 = cnt().fresh; await page.evaluate(() => { window.__fakeOff += 600000; });
+      const tW = Date.now(); while (Date.now() - tW < 75000 && cnt().fresh === f0) await sleep(1000); await sleep(6000); return cnt(); };
+    const c0 = cnt(); const c1 = await step(); const h1 = await healthOpen(page), ur1 = h1.rows.find(x => x.k === 'usual');
+    ok('the same version in the date/count form (' + (U && U.last + '/' + U.n) + '): the usual day read once at open and not again', c0.usual === 1 && c1.fresh > c0.fresh && c1.usual === c0.usual, { c0, c1 });
+    ok('and its row is green (the copy on screen is the stored one)', ur1 && ur1.l === 'green', ur1);
+    bump = 1; const c2 = await step();
+    ok('the count moved (a name added by the catch-up): read again once', c2.usual === c1.usual + 1, { c1, c2 });
+    const c3 = await step();
+    ok('not again for the same stored version', c3.usual === c2.usual, { c2, c3 });
+    const h = await healthOpen(page), ur = h.rows.find(x => x.k === 'usual');
+    ok('its row is amber: the copy on screen is still behind (the test keeps the stored count ahead)', ur && ur.l === 'amber', ur);
+    ok('page errors 0', S.errs.length === 0, S.errs);
+    await br.close();
+  }
   else if (SC === 'retryload') {
     let block = true;
     const { br, page, S } = await setup({ sb: async (r, u) => { if (block && /market_universe_full/.test(u)) { await r.fulfill({ status: 500, body: 'test' }); return true; } return false; } });

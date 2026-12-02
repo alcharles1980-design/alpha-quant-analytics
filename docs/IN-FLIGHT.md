@@ -9,6 +9,20 @@ trust `git log` over it.
 
 ---
 
+## Status: RELEASING — Dec 2 2026 (v757 Other and ★ Shortlist on Stock Selection)
+
+**Asked** (Albert, 2 Dec 03:12 ET): a list of names that are not on the four lists, added and removed from the page, with every column
+worked out as for list names ("Other shortlisted stocks"); and a separate Shortlist of preferred names (any name). Built and tested
+(CLAUDE.md §9 v757). Albert said "go ahead" to the database step at 04:50 ET.
+**Done:** PART A1 (table, trigger, view, `ops.tracked_fill`) and A2 (`data_freshness` over the view; md5 at a fixed moment identical before
+and after) applied 04:5x ET; trigger and RLS tested as anon over REST, test rows removed (table empty); the branch merged to main.
+**Next, in order:** PART B (usual-day version `date/count`, SEC and cross-check freshness over the page's names, the `tracked-fill` cron)
+right after the push; deploy the `earnings-crosscheck` Edge Function (index.ts, core.js, ssearn.js; verify_jwt off); live test: add BBW to
+Other through the deployed page, watch `ops.tracked_fill` start whole-day, usual, Yahoo, SEC, TipRanks and the cross-check for it
+(`select * from ops.tracked_fill_log order by id desc`), check the page shows them, then remove it; fill the "Live" line of §9 v757.
+**If this session is lost:** `select * from cron.job where jobname = 'tracked-fill'` says whether PART B went in; the SQL is
+`docs/sql/2026-12-02-stock-selection-own-lists-v757.sql` from the `PART B (with the app)` marker; revert beside it.
+
 ## Status: SHIPPED, watch items — Dec 2 2026 (v756 live prices and data freshness)
 
 v756 shipped (CLAUDE.md §9 v756): the Live line and the data-health line on Stock Selection, `data_freshness()`, pg_cron job 97
