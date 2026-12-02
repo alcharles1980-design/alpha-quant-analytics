@@ -9,19 +9,21 @@ trust `git log` over it.
 
 ---
 
-## Status: RELEASING — Dec 2 2026 (v757 Other and ★ Shortlist on Stock Selection)
+## Status: SHIPPED, watch items — Dec 2 2026 (v757 Other and ★ Shortlist on Stock Selection; v758 TipRanks placeholder)
 
-**Asked** (Albert, 2 Dec 03:12 ET): a list of names that are not on the four lists, added and removed from the page, with every column
-worked out as for list names ("Other shortlisted stocks"); and a separate Shortlist of preferred names (any name). Built and tested
-(CLAUDE.md §9 v757). Albert said "go ahead" to the database step at 04:50 ET.
-**Done:** PART A1 (table, trigger, view, `ops.tracked_fill`) and A2 (`data_freshness` over the view; md5 at a fixed moment identical before
-and after) applied 04:5x ET; trigger and RLS tested as anon over REST, test rows removed (table empty); the branch merged to main.
-**Next, in order:** PART B (usual-day version `date/count`, SEC and cross-check freshness over the page's names, the `tracked-fill` cron)
-right after the push; deploy the `earnings-crosscheck` Edge Function (index.ts, core.js, ssearn.js; verify_jwt off); live test: add BBW to
-Other through the deployed page, watch `ops.tracked_fill` start whole-day, usual, Yahoo, SEC, TipRanks and the cross-check for it
-(`select * from ops.tracked_fill_log order by id desc`), check the page shows them, then remove it; fill the "Live" line of §9 v757.
-**If this session is lost:** `select * from cron.job where jobname = 'tracked-fill'` says whether PART B went in; the SQL is
-`docs/sql/2026-12-02-stock-selection-own-lists-v757.sql` from the `PART B (with the app)` marker; revert beside it.
+v757 shipped (CLAUDE.md §9 v757): Stock Selection's Other (names not on the four lists, worked out like list names) and ★ Shortlist
+(any names), table `stock_selector_names`, view `stock_selection_names` (every job reads the page's names from it), the catch-up
+`ops.tracked_fill` (pg_cron job 98 `tracked-fill`, :13 :28 :43 :58), `data_freshness` judged over the page's names. Live test:
+BBW added through the page was filled by the catch-up within 15 minutes (§9 v757), then removed. v758 (§9): TipRanks' placeholder
+rating for a name with no ratings is no longer shown, and blank analyst cells say why.
+**Watch:**
+1. **The first scheduled runs that read the view** (cross-check Wed 2 Dec 16:47 UTC, Yahoo 15:40 UTC, TipRanks 16:10 UTC, SEC 18:17 ET,
+   whole-day 01:23 UTC, sector-refresh 02:45 UTC): each completes with the same counts as before (255 stocks / 336 names) while Other and
+   the Shortlist hold no names off the lists.
+2. **When Albert adds a name off the lists:** `select * from ops.tracked_fill_log order by id desc limit 10;` shows the starts within
+   15 minutes; `select * from ops.tracked_fill(now(), false);` shows what is still missing (nothing, once filled).
+3. **Saturday 5 Dec list rebuild:** names that leave the lists keep their SEC and cross-check rows; `data_freshness` now ignores them
+   (it judges only the page's names), so the health line stays green.
 
 ## Status: SHIPPED, watch items — Dec 2 2026 (v756 live prices and data freshness)
 

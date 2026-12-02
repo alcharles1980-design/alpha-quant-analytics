@@ -1810,6 +1810,10 @@ loading / failed / not there); deployed v757 fails 3 of them (the control). Regr
 (`reg.js` 1280): 29,228 cells identical, 4 different, all BMNR's TipRanks target cells, now "TipRanks has no price target for this name".
 BBW on the build at the live origin: TipRanks consensus "–" with the note (v757: "Hold"), ratings and target "–" with the note, Yahoo
 Strong Buy unchanged; 0 page errors.
+- **Live**, deployed v758 (commit `2d249ea`, live 45 s after the push; prod-check all green, the live app file = the tested build
+  `1042ded49b51`): BBW at phone size the same as above (consensus "–" with the note); then BBW and NVDA removed through the page (two
+  deletes, 0 page errors): the table is empty, `ops.tracked_fill` has nothing to do, all 14 sources green. BBW's stored rows (whole-day,
+  usual day, Yahoo, SEC, TipRanks, cross-check) stay, unused; nothing reads them for a name off the page.
 
 FULL SWEEP: app_v757 → app_v758, banner v758, package.json 7.5.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
@@ -1891,7 +1895,8 @@ tests, no database writes):
   next 3 Dec as the company announced; 0 to look at). Reopened: every BBW column filled (whole-day ATR20 6.07%, last session × usual
   1.15x, back and forth 5.08, close → high 2.48%, Yahoo Strong Buy from 3 ratings, target $45; earnings 27 Aug / 3 Dec), apart from the
   regime label (the research lab labels only its own lists; the note says so). Found: TipRanks lists BBW with no ratings over the last
-  3 months and no target, and the page showed its placeholder rating as "Hold" with blank, unexplained count cells (v758).
+  3 months and no target, and the page showed its placeholder rating as "Hold" with blank, unexplained count cells (v758). Both test names
+  were removed through the page after the v758 check.
 
 FULL SWEEP: app_v756 → app_v757, banner v757, package.json 7.5.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
