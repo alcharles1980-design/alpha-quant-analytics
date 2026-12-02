@@ -280,7 +280,8 @@ def expect(t):
         cs = sorted([c for c in (tr_.get('cons') or []) if c and c.get('bench') == 1 and c.get('period') == 3], key=lambda c: (-(c.get('isLatest') or 0), (c.get('mStars') or 9)))
         c = cs[0] if cs else {}; pts = [x for x in (tr_.get('pt') or []) if x and x.get('bench') == 1 and x.get('period') == 3]; pt = pts[0] if pts else {}
         nb, nh, ns = int(c.get('nB') or 0), int(c.get('nH') or 0), int(c.get('nS') or 0); n = nb + nh + ns or None
-        R['trr'] = TK5.get(c.get('rating')) or ('fund' if fund else None); R['tpn'] = n
+        # v758: with no ratings over the 3 months TipRanks still sends rating 3 (a placeholder Hold): no consensus then
+        R['trr'] = (TK5.get(c.get('rating')) if n else None) or ('fund' if fund else None); R['tpn'] = n
         if n: R['tpb'], R['tph'], R['tps'] = nb, nh, ns; R['tpbW'], R['tphW'], R['tpsW'] = 100 * nb / n, 100 * nh / n, 100 * ns / n
         R['trt'] = pt.get('priceTarget'); R['trup'] = dist(pt.get('priceTarget')); R['tplo'] = dist(pt.get('low')); R['tphi'] = dist(pt.get('high'))
     elif fund: R['trr'] = 'fund'

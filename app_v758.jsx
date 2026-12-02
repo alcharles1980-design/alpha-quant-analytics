@@ -17232,7 +17232,7 @@ var SS_COLS=[
   {k:'yup',h:'Yahoo upside',g:'Yahoo analysts',f:'sp1',d:'Yahoo avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Called Upside, and measured from Close, until v738.'},
   {k:'yalo',h:'Yahoo lowest target',g:'Yahoo analysts',f:'tgt',d:'How far the lowest Yahoo analyst price target is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance.'},
   {k:'yahi',h:'Yahoo highest target',g:'Yahoo analysts',f:'tgt',d:'How far the highest Yahoo analyst price target is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance.'},
-  {k:'trr',h:'TipRanks consensus',g:'TipRanks analysts',f:'rating',d:'TipRanks’ consensus rating over the last 3 months (Strong Buy, Moderate Buy, Hold, Moderate Sell, Strong Sell), from the app’s TipRanks cache; rows read more than 14 days ago are left out, as in the reports. Called TipRanks (#) until v738.'},
+  {k:'trr',h:'TipRanks consensus',g:'TipRanks analysts',f:'rating',d:'TipRanks’ consensus rating over the last 3 months (Strong Buy, Moderate Buy, Hold, Moderate Sell, Strong Sell), from the app’s TipRanks cache; rows read more than 14 days ago are left out, as in the reports. Blank when TipRanks has no ratings for the name over the 3 months (it then sends a placeholder Hold). Called TipRanks (#) until v738.'},
   {k:'tpn',h:'TipRanks ratings',g:'TipRanks analysts',f:'int',d:'Number of analyst ratings behind the TipRanks consensus over the last 3 months: buy + hold + sell. Hover for the counts and the date of TipRanks’ consensus.'},
   {k:'tpb',h:'TipRanks buy',g:'TipRanks analysts',f:'vote',d:'Buy ratings over the last 3 months, with their share of TipRanks ratings under the number.'},
   {k:'tph',h:'TipRanks hold',g:'TipRanks analysts',f:'vote',d:'Hold ratings over the last 3 months, with their share of TipRanks ratings under the number.'},
@@ -17842,7 +17842,11 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
   var pcS=function(x,n){return n>0?' ('+Math.round(100*x/n)+'%)':'';};
   var vote=function(pre,k,cnt,n,note){row[pre+k]=cnt;row[pre+k+'W']=n>0&&cnt!=null?100*cnt/n:null;row[pre+k+'Note']=note;};
   var tgtNote=function(word,src,t){var d=dist(t);return word+' '+src+' target '+ssPx(t)+(d==null?'':' is '+(+Math.abs(d).toFixed(1)===0?'at':ssPc(Math.abs(d),1)+(d>0?' above':' below'))+' Last '+ssPx(lp));};
-  if(Y){var yd=String(Y.fetched||'').slice(0,10),yn=Y.n;
+  // v758: a source that has the name but no ratings or no target says so in the blank cells (a name off the lists, BBW: TipRanks
+  // has no ratings for it over the 3 months and no target; the cells were blank with no reason)
+  var gap=function(src,n,nWhen,tg,stamp){var a=[];if(!n)a.push('no analyst ratings '+nWhen);if(!(tg>0))a.push('no price target');
+    return a.length?src+' has '+a.join(' and ')+' for this name ('+stamp+')':null;},yGap=null,tGap=null;
+  if(Y){var yd=String(Y.fetched||'').slice(0,10),yn=Y.n;yGap=gap('Yahoo',yn,'this month',Y.target,'snapshot '+yd);
     row.yr=Y.rating;row.yrn=yn;row.yAt=Y.fetched;row.yan=yn;row.yrMean=Y.mean;
     if(yn){row.yanNote=Y.sb+' strong buy · '+Y.b+' buy · '+Y.h+' hold · '+Y.s+' sell · '+Y.ss+' strong sell (Yahoo, current month)'+(Y.nT!=null?' · price targets from '+Y.nT+' analysts':'')+' · snapshot '+yd;
       vote('ya','b',Y.sb+Y.b,yn,Y.sb+' strong buy + '+Y.b+' buy = '+(Y.sb+Y.b)+' of '+yn+' ratings'+pcS(Y.sb+Y.b,yn));
@@ -17853,7 +17857,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       row.yupNote='Yahoo avg target '+ssPx(Y.target)+' ÷ Last '+ssPx(lp)+' − 1';}
     row.yaloP=Y.lo;row.yalo=dist(Y.lo);row.yaloNote=Y.lo>0?tgtNote('Lowest','Yahoo',Y.lo)+' · snapshot '+yd:null;
     row.yahiP=Y.hi;row.yahi=dist(Y.hi);row.yahiNote=Y.hi>0?tgtNote('Highest','Yahoo',Y.hi)+' · snapshot '+yd:null;}
-  if(T&&!T.stale){var td=String(T.fetched||'').slice(0,10),tn=T.n;
+  if(T&&!T.stale){var td=String(T.fetched||'').slice(0,10),tn=T.n;tGap=gap('TipRanks',tn,'over the last 3 months',T.target,'read '+td);
     row.trr=T.rating;row.trrn=tn;row.trAt=T.fetched;row.trDay=T.d;row.tpn=tn;
     if(tn){row.tpnNote=T.nB+' buy · '+T.nH+' hold · '+T.nS+' sell over the last 3 months'+(T.d?' (TipRanks consensus of '+T.d+')':'')+' · read '+td;
       vote('tp','b',T.nB,tn,T.nB+' buy of '+tn+' ratings'+pcS(T.nB,tn));
@@ -17867,8 +17871,8 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
   // why a cell is blank
   // v754: Y / T = false when that read failed, null while loading (both used to say "not in the snapshot"); since 28 Nov the TipRanks
   // sync reads every list stock (the note said only the Stocks at a Glance lists)
-  row.yaMiss=fund?'funds have no analyst ratings':(Y===false?'Yahoo’s analyst data could not be loaded (↻ Refresh tries again)':(Y===null?'Loading the analyst data…':(Y?null:(base.extra?'not in the app’s Yahoo snapshot yet (a name just added is read within about an hour)':'not in the app’s Yahoo snapshot'))));
-  row.tpMiss=fund?'funds have no analyst ratings':(T===false?'TipRanks’ analyst data could not be loaded (↻ Refresh tries again)':(T===null?'Loading the analyst data…':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?null:'not in the app’s TipRanks cache (the sync reads every stock on this page each weekday, a name just added within about an hour; TipRanks has no figures for some)'))));
+  row.yaMiss=fund?'funds have no analyst ratings':(Y===false?'Yahoo’s analyst data could not be loaded (↻ Refresh tries again)':(Y===null?'Loading the analyst data…':(Y?yGap:(base.extra?'not in the app’s Yahoo snapshot yet (a name just added is read within about an hour)':'not in the app’s Yahoo snapshot'))));
+  row.tpMiss=fund?'funds have no analyst ratings':(T===false?'TipRanks’ analyst data could not be loaded (↻ Refresh tries again)':(T===null?'Loading the analyst data…':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?tGap:'not in the app’s TipRanks cache (the sync reads every stock on this page each weekday, a name just added within about an hour; TipRanks has no figures for some)'))));
   if(fund&&!row.yr)row.yr='fund';if(fund&&!row.trr)row.trr='fund';
   // v748: earnings dates (EA = {e: cached_earnings row, y: yahoo_ratings row, now} | false when the read failed | null while loading)
   if(fund){row.elastFund=row.enextFund=true;}
@@ -18303,7 +18307,8 @@ function StockSelectionPage(p){
           var tk2=String(r0.ticker).replace(/-/g,'.');
           if((now-Date.parse(r0.fetched_at))/86400000>14){stale++;T[tk2]={stale:true,fetched:r0.fetched_at};return;}
           var nn=(+c.nB||0)+(+c.nH||0)+(+c.nS||0);
-          T[tk2]={rating:SS_TRKEY[c.rating]||null,n:nn||null,nB:+c.nB||0,nH:+c.nH||0,nS:+c.nS||0,d:c.d||null,
+          // v758: with no ratings over the 3 months TipRanks still sends rating 3, a placeholder ("Hold"): not shown
+          T[tk2]={rating:nn?(SS_TRKEY[c.rating]||null):null,n:nn||null,nB:+c.nB||0,nH:+c.nH||0,nS:+c.nS||0,d:c.d||null,
             target:num(pt.priceTarget),lo:num(pt.low),hi:num(pt.high),fetched:r0.fetched_at};});
         setSt('anl','Analysts: TipRanks '+Math.min(j+20,qs.length)+' of '+qs.length+'…');}}
       catch(ex){errs.push('TipRanks ('+ex.message+')');}

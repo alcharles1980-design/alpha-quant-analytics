@@ -115,4 +115,25 @@ if (ssMkt) {
   ok(w.lvl === 'red' && /No trade since 4 am ET/.test(w.txt), 'live: red at 4:15 am with no trade since 4 am (' + w.txt.slice(0, 60) + ')');
   ok(lv(L, {}, T0).lvl === 'wait' && ssLiveView(L, {}, mk, T0, false, 336).lvl === 'amber' && ssLiveView(L, { tryAt: T0 }, mk, T0, true, 0).lvl === 'wait', 'live: loading, no keys, no lists');
 }
+// v758: a source that has the name but no ratings or no target says so in the blank cells (BBW: TipRanks had no ratings over the 3 months
+// and sent a placeholder Hold, which the loader now drops)
+{ const H = hist('2026-11-30'), n = H.d.length, now = et('2026-12-02', 10, 30); NOW = now;
+  const Lv = { snap: { dailyBar: bar('2026-12-02', 1, 1, 1, H.c[n - 1]), prevDailyBar: bar('2026-11-30', 1, 1, 1, H.c[n - 1]) }, trade: { p: 100, t: now - 5000, feed: 'sip' }, quote: null };
+  const F = '2026-12-02T10:13:14.888+00:00';
+  const Yfull = { rating: 'Strong Buy', mean: 1.5, n: 3, sb: 2, b: 1, h: 0, s: 0, ss: 0, nT: 3, target: 45, lo: 40, hi: 50, fetched: F };
+  const Tnone = { rating: null, n: null, nB: 0, nH: 0, nS: 0, d: '2/12/26', target: null, lo: null, hi: null, fetched: F };
+  const row = (Y, T) => ssRow(Object.assign({}, base), H, Lv, Y, T, null, null, CAL, null, null, null, null);
+  let r = row(Yfull, Tnone);
+  ok(r.trr == null && r.tpn == null && r.tpMiss === 'TipRanks has no analyst ratings over the last 3 months and no price target for this name (read 2026-12-02)',
+    'analysts: TipRanks with no ratings and no target: no consensus, the blank cells say why (' + r.tpMiss + ')');
+  ok(r.yr === 'Strong Buy' && r.yan === 3 && r.ytg === 45 && r.yaMiss == null, 'analysts: Yahoo complete: no blank-cell note');
+  r = row(Object.assign({}, Yfull, { n: null, target: null, lo: null, hi: null }), Object.assign({}, Tnone, { rating: 'Hold', n: 4, nB: 1, nH: 3, target: 30, lo: 28, hi: 32 }));
+  ok(r.yr === 'Strong Buy' && r.yaMiss === 'Yahoo has no analyst ratings this month and no price target for this name (snapshot 2026-12-02)', 'analysts: Yahoo label with no counts and no target (' + r.yaMiss + ')');
+  ok(r.trr === 'Hold' && r.tpn === 4 && r.tpMiss == null, 'analysts: TipRanks complete: rating and counts, no note');
+  r = row(Object.assign({}, Yfull, { target: null, lo: null, hi: null }), Object.assign({}, Tnone, { rating: 'Hold', n: 2, nH: 2 }));
+  ok(r.yaMiss === 'Yahoo has no price target for this name (snapshot 2026-12-02)' && r.tpMiss === 'TipRanks has no price target for this name (read 2026-12-02)', 'analysts: counts but no target: the target cells say so');
+  r = row(null, false);
+  ok(r.yaMiss === 'Loading the analyst data…' && /could not be loaded/.test(r.tpMiss || ''), 'analysts: loading and failed reads keep their own words');
+  r = row(undefined, undefined);
+  ok(/^not in the app’s Yahoo snapshot/.test(r.yaMiss || '') && /^not in the app’s TipRanks cache/.test(r.tpMiss || ''), 'analysts: a name the sources do not have keeps its note'); }
 console.log(JSON.stringify({ checks, fails: fails.length }));
