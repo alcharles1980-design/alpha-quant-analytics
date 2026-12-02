@@ -184,8 +184,9 @@ const health = page => page.evaluate(() => { const h = document.querySelector('[
     const cnt = () => ({ usual: S.sb.filter(x => /rpc\/wholeday_usual\b/.test(x.u)).length, fresh: S.sb.filter(x => /data_freshness/.test(x.u)).length });
     const step = async () => { const f0 = cnt().fresh; await page.evaluate(() => { window.__fakeOff += 600000; });
       const tW = Date.now(); while (Date.now() - tW < 75000 && cnt().fresh === f0) await sleep(1000); await sleep(6000); return cnt(); };
-    const c0 = cnt(); const c1 = await step();
-    ok('the same version in the date/count form (' + (U && U.last + '/' + U.n) + '): the usual day is not read again', c1.fresh > c0.fresh && c1.usual === c0.usual, { c0, c1 });
+    const c0 = cnt(); const c1 = await step(); const h1 = await healthOpen(page), ur1 = h1.rows.find(x => x.k === 'usual');
+    ok('the same version in the date/count form (' + (U && U.last + '/' + U.n) + '): the usual day read once at open and not again', c0.usual === 1 && c1.fresh > c0.fresh && c1.usual === c0.usual, { c0, c1 });
+    ok('and its row is green (the copy on screen is the stored one)', ur1 && ur1.l === 'green', ur1);
     bump = 1; const c2 = await step();
     ok('the count moved (a name added by the catch-up): read again once', c2.usual === c1.usual + 1, { c1, c2 });
     const c3 = await step();
