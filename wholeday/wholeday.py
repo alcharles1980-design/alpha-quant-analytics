@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Whole-day (4 am - 8 pm ET) high and low of every ADV-list name, per finished session (AQA v736, 27 Nov 2026).
+v757 (2 Dec 2026): and of every name in Stock Selection's Other and Shortlist (stock_selection_names), the same way.
 
 For Stock Selection's Whole-day ATR group. The user's definition (27 Nov 2026):
   * the whole day = pre-market + regular + after-hours, 4 am to 8 pm ET (the overnight session is not included);
@@ -158,14 +159,15 @@ def finished_sessions(n):
 
 
 def universe():
+    """Every name Stock Selection shows (v757): the four ADV lists, plus its Other and Shortlist names (stock_selection_names)."""
     url = os.environ['SUPABASE_URL']; out = set(); off = 0
     while True:                                   # Range pages: the REST cap is 1,000 rows (CLAUDE.md 5.1b)
-        r = requests.get(f'{url}/rest/v1/segmented_lists', params={'select': 'ticker'},
+        r = requests.get(f'{url}/rest/v1/stock_selection_names', params={'select': 'ticker'},
                          headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}), timeout=60)
         r.raise_for_status(); pg = r.json(); out |= {x['ticker'] for x in pg}
         if len(pg) < 1000: break
         off += 1000
-    if len(out) < 100: raise RuntimeError(f'segmented_lists returned only {len(out)} names')
+    if len(out) < 100: raise RuntimeError(f'stock_selection_names returned only {len(out)} names')
     return sorted(out)
 
 

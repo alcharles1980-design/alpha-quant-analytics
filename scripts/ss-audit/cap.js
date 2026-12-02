@@ -3,6 +3,8 @@
 // the live payloads of that pull (snapshots, Blue Ocean trades / quotes), and the rendered table (Standard view, All tab): headers with
 // date lines, every cell's text / hover / colour / opacity, the group headings, the summary, status lines and footer.
 // node cap.js <width> <out.json> [dist]   dist = serve dist/index.html at the live origin. Supabase writes are blocked.
+// v757: OWN_OTHER=AFRM,RGTI OWN_SHORT=NVDA,BBW (env) play the stock_selector_names table with those names (GET only), and
+// SS_LIST=7 opens that tab (default 5 = All), so check.py and fmtcheck.py cover names off the lists too.
 const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_DIST = process.argv[4] === 'dist', phone = W < 600;
 (async () => {
@@ -14,13 +16,19 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
     if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue();
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
+  const own = { other: (process.env.OWN_OTHER || '').split(',').filter(Boolean), shortlist: (process.env.OWN_SHORT || '').split(',').filter(Boolean) };
+  if (own.other.length || own.shortlist.length) await page.route('https://haeqzegdlwryvaecanrn.supabase.co/rest/v1/stock_selector_names**', r => {
+    if (r.request().method() !== 'GET') { blocked.push(r.request().method() + ' stock_selector_names'); return r.abort(); }
+    let i = 0; const rows = []; for (const k of ['other', 'shortlist']) own[k].forEach(t => rows.push({ list: k, ticker: t, name: null, added_at: new Date(Date.UTC(2026, 11, 1, 0, 0, i++)).toISOString() }));
+    return r.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: JSON.stringify(rows) }); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', async r => { const q = r.request(), h = q.headers();
     if (q.method() === 'OPTIONS') return r.continue();
     const path = h['x-alpaca-path'] || '';
     try { const resp = await r.fetch(); const body = await resp.body();
       if (/\/v2\/stocks\/(snapshots|trades\/latest|quotes\/latest)/.test(path) || /\/v2\/calendar/.test(path)) rec.push({ path, at: Date.now(), status: resp.status(), body: body.toString('utf8') });
       return r.fulfill({ status: resp.status(), headers: resp.headers(), body }); } catch (e) { return r.abort(); } });
-  await page.addInitScript(() => { try { localStorage.removeItem('ss_fold'); localStorage.setItem('ss_list', '5'); localStorage.removeItem('ss_view'); } catch (e) {} });
+  const LIST = process.env.SS_LIST || '5';
+  await page.addInitScript((LIST) => { try { localStorage.removeItem('ss_fold'); localStorage.setItem('ss_list', LIST); localStorage.removeItem('ss_view'); localStorage.removeItem('ss_names'); } catch (e) {} }, LIST);
   const t0 = Date.now();
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
   await page.evaluate(() => { window.location.hash = '#stockselection'; });
@@ -45,7 +53,7 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
       cells[tr.getAttribute('data-ss-row')] = o; });
     const groups = [...document.querySelectorAll('[data-ss-group]')].map(g => ({ id: g.getAttribute('data-ss-group'), span: +g.getAttribute('colspan'), folded: g.getAttribute('data-ss-folded'), t: g.innerText.replace(/\n/g, ' ') }));
     const sum = (document.querySelector('[data-testid="ss-summary"]') || {}).innerText;
-    const tabs = [1, 2, 3, 4, 5].map(i => (document.querySelector('[data-testid="ss-list-' + i + '"]') || {}).innerText);
+    const tabs = [1, 2, 3, 4, 5, 6, 7].map(i => (document.querySelector('[data-testid="ss-list-' + i + '"]') || {}).innerText);
     const tbl = document.querySelector('[data-testid="ss-table"]'); const wrap = tbl && tbl.parentElement;
     const foot = wrap ? (wrap.nextElementSibling && wrap.nextElementSibling.innerText) : null;
     const all = document.body.innerText;
@@ -53,7 +61,7 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
       hs, cells, groups, sum, tabs, all: all.slice(0, 200000), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
   });
   D.rec = rec.filter(x => x.at <= D.liveAt + 50);   // the payloads up to the pull the rows were built from
-  D.errs = errs; D.blocked = blocked; D.loadS = loadS; D.W = W;
+  D.errs = errs; D.blocked = blocked; D.loadS = loadS; D.W = W; D.own = own; D.list = LIST;
   fs.writeFileSync(OUT, JSON.stringify(D));
   console.log(JSON.stringify({ out: OUT, loadS, rows: Object.keys(D.rows).length, cells: Object.keys(D.cells).length, hs: D.hs.length, rec: D.rec.length, errs: errs.length, blocked: blocked.length, sw: D.sw, cw: D.cw, wdl: D.wdl && { d: D.wdl.d, prog: D.wdl.prog, names: D.wdl.names, fails: D.wdl.fails, req: D.wdl.req } }));
   await br.close();

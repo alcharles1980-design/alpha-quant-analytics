@@ -17029,7 +17029,15 @@ function CompoundTrackerPage(p){
 // v721: each tab is one BAND of 20-day average daily $ volume at the lists' snapshot, so a name appears only in its own band (its
 // highest list); the lists themselves stay nested in the database and in the reports ($10bn names are also on $5bn, $1bn, $500m).
 // o = the band's list_order; 5 = All (every name, ranked by that ADV).
-var SS_LISTS=[{o:1,label:'$10bn+'},{o:2,label:'$5bn–10bn'},{o:3,label:'$1bn–5bn'},{o:4,label:'$500m–1bn'},{o:5,label:'All'}];
+var SS_LISTS=[{o:1,label:'$10bn+'},{o:2,label:'$5bn–10bn'},{o:3,label:'$1bn–5bn'},{o:4,label:'$500m–1bn'},{o:5,label:'All'},{o:6,label:'Other',own:'other'},{o:7,label:'★ Shortlist',own:'shortlist'}];
+// v757: the page's own lists (stock_selector_names, shared by every device). Other: names that are not on the four lists, worked out like
+// list names (the jobs read every name the page shows, public.stock_selection_names). Shortlist: any names, a short view of preferred stocks.
+var SS_OWN={other:{o:6,title:'Other shortlisted stocks',label:'Other',max:100,
+    what:'Names that are not on the four lists, which you add and remove here. Every column is worked out for them as for list names.'},
+  shortlist:{o:7,title:'★ Shortlist',label:'the Shortlist',max:100,
+    what:'Your picks: names from any band, from Other, or from neither. A name not on the lists is worked out as in Other.'}};
+var SS_TK_RE=/^[A-Z]{1,6}(\.[A-Z]{1,2})?$/;
+function ssNormTk(x){return String(x||'').trim().toUpperCase().replace(/[-\/]/g,'.');}
 var SS_INV_T={SOXS:1,SQQQ:1,RWM:1,PSQ:1,QID:1,NVD:1,SPDN:1};   // v725: NVD, SPDN (found on the weekly lists; also in adv_list_exclusions)
 var SS_INV=/(^|[^a-z])(bear|inverse|ultrashort|proshares short|ultrapro short|\d+x short|short (qqq|s&p|russell|dow))([^a-z]|$)/i;
 var SS_YKEY={strong_buy:'Strong Buy',buy:'Buy',hold:'Hold',underperform:'Underperform',sell:'Sell',strong_sell:'Strong Sell'};
@@ -17050,10 +17058,10 @@ var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price rang
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
-  {k:'toplist',h:'Band',g:'List',f:'toplist',d:'The name’s band: its 20-day average daily $ volume at the lists’ snapshot, $10bn+, $5bn–10bn, $1bn–5bn or $500m–1bn (the highest list it is on). Useful on the All tab.'},
-  {k:'typeL',h:'Type',g:'List',f:'txt',d:'Security type from the lists: Stock, ADR, ETF or ETV (exchange-traded vehicle, e.g. a commodity trust).'},
-  {k:'adv20l',h:'ADV20 (list snapshot)',g:'List',f:'big',d:'20-day average daily $ volume at the lists’ snapshot (its date and window are in the line under the tabs): the figure the lists are built on.'},
-  {k:'trades20l',h:'Avg daily trades (list snapshot)',g:'List',f:'int',d:'20-day average number of trades a day at the lists’ snapshot.'},
+  {k:'toplist',h:'Band',g:'List',f:'toplist',d:'The name’s band: its 20-day average daily $ volume at the lists’ snapshot, $10bn+, $5bn–10bn, $1bn–5bn or $500m–1bn (the highest list it is on); Other, or Not on a list (a Shortlist name), for a name off the lists. Useful on the All and Shortlist tabs.'},
+  {k:'typeL',h:'Type',g:'List',f:'txt',d:'Security type from the lists: Stock, ADR, ETF or ETV (exchange-traded vehicle, e.g. a commodity trust); for a name off the lists, from the app’s market table (also ETN, FUND for a closed-end fund, and others).'},
+  {k:'adv20l',h:'ADV20 (list snapshot)',g:'List',f:'big',d:'20-day average daily $ volume at the lists’ snapshot (its date and window are in the line under the tabs): the figure the lists are built on. Blank for a name off the lists: Avg daily $ volume (20 days) is the same figure, current.'},
+  {k:'trades20l',h:'Avg daily trades (list snapshot)',g:'List',f:'int',d:'20-day average number of trades a day at the lists’ snapshot. Blank for a name off the lists.'},
   {k:'last',h:'Last',g:'Live price and day move',f:'last',d:'The latest trade: the newer of the consolidated tape (4 am–8 pm ET) and Blue Ocean (overnight, 8 pm–4 am). Greyed when older than 5 minutes. Refreshed every 30 s.'},
   {k:'lastt',h:'Last trade time',g:'Live price and day move',f:'lastt',d:'When the latest trade printed (ET), with "overnight" for a Blue Ocean print.'},
   {k:'close',h:'Close',g:'Live price and day move',f:'px',d:'The latest official close before the last trade (4 pm, or 1 pm on an early-close day such as the day after Thanksgiving): today’s once the market has closed, otherwise the previous session’s.'},
@@ -17316,13 +17324,15 @@ function ssAgo(ms){if(ms==null||!isFinite(ms))return '';var s=Math.max(0,Math.ro
 // It covers the answer and its body (the body is read here, under the same limit). A request that never answered used to hang with no
 // flag and no retry (the browser gives up after minutes, if at all). Returns {ok, status, json} (json only when ok); throws on no answer,
 // with e.timeout = true when the limit was hit.
-function ssFetchJson(url,init,ms){ms=ms||10000;
+// v757: keepErr = also read the body of a refused request ({ok:false, status, json}): a database refusal carries its reason there
+function ssFetchJson(url,init,ms,keepErr){ms=ms||10000;
   var ac=typeof AbortController!=='undefined'?new AbortController():null,tm=null;
   if(ac)tm=setTimeout(function(){try{ac.abort();}catch(e){}},ms);
   var fin=function(){if(tm){clearTimeout(tm);tm=null;}};
   var fail=function(e){fin();if(ac&&ac.signal.aborted){var er=new Error('no answer in '+Math.round(ms/1000)+' s');er.timeout=true;throw er;}throw e;};
   return fetch(url,Object.assign({},init||{},ac?{signal:ac.signal}:{})).then(function(rs){
-    if(!rs.ok){fin();try{if(rs.body&&rs.body.cancel)rs.body.cancel();}catch(e){}return {ok:false,status:rs.status};}
+    if(!rs.ok){if(keepErr)return rs.text().then(function(tx){fin();var j=null;try{j=JSON.parse(tx);}catch(e){}return {ok:false,status:rs.status,json:j};},fail);
+      fin();try{if(rs.body&&rs.body.cancel)rs.body.cancel();}catch(e){}return {ok:false,status:rs.status};}
     return rs.json().then(function(j){fin();return {ok:true,status:rs.status,json:j};},fail);},fail);}
 
 // ---- v756: where the market is now, from the market calendar the page loads (CAL {date: 'HH:MM' close}, CS {date: 'HH:MM' session close};
@@ -17363,8 +17373,8 @@ function ssBarObj(a){return {t:a[0],o:a[1],h:a[2],l:a[3],c:a[4],v:a[5],n:a[6],vw
 // the whole day so far's memory (ssWdLive E) in a compact form: bars {sym: [ms, h, l, ...]}, tape {key: [p, s, ms, odd, ...]}
 function ssWdlPack(E){var b={},t={};Object.keys(E.bars||{}).forEach(function(sy){var o=E.bars[sy],a=[];Object.keys(o).forEach(function(ms){a.push(+ms,o[ms].h,o[ms].l);});b[sy]=a;});
   Object.keys(E.tc||{}).forEach(function(k){var a=[];E.tc[k].forEach(function(x){a.push(x.p,x.s,x.ms,x.odd?1:0);});t[k]=a;});
-  return {v:1,d:E.d,upto:Object.assign({},E.upto||{}),done:Object.assign({},E.done||{}),bars:b,tc:t,at:Date.now()};}
-function ssWdlUnpack(P){var E={d:P.d,upto:Object.assign({},P.upto||{}),done:Object.assign({},P.done||{}),bars:{},tc:{}};
+  return {v:2,d:E.d,upto:Object.assign({},E.upto||{}),done:Object.assign({},E.done||{}),has:Object.assign({},E.has||{}),bars:b,tc:t,at:Date.now()};}   // v757: v2 adds has (v1 copies are not used)
+function ssWdlUnpack(P){var E={d:P.d,upto:Object.assign({},P.upto||{}),done:Object.assign({},P.done||{}),has:Object.assign({},P.has||{}),bars:{},tc:{}};
   Object.keys(P.bars||{}).forEach(function(sy){var a=P.bars[sy],o={};for(var i=0;i+2<a.length;i+=3)o[a[i]]={h:a[i+1],l:a[i+2]};E.bars[sy]=o;});
   Object.keys(P.tc||{}).forEach(function(k){var a=P.tc[k],arr=[];for(var i=0;i+3<a.length;i+=4)arr.push({p:a[i],s:a[i+1],ms:a[i+2],odd:!!a[i+3]});E.tc[k]=arr;});
   return E;}
@@ -17400,25 +17410,32 @@ function ssWdSession(CAL,nowMs){var n=cxEt(nowMs),best=null;Object.keys(CAL||{})
 // E = memory kept between runs; env = {alp, tickers, H (finished history), CAL, WM (stored whole-day rows), live (snapshots), now}
 async function ssWdLive(E,env){
   var S=ssWdSession(env.CAL,env.now);if(!S)return {err:'no market calendar'};
-  if(E.d!==S.d){E.d=S.d;E.bars={};E.upto={};E.done={};E.tc={};}
+  if(E.d!==S.d){E.d=S.d;E.bars={};E.upto={};E.done={};E.tc={};E.has={};}
+  E.has=E.has||{};   // v757: the names whose extended-hours bars have been read from the start of each window
   // a stored row for the session wins (the night job's own result); names with no history are left out
   var tks=env.tickers.filter(function(tk){var w=(env.WM&&env.WM.rows&&env.WM.rows[tk])||[];for(var i=w.length-1;i>=0;i--)if(w[i].d===S.d)return false;return !!(env.H[tk]&&env.H[tk].d.length);});
   var out={d:S.d,prog:S.prog,at:env.now,rows:{},fails:0,names:tks.length,req:0};
   if(!tks.length)return out;
   var get=function(path){out.req++;return env.alp(path);};
   // 1. extended-hours 1-minute bars (SIP, raw), new minutes only; the last one again, it may still have been filling
+  // v757: a name added while the session runs (Other, Shortlist) is read from the start of each window, the rest from where the last
+  // run stopped (before, upto was one mark for every name, so a name added at noon would have had no pre-market minutes)
+  var fresh=tks.filter(function(tk){return !E.has[tk];}),olds=tks.filter(function(tk){return E.has[tk];});
   var WIN=[['pre',Date.parse(etIso(S.d,4,0,0)),Date.parse(etIso(S.d,9,29,0))],['post',Date.parse(etIso(S.d,Math.floor(S.cm/60),S.cm%60,0)),Date.parse(etIso(S.d,19,59,0))]];
   for(var wi=0;wi<WIN.length;wi++){var key=WIN[wi][0],ws=WIN[wi][1],we=WIN[wi][2];
-    if(E.done[key]||env.now<ws)continue;
+    if(env.now<ws)continue;
     var a=E.upto[key]!=null?E.upto[key]:ws,z=Math.min(we,Math.floor(env.now/60000)*60000);
-    for(var c0=0;c0<tks.length;c0+=50){var ch=tks.slice(c0,c0+50);   // bars `end` is inclusive (CLAUDE.md 5.1e)
-      var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Min&start='+ssIsoZ(a)+'&end='+ssIsoZ(z)+'&limit=10000&adjustment=raw&feed=sip',path=base,g=0;
+    var sets=[];if(!E.done[key]&&olds.length)sets.push([olds,a]);if(fresh.length)sets.push([fresh,ws]);
+    for(var si=0;si<sets.length;si++){var grp=sets[si][0],from=sets[si][1];
+    for(var c0=0;c0<grp.length;c0+=50){var ch=grp.slice(c0,c0+50);   // bars `end` is inclusive (CLAUDE.md 5.1e)
+      var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Min&start='+ssIsoZ(from)+'&end='+ssIsoZ(z)+'&limit=10000&adjustment=raw&feed=sip',path=base,g=0;
       while(path){var jj=await get(path);g++;
         if(jj.bars)Object.keys(jj.bars).forEach(function(sy){(jj.bars[sy]||[]).forEach(function(b){var ms=Date.parse(b.t),m=cxEt(ms).min;
           if(m>=240&&m<1200&&!(m>=570&&m<S.cm))(E.bars[sy]=E.bars[sy]||{})[ms]={h:+b.h,l:+b.l};});});
         if(jj.next_page_token&&g>=60)throw new Error('pagination guard hit on the 1-minute bars');
-        path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}}
+        path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}}}
     E.upto[key]=z;if(env.now>we+90000)E.done[key]=true;}
+  fresh.forEach(function(tk){E.has[tk]=1;});
   // 2. the tape for a candidate minute (kept once the minute has ended)
   var tradesOf=async function(tk,ms){var k=tk+'|'+ms;if(E.tc[k])return E.tc[k];
     var base='/v2/stocks/'+encodeURIComponent(tk)+'/trades?start='+ssIsoZ(ms)+'&end='+ssIsoZ(ms+60000)+'&limit=10000&feed=sip',path=base,arr=[],g=0;
@@ -17727,7 +17744,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       // v747: the current session from its stored row once the night job has added it (it is then the last session too)
       if(WL&&WL.d){var iCS=H.d.lastIndexOf(WL.d);if(iCS>0&&wt[iCS]){row.wcsd=wt[iCS].tr;row.wcs=row.wcsd/wt[iCS].pc*100;row.wcsNote=row.wcsdNote=wdTip(iCS)+' · stored by the night job';}}
       row.wdEnd=H.d[iL];row.wdN=nW;}}
-  if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded (↻ Refresh tries again)':(W==null?'Whole-day ranges are still loading':(hMiss||'No whole-day ranges for this name yet (the night job adds every list name)'));
+  if(row.wdEnd==null)row.wdMiss=W===false?'Whole-day ranges could not be loaded (↻ Refresh tries again)':(W==null?'Whole-day ranges are still loading':(hMiss||(base.extra?'No whole-day ranges for this name yet: a name just added is filled in within about an hour, then each night':'No whole-day ranges for this name yet (the night job adds every list name)')));
   // v747: otherwise the page's own whole day so far (ssWdLive), with the night job's rule
   if(WL&&WL.d){row.wcsDate=WL.d;
     if(row.wcs==null){var wR=WL.r;
@@ -17781,10 +17798,12 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
       row.mcapNote=ssInt(shM)+(fundM?' fund shares':' shares (all classes)')+' as of '+asofM+' × Last'+(fresh?'':' · count more than '+SS_SHARES_DAYS+' days old');}
     else if(!fundM&&+M.market_cap>0){row.mcap=+M.market_cap;row.mcapOld=true;
       row.mcapNote='Polygon’s market cap at a close, stored '+String(M.updated_at||'').slice(0,10)+' (no share count yet)';}
-    else{row.mcap=null;row.mcapNote=fundM?'Polygon has no current share count for this fund':'no share count';}}
+    else{row.mcap=null;row.mcapNote=fundM?(base.extra?'The nightly run (Monday to Friday evenings) reads the share count of every fund on this page; a fund just added gets its market cap after the next one':'Polygon has no current share count for this fund'):'no share count';}}
   // regime
   // v754: G = false when the labels could not be loaded, null while they load, {} when the lab has no row for this name
   row.regMiss=G===false?'The regime labels could not be loaded (↻ Refresh tries again)':(G==null?'Loading the regime labels…':null);
+  // v757: a name off the four lists has a label only when the research lab's own lists ($250m and up) hold it
+  if(!row.regMiss&&base.extra&&G&&!G.ticker)row.regMiss='The research lab labels the names on its own ADV lists ($250m and up); this name is not on them, so it has no label';
   if(G&&G.label){row.reg=G.label;row.regd=G.days_in_label!=null?+G.days_in_label:null;row.regs=G.shift||null;row.rego=G.p_down5!=null?100*G.p_down5:null;row.regRow=G;}
   else if(G){row.regRow=G;}
   // v751: how much wilder than usual. usual = the median whole-day true range of the last 252 finished sessions (rpc wholeday_usual:
@@ -17848,8 +17867,8 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
   // why a cell is blank
   // v754: Y / T = false when that read failed, null while loading (both used to say "not in the snapshot"); since 28 Nov the TipRanks
   // sync reads every list stock (the note said only the Stocks at a Glance lists)
-  row.yaMiss=fund?'funds have no analyst ratings':(Y===false?'Yahoo’s analyst data could not be loaded (↻ Refresh tries again)':(Y===null?'Loading the analyst data…':(Y?null:'not in the app’s Yahoo snapshot')));
-  row.tpMiss=fund?'funds have no analyst ratings':(T===false?'TipRanks’ analyst data could not be loaded (↻ Refresh tries again)':(T===null?'Loading the analyst data…':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?null:'not in the app’s TipRanks cache (the sync reads every list stock each weekday; TipRanks has no figures for some)'))));
+  row.yaMiss=fund?'funds have no analyst ratings':(Y===false?'Yahoo’s analyst data could not be loaded (↻ Refresh tries again)':(Y===null?'Loading the analyst data…':(Y?null:(base.extra?'not in the app’s Yahoo snapshot yet (a name just added is read within about an hour)':'not in the app’s Yahoo snapshot'))));
+  row.tpMiss=fund?'funds have no analyst ratings':(T===false?'TipRanks’ analyst data could not be loaded (↻ Refresh tries again)':(T===null?'Loading the analyst data…':(T&&T.stale?'TipRanks row read '+String(T.fetched).slice(0,10)+', older than 14 days: left out':(T?null:'not in the app’s TipRanks cache (the sync reads every stock on this page each weekday, a name just added within about an hour; TipRanks has no figures for some)'))));
   if(fund&&!row.yr)row.yr='fund';if(fund&&!row.trr)row.trr='fund';
   // v748: earnings dates (EA = {e: cached_earnings row, y: yahoo_ratings row, now} | false when the read failed | null while loading)
   if(fund){row.elastFund=row.enextFund=true;}
@@ -17944,7 +17963,7 @@ function StockSelectionPage(p){
   var s4=useState(null),regm=s4[0],setRegm=s4[1];              // {rows:{ticker:row}, meta} or {err}
   var s5=useState(null),anl=s5[0],setAnl=s5[1];                // {y:{}, t:{}, note} or {err}
   var s6=useState({}),stat=s6[0],setStat=s6[1];                // per-source status text
-  var s7=useState(function(){var v=ssLs('ss_list');return [1,2,3,4,5].indexOf(v)>=0?v:1;}),listO=s7[0],setListO=s7[1];
+  var s7=useState(function(){var v=ssLs('ss_list');return [1,2,3,4,5,6,7].indexOf(v)>=0?v:1;}),listO=s7[0],setListO=s7[1];
   var s8=useState(''),q=s8[0],setQ=s8[1];
   var s9=useState(null),views=s9[0],setViews=s9[1];            // saved views (array)
   var s10=useState(null),work=s10[0],setWork=s10[1];           // the view being edited (a copy)
@@ -17969,6 +17988,13 @@ function StockSelectionPage(p){
   var s29=useState(null),fresh=s29[0],setFresh=s29[1];           // v756: rpc data_freshness {rows, at, err}
   var s30=useState({}),poke=s30[0],setPoke=s30[1];               // v756: per-source reload counters (a newer copy, or a failed load to try again)
   var s31=useState(null),calS=s31[0],setCalS=s31[1];             // v756: {date: 'HH:MM' session close} (8 pm; 5 pm on an early close)
+  // v757: the page's own lists (stock_selector_names): {rows:[{list,ticker,name,added_at}], at, err, local}; the last copy is kept on this
+  // device and shown at once while the database is read
+  var s32=useState(function(){var v=ssLs('ss_names');return v&&Array.isArray(v.rows)?{rows:v.rows,at:v.at||null,local:true}:null;}),names=s32[0],setNames=s32[1];
+  var s33=useState(''),addTxt=s33[0],setAddTxt=s33[1];
+  var s34=useState(null),nmMsg=s34[0],setNmMsg=s34[1];           // v757: {k, res:[{ok,msg}], undo:{row}, err} after an add or a remove
+  var s35=useState(false),nmBusy=s35[0],setNmBusy=s35[1];
+  var barsMem=useRef(null);   // v757: the last finished load of the daily bars {sig, bySym, cache}: a name added or removed reads only what is new
   var wdlMem=useRef({}),wdlBusy=useRef(false),wdlIn=useRef({}),wdlStep=useRef(null);
   var reqRef=useRef(0);
   var liveBusy=useRef(false),liveRetry=useRef({step:0}),liveBoDone=useRef(false),liveBoTry=useRef(0),calRef=useRef({c:null,s:null});
@@ -18012,24 +18038,51 @@ function StockSelectionPage(p){
         var m0=rows[0]||{};setLists({rows:rows,meta:{snap:m0.snapshot_date,ws:m0.window_start,we:m0.window_end,dropped:dropped}});setSt('lists','');})
       .catch(function(ex){if(!dead){setLists({rows:[],meta:{},err:ex.message});setSt('lists','The lists could not be loaded ('+ex.message+'). ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,poke.lists]);
+  // ---- v757: the page's own lists, Other and Shortlist (stock_selector_names, shared by every device). Read when the page opens, every
+  // 10 minutes while it is visible and when it is shown again, so a change made on another device appears; the last copy is kept on
+  // this device and shown while the database is read, or when it cannot be. ----
+  useEffect(function(){var dead=false,last=0;
+    var rd=function(force){if(dead)return;if(!force&&typeof document!=='undefined'&&document.hidden)return;if(!force&&Date.now()-last<570000)return;last=Date.now();
+      sbAll('stock_selector_names?select=list,ticker,name,added_at&order=added_at')
+        .then(function(rows){if(dead)return;var v={rows:rows,at:Date.now()};ssLs('ss_names',v);
+          setNames(function(o){return o&&!o.err&&!o.local&&JSON.stringify(o.rows)===JSON.stringify(rows)?o:v;});setSt('names','');})
+        .catch(function(ex){if(dead)return;var m=(ex&&ex.message)||'no answer';
+          setNames(function(o){return Object.assign({rows:[]},o||{},{err:m});});
+          var loc=ssLs('ss_names');setSt('names','Other and Shortlist names could not be loaded ('+m+')'+(loc&&loc.rows&&loc.rows.length?': this device’s last copy is shown':'')+'. ↻ Refresh tries again.');});};
+    rd(true);var iv=setInterval(function(){rd(false);},60000);
+    var onVis=function(){if(!document.hidden)rd(false);};document.addEventListener('visibilitychange',onVis);
+    return function(){dead=true;clearInterval(iv);document.removeEventListener('visibilitychange',onVis);};},[reload,poke.names]);
+  // ticker -> its highest list (1-4); the Other and Shortlist tickers in the order they were added; the names they were added with
+  var listTk=React.useMemo(function(){var m={};(lists&&lists.rows||[]).forEach(function(x){if(m[x.ticker]==null||x.list_order<m[x.ticker])m[x.ticker]=x.list_order;});return m;},[lists]);
+  var own=React.useMemo(function(){var o={other:[],shortlist:[],nm:{}};(names&&names.rows||[]).forEach(function(r0){var a=o[r0.list];
+    if(a&&a.indexOf(r0.ticker)<0)a.push(r0.ticker);if(r0.name&&!o.nm[r0.ticker])o.nm[r0.ticker]=r0.name;});return o;},[names]);
+  // the names the page works out beyond the lists: Other and Shortlist names that are not on the four lists
+  var extras=React.useMemo(function(){var seen={},out=[];own.other.concat(own.shortlist).forEach(function(t){if(listTk[t]==null&&!seen[t]){seen[t]=1;out.push(t);}});return out.sort();},[own,listTk]);
   // v754: keyed on the names, not on the lists object: Refresh reloads the lists, and a new array with the same names restarted every
   // load a second time; the analysts' second start took the 6-hour device copy, so Refresh never read them again
-  var tkKey=lists?lists.rows.map(function(x){return x.ticker;}).join(','):'';
-  var tickers=React.useMemo(function(){if(!lists)return [];var seen={},out=[];lists.rows.forEach(function(x){if(!seen[x.ticker]){seen[x.ticker]=1;out.push(x.ticker);}});return out;},[tkKey]);
+  // v757: the lists' names, then the extras; it waits for both reads (the device copy of the names counts), so a name is not loaded twice
+  var tkKey=lists&&names?lists.rows.map(function(x){return x.ticker;}).join(',')+'|'+extras.join(','):'';
+  var tickers=React.useMemo(function(){if(!lists||!names)return [];var seen={},out=[];lists.rows.forEach(function(x){if(!seen[x.ticker]){seen[x.ticker]=1;out.push(x.ticker);}});
+    extras.forEach(function(t){if(!seen[t]){seen[t]=1;out.push(t);}});return out;},[tkKey]);
 
   // ---- daily bars (finished sessions; a session is finished at 8 pm ET). v756: kept on this device (IndexedDB) once fetched: a reopen
   // asks Alpaca only from the 5th-last stored session on, and a name whose stored prices differ from Alpaca's on those overlapping
   // sessions (a split or spin-off adjusts every earlier price) is fetched again in full; a name not stored is fetched in full. ----
+  // v757: when only the names changed (a name added to or removed from Other or the Shortlist), the rows on screen stay and only the new
+  // names are read (from the copy on this device when it has them); Refresh, a new session (endKey) or a reload reads every name again.
   useEffect(function(){if(!tickers.length)return;if(!p.alpKey||!p.alpSecret){setSt('bars','Waiting for the Alpaca keys…');return;}
-    var my=++reqRef.current;setHist(null);
+    var my=++reqRef.current,sig=[endKey,reload,poke.bars||0].join('|'),M0=barsMem.current,inc=!!(M0&&M0.sig===sig);
+    if(!inc)setHist(null);
     (async function(){try{
       var END=endKey,start=cxAddDays(END,-430);
       var endIso=new Date(Date.parse(etIso(END,0,0,0))-60000).toISOString(),bySym={},nBars=0;
       var cmpT=function(a,c){return a.t<c.t?-1:(a.t>c.t?1:0);};
-      var C=await ssIdbGet(SS_BARS_KEY);if(my!==reqRef.current)return;
+      var want=tickers;
+      if(inc){want=tickers.filter(function(tk){return !M0.bySym.hasOwnProperty(tk);});tickers.forEach(function(tk){if(M0.bySym.hasOwnProperty(tk))bySym[tk]=M0.bySym[tk];});}
+      var C=want.length?await ssIdbGet(SS_BARS_KEY):null;if(my!==reqRef.current)return;
       var CB=C&&C.v===SS_BARS_V&&C.adj===SS_ADJ&&C.start&&C.start<=start&&C.bars?C.bars:{};
       var full=[],part=[],pT=null;
-      tickers.forEach(function(tk){var a=CB[tk];
+      want.forEach(function(tk){var a=CB[tk];
         if(a&&a.length>=SS_BARS_OV){part.push(tk);var t0=a[a.length-SS_BARS_OV][0];if(!pT||t0<pT)pT=t0;}else full.push(tk);});
       // one worker pool over 50-name batches (3 at a time); the first failure stops the others (v754)
       var fetchSet=async function(list,from,label){var chunks=[],got={};for(var b0=0;b0<list.length;b0+=50)chunks.push(list.slice(b0,b0+50));
@@ -18045,7 +18098,7 @@ function StockSelectionPage(p){
           done++;if(!bad&&my===reqRef.current)setSt('bars','Daily bars'+label+': '+done+' of '+chunks.length+' batches ('+nBars.toLocaleString('en-US')+' bars)');}};
         await Promise.all([worker(),worker(),worker()]);return got;};
       var redo=[],kept=0;
-      if(part.length){var got=await fetchSet(part,cxEt(Date.parse(pT)).date,' (sessions since the copy on this device)');if(my!==reqRef.current)return;
+      if(part.length){var got=await fetchSet(part,cxEt(Date.parse(pT)).date,inc?' (names just added, from the copy on this device)':' (sessions since the copy on this device)');if(my!==reqRef.current)return;
         part.forEach(function(tk){var a=CB[tk],F=(got[tk]||[]).slice().sort(cmpT),fT={};F.forEach(function(b){fT[b.t]=b;});
           // every stored session from the overlap on must come back with the same prices, or the name is fetched again in full
           var same=a.every(function(r){if(r[0]<pT)return true;var f=fT[r[0]];if(!f)return false;
@@ -18053,20 +18106,28 @@ function StockSelectionPage(p){
           if(!same){redo.push(tk);return;}
           kept++;bySym[tk]=a.filter(function(r){return r[0]<pT;}).map(ssBarObj).concat(F);});}
       var fl=full.concat(redo);
-      if(fl.length){var got2=await fetchSet(fl,start,part.length?' (names not on this device'+(redo.length?', or adjusted since':'')+')':'');if(my!==reqRef.current)return;
+      if(fl.length){var got2=await fetchSet(fl,start,inc?' (names just added)':(part.length?' (names not on this device'+(redo.length?', or adjusted since':'')+')':''));if(my!==reqRef.current)return;
         fl.forEach(function(tk){bySym[tk]=got2[tk]||[];});}
       var H={},noBars=[];tickers.forEach(function(tk){var arr=(bySym[tk]||[]).filter(function(bb){return cxEt(Date.parse(bb.t)).date<END;})
         .sort(cmpT);if(!arr.length)noBars.push(tk);H[tk]=ssHist(arr);});
       var lastD=null;tickers.forEach(function(tk){var dd=H[tk].d;if(dd.length&&(!lastD||dd[dd.length-1]>lastD))lastD=dd[dd.length-1];});
       H.__meta={end:END,lastD:lastD,bars:nBars,noBars:noBars,stale:tickers.filter(function(tk){var dd=H[tk].d;return dd.length&&dd[dd.length-1]<lastD;}),
-        cache:{kept:kept,full:full.length,redo:redo.slice()}};
+        cache:inc?M0.cache:{kept:kept,full:full.length,redo:redo.slice()},added:inc?want.slice():[]};
+      barsMem.current={sig:sig,bySym:bySym,cache:H.__meta.cache};
       try{window.__ssHist=H;}catch(e1){}
       setHist(H);setSt('bars','');
       // keep the finished bars on this device for the next open (from the window start; nothing of the session in progress)
       var save={v:SS_BARS_V,adj:SS_ADJ,at:Date.now(),start:start,bars:{}};
       tickers.forEach(function(tk){save.bars[tk]=(bySym[tk]||[]).filter(function(bb){var d=cxEt(Date.parse(bb.t)).date;return d>=start&&d<END;}).sort(cmpT).map(ssBarRow);});
       ssIdbSet(SS_BARS_KEY,save);
-    }catch(ex){if(my===reqRef.current){setHist(false);setSt('bars','Daily bars could not be loaded ('+ex.message+'): every column built on the daily history is blank. ↻ Refresh tries again.');}}})();
+    }catch(ex){if(my===reqRef.current){
+      // v757: a name just added that could not be read leaves the rows on screen as they are; only its own cells say so
+      if(inc&&M0){var H2={},bad={};Object.keys(M0.bySym).forEach(function(tk){if(tickers.indexOf(tk)>=0)bySym[tk]=M0.bySym[tk];});
+        tickers.forEach(function(tk){if(bySym.hasOwnProperty(tk)){H2[tk]=ssHist(bySym[tk].filter(function(bb){return cxEt(Date.parse(bb.t)).date<endKey;}).slice().sort(function(a,c){return a.t<c.t?-1:(a.t>c.t?1:0);}));}else bad[tk]=1;});
+        var hp=hist&&hist.__meta?hist.__meta:{};H2.__meta=Object.assign({},hp,{added:[]});H2.__fail=bad;
+        barsMem.current={sig:sig,bySym:bySym,cache:M0.cache};setHist(H2);
+        setSt('bars','Daily bars for '+Object.keys(bad).join(', ')+' could not be loaded ('+ex.message+'): their columns built on the daily history are blank. ↻ Refresh tries again.');}
+      else{setHist(false);setSt('bars','Daily bars could not be loaded ('+ex.message+'): every column built on the daily history is blank. ↻ Refresh tries again.');}}}})();
   },[tickers,p.alpKey,p.alpSecret,reload,endKey,poke.bars]);
 
   // ---- live: SIP snapshots + Blue Ocean latest trade and quote; the newer of each. Every 30 s while visible. ----
@@ -18128,7 +18189,7 @@ function StockSelectionPage(p){
     (async function(){try{var m={},groups=[];for(var g1=0;g1<tickers.length;g1+=100)groups.push(tickers.slice(g1,g1+100));
       for(var gi=0;gi<groups.length;gi++){
         var inL=encodeURIComponent('('+groups[gi].map(function(x){return '"'+x+'"';}).join(',')+')');
-        var rr=await sbAll('market_universe_full?select=ticker,type,market_cap,shares_outstanding,shares_as_of,updated_at&ticker=in.'+inL);
+        var rr=await sbAll('market_universe_full?select=ticker,name,type,market_cap,shares_outstanding,shares_as_of,updated_at&ticker=in.'+inL);   // v757: name and type for the Other and Shortlist names
         rr.forEach(function(r0){m[r0.ticker]=r0;});}
       if(!dead){setMu({rows:m});setSt('mcap',Object.keys(m).length<tickers.length?('Share counts found for '+Object.keys(m).length+' of '+tickers.length+' names.'):'');}
     }catch(ex){if(!dead){setMu({err:ex.message});setSt('mcap','Share counts could not be loaded ('+ex.message+'): Market cap is blank. ↻ Refresh tries again.');}}})();
@@ -18176,12 +18237,13 @@ function StockSelectionPage(p){
   // session differs.
   var wdlSave=function(force){var E=wdlMem.current;if(!E||!E.d)return;
     var nb=0;Object.keys(E.bars||{}).forEach(function(sy){nb+=Object.keys(E.bars[sy]).length;});
-    var sig=E.d+'|'+JSON.stringify(E.upto||{})+'|'+JSON.stringify(E.done||{})+'|'+nb+'|'+Object.keys(E.tc||{}).length,S=wdlSaved.current;
+    var sig=E.d+'|'+JSON.stringify(E.upto||{})+'|'+JSON.stringify(E.done||{})+'|'+nb+'|'+Object.keys(E.tc||{}).length+'|'+Object.keys(E.has||{}).length,S=wdlSaved.current;
     if(sig===S.sig||(!force&&Date.now()-S.at<120000))return;
     S.at=Date.now();S.sig=sig;try{ssIdbSet('ss_wdl',ssWdlPack(E));}catch(e){}};
   useEffect(function(){var dead=false;
     ssIdbGet('ss_wdl').then(function(P){if(dead)return;
-      try{if(P&&P.v===1&&P.d&&!wdlMem.current.d){wdlMem.current=ssWdlUnpack(P);try{window.__ssWdlRestored={d:P.d,at:P.at,tc:Object.keys(P.tc||{}).length};}catch(e0){}}}catch(e){}
+      // v757: copies of v2 only (v1 copies had no per-name marks and are not used)
+      try{if(P&&P.v===2&&P.d&&!wdlMem.current.d){wdlMem.current=ssWdlUnpack(P);try{window.__ssWdlRestored={d:P.d,at:P.at,tc:Object.keys(P.tc||{}).length};}catch(e0){}}}catch(e){}
       wdlReady.current=true;if(wdlStep.current)wdlStep.current();});
     var onHide=function(){if(document.hidden)wdlSave(true);};var onPh=function(){wdlSave(true);};
     document.addEventListener('visibilitychange',onHide);window.addEventListener('pagehide',onPh);
@@ -18302,13 +18364,15 @@ function StockSelectionPage(p){
     var onVis=function(){if(!document.hidden)chk(false);};document.addEventListener('visibilitychange',onVis);
     return function(){dead=true;clearInterval(iv);document.removeEventListener('visibilitychange',onVis);};},[reload]);
   // the version of each source on screen, in data_freshness's own form (ver): a date, 'date/count', or whole epoch seconds of the newest row
-  var fundTk=React.useMemo(function(){var f={};(lists&&lists.rows||[]).forEach(function(x){if(SS_FUND_TYPES[x.asset_type])f[x.ticker]=1;});return f;},[lists]);
+  var fundTk=React.useMemo(function(){var f={};(lists&&lists.rows||[]).forEach(function(x){if(SS_FUND_TYPES[x.asset_type])f[x.ticker]=1;});
+    extras.forEach(function(t){var m0=mu&&mu.rows&&mu.rows[t];if(m0&&SS_FUND_TYPES[m0.type])f[t]=1;});return f;},[lists,mu,extras]);   // v757: the extras' type
   var maxSec=function(arr){var mx=null;arr.forEach(function(x){var t=x?Date.parse(x):NaN;if(isFinite(t)&&(mx==null||t>mx))mx=t;});return mx==null?null:Math.floor(mx/1000);};
   var pageVer=function(k){
     if(k==='lists')return lists&&!lists.err&&lists.meta?lists.meta.snap||null:null;
     if(k==='shares')return mu&&mu.rows?maxSec(Object.keys(mu.rows).map(function(t){return mu.rows[t].updated_at;})):null;
     if(k==='wholeday'){if(!wdm||!wdm.rows||!wdm.last)return null;var n=0;Object.keys(wdm.rows).forEach(function(t){var a=wdm.rows[t];if(a.length&&a[a.length-1].d===wdm.last)n++;});return wdm.last+'/'+n;}
-    if(k==='usual')return wdu&&wdu.rows?wdu.last||null:null;
+    // v757: 'date/count' once the server gives the count (a refresh that adds a name moves it); the date alone before that
+    if(k==='usual'){if(!wdu||!wdu.rows)return null;var sv=fresh&&fresh.rows&&fresh.rows.usual&&fresh.rows.usual.ver;return String(sv||'').indexOf('/')>=0?(wdu.last||'')+'/'+wdu.n:(wdu.last||null);}
     if(k==='regime')return regm&&regm.meta&&regm.meta.published_at?maxSec([regm.meta.published_at]):null;
     if(k==='yahoo'||k==='tipranks'){if(!anl||!anl.y)return null;var src=k==='yahoo'?anl.y:anl.t;
       return maxSec(tickers.filter(function(t){return !fundTk[t];}).map(function(t){return src[t]&&src[t].fetched;}));}
@@ -18325,7 +18389,7 @@ function StockSelectionPage(p){
     Object.keys(SS_RELOAD).forEach(function(src){var r0=R[src];if(!r0||r0.busy)return;
       if(srvNewer(src)===1&&T[src]!==r0.ver){T[src]=r0.ver;add(SS_RELOAD[src]);}});
     // a load this page could not do is tried again at each check
-    if(lists&&lists.err)add(['lists']);if(hist===false)add(['bars']);if(mu&&mu.err)add(['shares']);
+    if(lists&&lists.err)add(['lists']);if(hist===false||(hist&&hist.__fail&&Object.keys(hist.__fail).length))add(['bars']);if(mu&&mu.err)add(['shares']);
     if(wdm&&wdm.err)add(['wd']);if(wdu&&wdu.err)add(['wdu']);if(regm&&regm.err)add(['regime']);
     if(anl&&anl.err)add(['anl']);if(earn&&earn.err)add(['earn']);if(calErr)add(['cal']);
     // the daily bars: the last finished session in the market calendar must be in them (a session is finished at 8 pm ET); read again
@@ -18414,26 +18478,90 @@ function StockSelectionPage(p){
     setWork(JSON.parse(JSON.stringify(v)));ssLs('ss_view',id);setNameBox(null);setConfirmDel(false);setViewMsg(null);};
   var editCols=function(fn){setWork(function(w){var w2=JSON.parse(JSON.stringify(w));fn(w2);return w2;});setViewMsg(null);};
 
+  // ---- v757: adding to and removing from Other and the Shortlist. A ticker is checked here (format, already there, on the lists for
+  // Other, an inverse fund) and with Alpaca (a US stock or fund, active, not over the counter: the page has data for it); the database
+  // checks the same rules again on every insert (ops.stock_selector_names_check) and its reason is shown when it refuses. ----
+  var nmWrite=async function(method,path,body){
+    try{var x=await ssFetchJson(SB_URL+'/rest/v1/'+path,{method:method,headers:sbH({'Content-Type':'application/json','Prefer':'return=representation'}),body:body?JSON.stringify(body):undefined},10000,true);
+      return x.ok?{ok:true,status:x.status,json:x.json}:{ok:false,status:x.status,msg:(x.json&&x.json.message)||('HTTP '+x.status)};}
+    catch(ex){return {ok:false,msg:(ex&&ex.message)||'no answer'};}};
+  var setOwnRows=function(fn){setNames(function(o){var rows=fn((o&&o.rows)||[]);var v={rows:rows,at:Date.now()};ssLs('ss_names',v);return v;});};
+  var addOwn=async function(k){if(nmBusy)return;var L=SS_OWN[k],seen={},res=[],added=[],left=[];
+    var parts=addTxt.split(/[\s,;]+/).map(ssNormTk).filter(function(t){if(!t||seen[t])return false;seen[t]=1;return true;});
+    if(!parts.length)return;
+    if(parts.length>25){setNmMsg({k:k,res:[{ok:false,msg:'Up to 25 tickers at a time.'}]});return;}
+    setNmBusy(true);setNmMsg(null);
+    var have={};own[k].forEach(function(t){have[t]=1;});var room=L.max-own[k].length;
+    // a ticker refused for good (not a ticker, already there, on the lists, an inverse fund, unknown to Alpaca, ...) leaves the box; one
+    // that could not be checked or saved (no answer), or that did not fit, stays in it to try again
+    for(var i=0;i<parts.length;i++){var t=parts[i],why=null;
+      if(!SS_TK_RE.test(t))why='“'+t+'” is not a ticker (letters, with a share class after a dot, like BRK.B).';
+      else if(have[t])why=t+' is in '+L.label+' already.';
+      else if(k==='other'&&listTk[t]!=null)why=t+' is on the lists already (the '+SS_LISTS[listTk[t]-1].label+' band), so it shows there.';
+      else if(SS_INV_T[t])why=t+' is an inverse fund, and inverse funds are left out of every list.';
+      else if(room<=0){why=t+' was not added: '+L.label+' holds '+L.max+' names, the most it can (remove one first).';left.push(t);}
+      if(why){res.push({ok:false,msg:why});continue;}
+      var A=null,aErr=null;try{A=await alp('/v2/assets/'+encodeURIComponent(t),null,10000);}catch(ex){aErr=(ex&&ex.message)||'no answer';}
+      if(aErr&&/Alpaca 404/.test(aErr)){res.push({ok:false,msg:t+': Alpaca does not know this ticker.'});continue;}
+      if(aErr){res.push({ok:false,msg:t+' was not added: it could not be checked with Alpaca ('+aErr+'); try again.'});left.push(t);continue;}
+      A=A||{};
+      if(A.class!=='us_equity'){res.push({ok:false,msg:t+' is not a US stock or fund ('+(A.class||'unknown')+').'});continue;}
+      if(A.status!=='active'){res.push({ok:false,msg:t+' is not active at Alpaca (delisted or suspended).'});continue;}
+      if(A.exchange==='OTC'){res.push({ok:false,msg:t+' trades over the counter: the page has no data for OTC names.'});continue;}
+      var w=await nmWrite('POST','stock_selector_names',{list:k,ticker:t,name:A.name||null});
+      if(w.ok){room--;have[t]=1;added.push((w.json&&w.json[0])||{list:k,ticker:t,name:A.name||null,added_at:new Date().toISOString()});
+        res.push({ok:true,msg:'Added '+t+(A.name?' ('+A.name+')':'')+'.'});}
+      else if(w.status===409){have[t]=1;res.push({ok:false,msg:t+' is in '+L.label+' already.'});}
+      else{res.push({ok:false,msg:/^Not added/.test(w.msg||'')?w.msg:t+' was not added: the database did not take it ('+(w.msg||'no answer')+'); try again.'});
+        if(!/^Not added/.test(w.msg||''))left.push(t);}}
+    if(added.length)setOwnRows(function(rows){var keep=rows.filter(function(r0){return !added.some(function(a){return a.list===r0.list&&a.ticker===r0.ticker;});});return keep.concat(added);});
+    setNmBusy(false);setNmMsg({k:k,res:res});setAddTxt(left.join(', '));
+    try{window.__ssOwnLast={k:k,res:res,added:added.map(function(a){return a.ticker;})};}catch(e0){}};
+  var removeOwn=async function(k,t){if(nmBusy)return;var row=null;(names&&names.rows||[]).forEach(function(r0){if(r0.list===k&&r0.ticker===t)row=r0;});
+    setNmBusy(true);var w=await nmWrite('DELETE','stock_selector_names?list=eq.'+encodeURIComponent(k)+'&ticker=eq.'+encodeURIComponent(t),null);setNmBusy(false);
+    if(!w.ok){setNmMsg({k:k,err:t+' was not removed: the database did not answer ('+(w.msg||'no answer')+'); try again.'});return;}
+    setOwnRows(function(rows){return rows.filter(function(r0){return !(r0.list===k&&r0.ticker===t);});});
+    setNmMsg({k:k,undo:row||{list:k,ticker:t,name:null,added_at:null}});};
+  var undoRemove=async function(){var u=nmMsg&&nmMsg.undo;if(!u||nmBusy)return;setNmBusy(true);
+    var body={list:u.list,ticker:u.ticker,name:u.name||null};if(u.added_at)body.added_at=u.added_at;
+    var w=await nmWrite('POST','stock_selector_names',body);setNmBusy(false);
+    if(w.ok||w.status===409){var back=(w.json&&w.json[0])||body;setOwnRows(function(rows){return rows.filter(function(r0){return !(r0.list===u.list&&r0.ticker===u.ticker);}).concat([back]).sort(function(a,b){return String(a.added_at||'')<String(b.added_at||'')?-1:1;});});
+      setNmMsg({k:u.list,res:[{ok:true,msg:'Put '+u.ticker+' back.'}]});}
+    else setNmMsg({k:u.list,res:[{ok:false,msg:/^Not added/.test(w.msg||'')?w.msg:u.ticker+' could not be put back ('+(w.msg||'no answer')+'); add it again.'}]});};
+
   // ---- rows ----
-  var allRows=React.useMemo(function(){if(!lists)return {};var top={},base={};
+  var allRows=React.useMemo(function(){if(!lists||!names)return {};var top={},base={};
     lists.rows.forEach(function(x){if(top[x.ticker]==null||x.list_order<top[x.ticker])top[x.ticker]=x.list_order;
       if(!base[x.ticker])base[x.ticker]={ticker:x.ticker,name:x.name,type:x.asset_type,typeL:SS_TYPE[x.asset_type]||x.asset_type,adv20l:x.adv20_notional!=null?+x.adv20_notional:null,trades20l:x.avg20_trades!=null?+x.avg20_trades:null};});
+    // v757: the Other and Shortlist names that are not on the lists: name and type from market_universe_full (the name Alpaca gave when
+    // it was added until that is read); no list snapshot figures
+    var inO={};own.other.forEach(function(t){inO[t]=1;});
+    extras.forEach(function(tk){if(base[tk])return;var m0=mu&&mu.rows&&mu.rows[tk]||null,ty=m0&&m0.type||null;
+      base[tk]={ticker:tk,name:(m0&&m0.name)||own.nm[tk]||null,type:ty,typeL:ty?(SS_TYPE[ty]||ty):null,adv20l:null,trades20l:null,extra:true,xBand:inO[tk]?'Other':'Not on a list'};});
     // v747: the session for Whole-day current session true range, and the page's own result for it (stored rows win inside ssRow)
     var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows),nowE=Date.now();
-    var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=(SS_LISTS[top[tk]-1]||{}).label;
-      out[tk]=ssRow(b,hist===false?false:(hist&&hist[tk]),live[tk],anl?(anl.yErr?false:anl.y[tk]):null,anl?(anl.tErr?false:anl.t[tk]):null,regm?(regm.err?false:(regm.rows[tk]||{})):null,mu?(mu.err?false:mu.rows[tk]):null,cal,
+    var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=b.extra?b.xBand:(SS_LISTS[top[tk]-1]||{}).label;
+      out[tk]=ssRow(b,hist===false||(hist&&hist.__fail&&hist.__fail[tk])?false:(hist&&hist[tk]),live[tk],anl?(anl.yErr?false:anl.y[tk]):null,anl?(anl.tErr?false:anl.t[tk]):null,regm?(regm.err?false:(regm.rows[tk]||{})):null,mu?(mu.err?false:mu.rows[tk]):null,cal,
         wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:(calErr?{calErr:true}:null),
         earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,xErr:!!earn.xErr,now:nowE}:false):null,
         wdu?(wdu.err?false:(wdu.rows[tk]||{n:0})):null);});   // v751: the 12-month usual day
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu]);
+    return out;},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
     lists.rows.forEach(function(x){if(!seen[x.ticker]&&allRows[x.ticker]){seen[x.ticker]=1;out.push(allRows[x.ticker]);}});
     out.sort(function(a,b){return ((b.adv20l||0)-(a.adv20l||0))||(a.ticker<b.ticker?-1:1);});
     return out.map(function(r0,i){return Object.assign({},r0,{rank:i+1});});},[lists,allRows]);
-  var members=React.useMemo(function(){return listO===5?bandRows:bandRows.filter(function(r0){return r0.toplistO===listO;});},[bandRows,listO]);
+  // v757: Other (its names not on the lists; one that has joined them since shows in its band) and the Shortlist (all its names),
+  // ranked like the bands by 20-day average daily $ volume, here each name's own (worked out on this page), biggest first
+  var ownRank=function(arr){var out=arr.map(function(t){return allRows[t];}).filter(Boolean);
+    out.sort(function(a,b){return ((b.adv20||0)-(a.adv20||0))||(a.ticker<b.ticker?-1:1);});
+    return out.map(function(r0,i){return Object.assign({},r0,{rank:i+1});});};
+  var otherShown=own.other.filter(function(t){return listTk[t]==null;}),otherJoined=own.other.filter(function(t){return listTk[t]!=null;});
+  var members=React.useMemo(function(){if(listO===6)return ownRank(otherShown);if(listO===7)return ownRank(own.shortlist);
+    return listO===5?bandRows:bandRows.filter(function(r0){return r0.toplistO===listO;});},[bandRows,listO,allRows,own,listTk]);
+  var ownKey=listO===6?'other':(listO===7?'shortlist':null);
   var view=members;
   if(q.trim()){var Q=q.trim().toUpperCase();view=view.filter(function(r0){return r0.ticker.indexOf(Q)===0||(r0.name||'').toUpperCase().indexOf(Q)>=0;});}
   var srt=work&&work.sort;
@@ -18473,7 +18601,7 @@ function StockSelectionPage(p){
   // ---- summary line for the list on screen (all its names, not the filtered view) ----
   var sumLine=(function(){if(!members.length)return '';var up=0,dn=0;members.forEach(function(r0){if(r0.dayret>0)up++;else if(r0.dayret<0)dn++;});
     var a200=members.filter(function(r0){return r0.vs200!=null;}),ab=a200.filter(function(r0){return r0.vs200>0;}).length;
-    var parts=[members.length+' names'];
+    var parts=[members.length+(members.length===1?' name':' names')];   // v757: an own list can hold one name
     var md=ssMed(members.map(function(r0){return r0.dayret;})),mdd=colDate('lsDate');   // v754: dated (before 9:30 it is the previous session's)
     if(md!=null)parts.push('daily return'+(mdd?' '+ssDay(mdd):'')+': median '+ssSp(md)+' (up '+up+', down '+dn+')');
     // v743: the whole-day figures (was median ATR14 and median true range, regular session)
@@ -18585,8 +18713,8 @@ function StockSelectionPage(p){
   var lsMeta=lists&&lists.meta||{},hm=hist&&hist.__meta;
   // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
   var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
-  var counts={5:bandRows.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg
+  var counts={5:bandRows.length,6:otherShown.length,7:own.shortlist.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
+  var statusLines=['lists','names','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg; v757: names
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
@@ -18595,7 +18723,8 @@ function StockSelectionPage(p){
     </div>
     <div style={{color:C.txtDim,fontSize:10,fontFamily:F,marginBottom:8,lineHeight:1.6,maxWidth:980}}>
       The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn,
-      $1bn–5bn, $500m–1bn), or All, with the columns you choose. Pick columns, put them in order and rename their headers under
+      $1bn–5bn, $500m–1bn), or All, with the columns you choose. <b>Other</b> holds names you add that are not on the lists, worked out the
+      same way; <b>★ Shortlist</b> your picks from anywhere. Pick columns, put them in order and rename their headers under
       <b> Columns</b>; save the set as a view. Prices refresh every 30 s, and the Live line above the table says how fresh they are. Every
       other source is checked every 10 minutes and read again by itself when a newer copy is stored; the data-health line lists each one
       with its date.
@@ -18668,10 +18797,39 @@ function StockSelectionPage(p){
       <div style={btn} onClick={function(){anlForce.current=true;setReload(reload+1);}}>{'↻ Refresh'}</div>
     </div>
 
+    {ownKey&&<div data-testid="ss-own" data-ss-own={ownKey} style={{marginBottom:8,padding:'8px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8,fontFamily:F}}>
+      <div style={{fontSize:9.5,color:C.gold,fontWeight:700,letterSpacing:0.5,marginBottom:2}}>{SS_OWN[ownKey].title.toUpperCase()}</div>
+      <div style={{fontSize:9.5,color:C.txtDim,lineHeight:1.5,marginBottom:6}}>{SS_OWN[ownKey].what}</div>
+      <div data-testid="ss-own-chips" style={{display:'flex',flexWrap:'wrap',gap:5,marginBottom:7}}>
+        {own[ownKey].map(function(t){var lb=listTk[t]!=null?SS_LISTS[listTk[t]-1].label:null,tag=ownKey==='other'?(lb?'on the '+lb+' list now':null):(lb||(own.other.indexOf(t)>=0?'Other':'not on a list'));
+          return <span key={t} data-ss-chip={t} style={{display:'inline-flex',alignItems:'center',gap:5,padding:'3px 4px 3px 8px',borderRadius:5,border:'1px solid '+(ownKey==='other'&&lb?C.gold+'88':C.border),background:C.bg,fontSize:10}}>
+            <b style={{color:C.txtBright}}>{t}</b>{tag?<span style={{fontSize:8.5,color:ownKey==='other'?C.gold:C.txtDim}}>{tag}</span>:null}
+            <span data-ss-chip-x={t} role="button" title={'Remove '+t+' from '+SS_OWN[ownKey].label} onClick={function(){removeOwn(ownKey,t);}}
+              style={{cursor:nmBusy?'default':'pointer',display:'inline-flex',alignItems:'center',justifyContent:'center',width:22,height:22,borderRadius:4,color:C.red,fontSize:13,lineHeight:1,opacity:nmBusy?0.4:1}}>{'×'}</span></span>;})}
+        {!own[ownKey].length&&<span style={{fontSize:9.5,color:C.txtDim}}>{names?'No names yet.':'Loading…'}</span>}
+      </div>
+      <div style={{display:'flex',gap:6,flexWrap:'wrap',alignItems:'center'}}>
+        <input data-testid="ss-own-add" value={addTxt} placeholder={ownKey==='other'?'tickers, e.g. RGTI, SOUN':'tickers, e.g. NVDA, RGTI'} maxLength={300}
+          onChange={function(ev){setAddTxt(ev.target.value);}} onKeyDown={function(ev){if(ev.key==='Enter')addOwn(ownKey);}}
+          style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'6px 8px',fontSize:10,fontFamily:F,width:phone?170:240,minHeight:28,boxSizing:'border-box'}}/>
+        <span data-testid="ss-own-add-btn" role="button" onClick={function(){addOwn(ownKey);}}
+          style={Object.assign({},btn,{color:C.accent,borderColor:C.accent+'66',padding:'6px 12px',opacity:nmBusy?0.5:1,cursor:nmBusy?'default':'pointer'})}>{nmBusy?'Checking…':'Add'}</span>
+        <span style={{fontSize:9,color:C.txtDim}}>{own[ownKey].length+' of '+SS_OWN[ownKey].max+' names'}</span>
+      </div>
+      {nmMsg&&nmMsg.k===ownKey&&<div data-testid="ss-own-msg" style={{marginTop:6,fontSize:9.5,lineHeight:1.55}}>
+        {(nmMsg.res||[]).map(function(x,i){return <div key={i} data-ss-ok={x.ok?'1':'0'} style={{color:x.ok?C.accent:C.red}}>{x.msg}</div>;})}
+        {nmMsg.undo&&<div style={{color:C.txt}}>{'Removed '+nmMsg.undo.ticker+'. '}<span data-testid="ss-own-undo" role="button" onClick={undoRemove} style={{cursor:'pointer',color:C.accent,textDecoration:'underline'}}>Undo</span></div>}
+        {nmMsg.err&&<div style={{color:C.red}}>{nmMsg.err}</div>}</div>}
+      {ownKey==='other'&&otherJoined.length>0&&<div data-testid="ss-own-joined" style={{marginTop:6,fontSize:9.5,color:C.gold,lineHeight:1.5}}>
+        {otherJoined.join(', ')+(otherJoined.length>1?' have':' has')+' joined the four lists since being added and '+(otherJoined.length>1?'show':'shows')+' in '+(otherJoined.length>1?'their bands':'its band')+'; '+(otherJoined.length>1?'they stay':'it stays')+' here and come'+(otherJoined.length>1?'':'s')+' back to this tab if '+(otherJoined.length>1?'they leave':'it leaves')+' the lists.'}</div>}
+      <div style={{fontSize:9,color:C.txtDim,marginTop:6,lineHeight:1.5}}>
+        {'Kept in the database, so every device shows the same names. Prices and every column built on the daily bars appear at once; the stored figures (whole-day ranges and the usual day, Yahoo and TipRanks analysts, earnings dates, share counts) are filled in by the jobs within about an hour of adding a name, then nightly or daily with the rest. Regime labels come from the research lab, which labels its own ADV lists only ($250m and up), so a smaller name has none.'}</div>
+    </div>}
+
     <SsLiveLine live={live} st={liveSt} cal={cal} cs={calS} keys={!!(p.alpKey&&p.alpSecret)} n={tickers.length}/>
     <SsHealthLine rows={healthRows} err={fresh&&fresh.err} ok={!!(fresh&&fresh.rows)} at={fresh&&fresh.at}/>
     <div data-testid="ss-summary" style={{fontSize:10,fontFamily:F,color:C.txt,marginBottom:6,lineHeight:1.5}}>
-      <b style={{color:C.txtBright}}>{listO===5?'All lists':(SS_LISTS[listO-1]||{}).label+' band'}</b>{sumLine?' · '+sumLine:''}</div>
+      <b style={{color:C.txtBright}}>{ownKey?SS_OWN[ownKey].title:(listO===5?'All lists':(SS_LISTS[listO-1]||{}).label+' band')}</b>{sumLine?' · '+sumLine:''}</div>
     {statusLines.map(function(sl,i){return <div key={i} style={{fontSize:9,fontFamily:F,color:/could not|failed/.test(sl)?C.red:C.txtDim,marginBottom:3}}>{sl}</div>;})}
 
     {lists&&work&&<div style={{overflowX:'auto',overflowY:'auto',maxHeight:'72vh',border:'1px solid '+C.border+'55',borderRadius:6}}>
@@ -18706,11 +18864,12 @@ function StockSelectionPage(p){
           {vcols.map(function(c){return cell(r0,c,edge[c.k]);})}
         </tr>;})}</tbody>
       </table></div>}
-    {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{q?'No name on this list matches “'+q+'”.':'No names.'}</div>}
+    {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{q?'No name on this list matches “'+q+'”.':(ownKey?'No names yet: add tickers above.':'No names.')}</div>}
 
     <div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:8,lineHeight:1.7}}>
       {lsOld&&<div data-testid="ss-lists-old" style={{color:C.warn,fontWeight:700}}>{'The lists are the '+lsMeta.snap+' snapshot, over a week old: the Saturday rebuild has not published newer ones.'}</div>}
       {'Lists: snapshot '+(lsMeta.snap||'–')+(lsOld?'':', rebuilt every Saturday')+' (20-day average daily $ volume'+(lsMeta.ws&&lsMeta.we?', window '+lsMeta.ws+' to '+lsMeta.we:'')+'); each tab shows one band, so a name appears only in its own (the lists themselves are nested), All shows every name; inverse ETFs left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
+      {'Other: '+otherShown.length+' name'+(otherShown.length===1?'':'s')+' not on the lists'+(otherJoined.length?' ('+otherJoined.length+' more on the lists now)':'')+'; Shortlist: '+own.shortlist.length+' name'+(own.shortlist.length===1?'':'s')+(names&&names.err?' (this device’s last copy: the database could not be read)':' (kept in the database, the same on every device)')+'.'}<br/>
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+(hm&&hm.cache&&hm.cache.kept?'; kept on this device: this open topped up '+hm.cache.kept+' names from the copy here and read '+(hm.cache.full+hm.cache.redo.length)+' in full':'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Usual day for the × usual columns: '+(wdu?(wdu.err?'could not be loaded ('+wdu.err+')':'median whole-day true range of the last 252 finished sessions, for '+wdu.n+' names, to '+(wdu.last||'–')):'loading')+'. '}

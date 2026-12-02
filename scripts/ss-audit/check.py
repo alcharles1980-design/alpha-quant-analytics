@@ -39,9 +39,18 @@ for x in LS:
     if x['ticker'] in INV_T or INV.search(x['name'] or ''): continue
     band[x['ticker']] = min(band.get(x['ticker'], 9), x['list_order'])
     base.setdefault(x['ticker'], x)
-TK = sorted(band)
+# v757: the page's own lists (cap.js OWN_OTHER / OWN_SHORT play the table): a name off the lists is worked out like a list name, with
+# its name and type from market_universe_full, band 'Other' (in Other) or 'Not on a list', and no list snapshot figures
+OWN = D.get('own') or {}
+EXTRA = sorted({t for k in ('other', 'shortlist') for t in OWN.get(k, []) if t not in band})
+if EXTRA:
+    MX = {x['ticker']: x for x in rest('market_universe_full', {'select': 'ticker,name,type', 'ticker': 'in.(' + ','.join('"%s"' % x for x in EXTRA) + ')'})}
+    for t in EXTRA:
+        m = MX.get(t) or {}
+        base[t] = {'name': m.get('name'), 'asset_type': m.get('type'), 'adv20_notional': None, 'avg20_trades': None, 'xBand': 'Other' if t in OWN.get('other', []) else 'Not on a list'}
+TK = sorted(band) + EXTRA
 LABEL = {1: '$10bn+', 2: '$5bn–10bn', 3: '$1bn–5bn', 4: '$500m–1bn'}
-print('lists: snapshot', LS[0]['snapshot_date'], '| names', len(TK), '| page rows', len(P), '| bands', collections.Counter(band.values()))
+print('lists: snapshot', LS[0]['snapshot_date'], '| names', len(TK), '(of them off the lists: ' + (','.join(EXTRA) or 'none') + ') | page rows', len(P), '| bands', collections.Counter(band.values()))
 
 # ---------------- daily bars, fetched here ----------------
 END = TODAY if NOW_ET.hour < 20 else add(TODAY, 1)
@@ -121,7 +130,7 @@ def etclose_ms(d):
 # ---------------- the expected row ----------------
 def expect(t):
     R = {}; H = HH[t]; nH = len(H['c']); b = base[t]
-    R['toplistO'] = band[t]; R['toplist'] = LABEL[band[t]]; R['name'] = b['name']
+    R['toplistO'] = band.get(t); R['toplist'] = LABEL[band[t]] if t in band else b['xBand']; R['name'] = b['name']
     R['adv20l'] = float(b['adv20_notional']) if b['adv20_notional'] is not None else None
     R['trades20l'] = float(b['avg20_trades']) if b['avg20_trades'] is not None else None
     sn = snaps.get(t) or {}; dB = sn.get('dailyBar'); pB = sn.get('prevDailyBar')

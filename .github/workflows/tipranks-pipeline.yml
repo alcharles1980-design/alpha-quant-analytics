@@ -6,7 +6,14 @@ on:
   # the pre-market scanner. pg_cron job `pipeline-tipranks` now dispatches this workflow at 16:10 UTC Mon-Fri via
   # ops.dispatch_workflow(), and ops.workflow_dispatch_check() alerts if GitHub does not accept it.
   # Do NOT add a `schedule:` back here, or the job runs twice. See CLAUDE.md §8y.
-  workflow_dispatch: {}
+  # v757 (2 Dec 2026): `tickers` (comma-separated) reads TipRanks for just those stocks: the catch-up ops.tracked_fill sends the names
+  # just added to Stock Selection's Other or Shortlist. Empty or ALL = the daily sync (the scheduled dispatch sends no inputs).
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: 'Comma-separated tickers for a catch-up; ALL = the daily sync'
+        required: false
+        default: 'ALL'
 
 concurrency:
   group: pipeline-tipranks
@@ -24,8 +31,10 @@ jobs:
           node-version: '22'
       - run: npm install
       - name: Run tipranks-sync
-        run: node pipeline.js --tipranks-sync --tickers ALL
+        # the input goes through the environment, never into the script text (a value cannot become a command)
+        run: node pipeline.js --tipranks-sync --tickers "${TICKERS:-ALL}"
         env:
+          TICKERS: ${{ inputs.tickers || 'ALL' }}
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}

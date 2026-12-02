@@ -10,8 +10,11 @@ import { run } from "./core.js";
 // Keys are read from app_config with the service-role key the platform provides; none leaves the function:
 //   finnhub_api_key, alpaca_key, alpaca_secret, and dispatch_secret, which callers must send as the x-dispatch-secret header
 //   (the database scheduler reads it in SQL; the public anon key cannot read app_config).
-// Body: {} = run and write.  {dry_run: true} = run, write nothing, return the rows.  {tickers: [...]} = only these stocks
-// (dry run only).  {now: ISO} = pretend it is that moment (dry run only, for tests).
+// Body: {} = run and write.  {dry_run: true} = run, write nothing, return the rows.  {tickers: [...]} = only these stocks (v757:
+// in a real run too: the catch-up ops.tracked_fill sends the names just added to Stock Selection).  {now: ISO} = pretend it is that
+// moment (dry run only, for tests).
+// v757 (2 Dec 2026): the stocks are every stock Stock Selection shows (public.stock_selection_names: the four ADV lists plus its
+// Other and Shortlist names), not the lists alone.
 // Writes: earnings_crosscheck (one upsert, every row the same keys), pipeline_status (mode earnings-crosscheck), integrity_log
 // (check 'earnings dates cross-check': OK or WARN), and a phone push (ops_push) when a stock needs a look.
 
@@ -82,10 +85,15 @@ Deno.serve(async (req) => {
   const runId = "earnings-crosscheck-" + new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
   if (!dry) await status(runId, { status: "running", progress_pct: 0, message: "Reading the lists and the stored dates..." }, true);
   try {
-    // the list stocks (funds have no earnings), the SEC rows, Yahoo's rows and the previous check
-    const lists = await readAll("segmented_lists?select=ticker,asset_type,name");
+    // every stock on Stock Selection (funds have no earnings), the SEC rows, Yahoo's rows and the previous check
+    const lists = await readAll("stock_selection_names?select=ticker,asset_type,name");
     let tickers = [...new Set(lists.filter((x) => !FUND.has(String(x.asset_type || "").toUpperCase())).map((x) => x.ticker))].sort();
-    if (dry && Array.isArray(body.tickers) && body.tickers.length) tickers = tickers.filter((t) => body.tickers!.includes(t));
+    const only = Array.isArray(body.tickers) && body.tickers.length ? body.tickers.map((t) => String(t).trim().toUpperCase()) : null;
+    if (only) tickers = tickers.filter((t) => only.includes(t));
+    if (only && !tickers.length) {   // the names were removed from the page meanwhile: nothing to check
+      if (!dry) await status(runId, { status: "complete", progress_pct: 100, message: `Earnings dates cross-check (catch-up): none of ${only.join(" ")} is on Stock Selection now` }, false);
+      return json(200, { ok: true, skipped: "none of these names is on Stock Selection" });
+    }
     if (!tickers.length) throw new Error("no list stocks");
     const names: Record<string, string> = {};
     for (const x of lists) if (x.name && !names[x.ticker]) names[x.ticker] = x.name;
@@ -97,7 +105,7 @@ Deno.serve(async (req) => {
 
     const res = await run({ fetch, fhKey: keys.finnhub_api_key, alpKey: keys.alpaca_key, alpSecret: keys.alpaca_secret, nowMs, tickers, names, E, Y, prev });
     const s = res.summary;
-    const msg = `Earnings dates cross-check: ${s.stocks} stocks · last ${JSON.stringify(s.last)} · next ${JSON.stringify(s.next)} · ` +
+    const msg = `Earnings dates cross-check${only ? " (catch-up for names just added)" : ""}: ${s.stocks} stocks · last ${JSON.stringify(s.last)} · next ${JSON.stringify(s.next)} · ` +
       `Finnhub ${s.finnhub.calls} calls (history from ${s.finnhub.history_from}${s.finnhub.cut_days.length ? ", CUT days " + s.finnhub.cut_days.join(" ") : ""}) · ` +
       `news ${s.news.scanned} stocks, ${s.news.announcements} announcements (${s.news.filled_missing} filled a missing Yahoo date${s.news.company_differs.length ? "; the company differs: " + s.news.company_differs.join(" ") : ""})` +
       (s.news.failed.length ? ` · news NOT read for ${s.news.failed.join(" ")}` : "") + ` · ${s.alerts.length} to look at`;

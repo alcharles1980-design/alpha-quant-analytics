@@ -16,7 +16,8 @@
 // earn_next_start / earn_next_end (Yahoo's next report date, or its window when estimated),
 // earn_next_est (isEarningsDateEstimate) and earn_call_at (earningsCallDate). From the v7 quote
 // endpoint, 50 symbols a request: q_earn_ts (earningsTimestamp), q_earn_start / q_earn_end,
-// q_earn_est. The universe always includes the ADV-list stocks (segmented_lists), whatever the
+// q_earn_est. The universe always includes the ADV-list stocks (v757: and Stock Selection's Other and Shortlist names,
+// stock_selection_names), whatever the
 // chop scan holds, and class shares are asked for with a dash (BRK.B -> BRK-B) but stored as listed.
 //
 // Exports runYahooRatings(deps). deps: { SB_URL, sbHeaders, sbUpsert,
@@ -202,6 +203,7 @@ async function runYahooRatings(deps, opts) {
   }
   // v748: the ADV-list stocks always, whatever the chop scan holds (a partial chop scan on 27 Nov 2026 left
   // NU, STM and SKHY out of three daily runs). Funds have no analysts or earnings.
+  // v757: every stock Stock Selection shows: the lists plus its Other and Shortlist names (stock_selection_names).
   var listAdded = 0, listErr = null;
   if (!explicitTickers) {
     try {
@@ -209,7 +211,7 @@ async function runYahooRatings(deps, opts) {
       tickers.forEach(function (x) { have[x] = 1; });
       for (var lo = 0; lo < 10000; lo += 1000) {
         var lh = sbHeaders(); lh['Range-Unit'] = 'items'; lh['Range'] = lo + '-' + (lo + 999);
-        var lr = await fetch(SB_URL + '/rest/v1/segmented_lists?select=ticker,asset_type', { headers: lh });
+        var lr = await fetch(SB_URL + '/rest/v1/stock_selection_names?select=ticker,asset_type', { headers: lh });
         if (!lr.ok) { listErr = 'HTTP ' + lr.status; break; }
         var lrows = await lr.json();
         lrows.forEach(function (x) { if (!FUND_TYPES[String(x.asset_type || '').toUpperCase()] && !have[x.ticker]) { have[x.ticker] = 1; tickers.push(x.ticker); listAdded++; } });

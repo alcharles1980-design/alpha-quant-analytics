@@ -9,6 +9,34 @@ trust `git log` over it.
 
 ---
 
+## Status: IN FLIGHT — Dec 2 2026 (v757 Other and ★ Shortlist on Stock Selection) — on branch `wip/v757-own-lists`, NOT on main
+
+**Asked** (Albert, 2 Dec 03:12 ET): a list of names that are not on the four lists, added and removed from the page, with every column
+worked out as for list names ("Other shortlisted stocks"); and a separate Shortlist of preferred names (any name).
+**Built** (all on the branch; main is still v756 and must stay so until the database step is applied, because the jobs on the branch
+read the new view):
+- Table `stock_selector_names` (list 'other' | 'shortlist', ticker, name, added_at; anon read / insert / delete), trigger
+  `ops.stock_selector_names_check` (BRK-B → BRK.B, format, inverse funds, Other refuses list names, 100 a list), view
+  `stock_selection_names` (list names + names off the lists, every job reads it), `ops.tracked_fill` every 15 min (job `tracked-fill`,
+  minutes 13, 28, 43, 58): whole-day ranges, the usual day, Yahoo, SEC, TipRanks and the cross-check for a name just added, once per name
+  per 20 h. SQL: `docs/sql/2026-12-02-stock-selection-own-lists-v757.sql` (PART A1, A2 before the push; PART B with it), revert beside it.
+- Jobs: `wholeday.py`, `yahoo_ratings.js`, `earnings_edgar.js`, `pipeline.js` (sector-refresh Step 4b, TipRanks subset mode),
+  `earnings-crosscheck` Edge Function (subset; deploy after the database step), `tipranks-pipeline.yml` (input `tickers`).
+- Page: tabs Other (6) and ★ Shortlist (7); add with the page's checks, then Alpaca's asset check (active US equity, not OTC), then the
+  database's own check; remove with Undo; only the new names' daily bars are read; the whole day so far of a name added mid-session is
+  read from 4 am; the names table read every 10 minutes and when shown again; the device copy if the table fails.
+**Measured (build at the live origin, the table played by the test, no database writes):**
+- `own.js` 1280 and 390 px: all checks passed (refusals, adds, rows, only new bars read, band rows kept, remove / Undo, reopen, table failing).
+- Independent recompute with 5 names off the lists (AFRM, RGTI, BBW, BF.B, JEPI) + 336 list names: 64,662 values, 0 mismatches except
+  the 5 live whole-day values, which equal the night job's own `compute_session` exactly (control: raw extremes flag 2).
+- `fmtcheck.py` on the Shortlist tab: 522 cells, 0 mismatches, links 6/6. `unit.js` 55/55. `reg.js` 1280 vs deployed v756: 0 cell
+  differences (before two small text edits: "1 name", the fund market-cap note).
+**Blocked:** the database step. The connector's approval prompt for PART A1 timed out unanswered (nothing applied, checked); Albert was
+asked to reply "go ahead". Do not re-send it or work around it before he does.
+**Then:** apply A1, A2 (check `data_freshness` unchanged: md5 at p_now '2026-12-02 08:40:00+00' = 70c2963e85bbd15d0beebb3fdbc0cfbf),
+test the trigger and RLS as anon over REST, `ops.tracked_fill(now(), false)`; merge the branch to main and push; apply PART B; deploy
+`earnings-crosscheck`; live test with a real name (add, watch the catch-up fill it, remove); §9 v757 entry, §8y and §10a rows.
+
 ## Status: SHIPPED, watch items — Dec 2 2026 (v756 live prices and data freshness)
 
 v756 shipped (CLAUDE.md §9 v756): the Live line and the data-health line on Stock Selection, `data_freshness()`, pg_cron job 97

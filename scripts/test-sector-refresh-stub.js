@@ -8,6 +8,8 @@
 // shares; GGG (list fund) shares 3,000,000 and size 3,000,000 × 20; HHH (list fund, no Polygon count) left alone; status
 // complete. Positive control: the pre-fix pipeline.js refuses the price batch and still reports "complete".
 // STUB_REFUSE_FUNDS=1 refuses any batch holding GGG: the fixed job must then end with status error and the count.
+// v757: the funds come from stock_selection_names: III (a fund in Other) is asked in Step 4b, XUN (type not known) is not;
+// the log line reads "List funds: 1/3 share counts refreshed, 2 without a count".
 const fs = require('fs');
 const OUT = process.env.STUB_OUT;
 const accepted = [], refused = [], progress = [], polyDetail = [];
@@ -42,8 +44,10 @@ global.fetch = async function (url, opts) {
     return resp(200, { results: DETAIL[tk] || {} });
   }
   if (url.includes('/rest/v1/pipeline_status')) { if (method === 'POST' || method === 'PATCH') progress.push(body); return resp(200, []); }
-  if (url.includes('/rest/v1/segmented_lists')) return resp(200, [{ ticker: 'AAA', asset_type: 'CS' }, { ticker: 'GGG', asset_type: 'ETF' },
-    { ticker: 'GGG', asset_type: 'ETF' }, { ticker: 'HHH', asset_type: 'ETF' }]);
+  // v757: every name Stock Selection shows (stock_selection_names, one row a name): III = a fund in Other (no Polygon count), XUN = an
+  // Other name whose type is not known yet (left to Step 5: never asked in Step 4b)
+  if (url.includes('/rest/v1/stock_selection_names')) return resp(200, [{ ticker: 'AAA', asset_type: 'CS' }, { ticker: 'GGG', asset_type: 'ETF' },
+    { ticker: 'HHH', asset_type: 'ETF' }, { ticker: 'III', asset_type: 'ETF' }, { ticker: 'XUN', asset_type: null }]);
   if (url.includes('/rest/v1/market_universe_full')) {
     if (method === 'GET') { const off = +(new URL(url).searchParams.get('offset') || 0); return resp(200, off ? [] : UNIVERSE); }
     if (process.env.STUB_REFUSE_FUNDS && body.some(o => o.ticker === 'GGG')) { refused.push(...body.map(o => o.ticker)); return resp(500, { message: 'stub refusal' }); }
