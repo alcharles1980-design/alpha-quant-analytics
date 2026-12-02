@@ -30,7 +30,12 @@ read the new view):
 - Independent recompute with 5 names off the lists (AFRM, RGTI, BBW, BF.B, JEPI) + 336 list names: 64,662 values, 0 mismatches except
   the 5 live whole-day values, which equal the night job's own `compute_session` exactly (control: raw extremes flag 2).
 - `fmtcheck.py` on the Shortlist tab: 522 cells, 0 mismatches, links 6/6. `unit.js` 55/55. `reg.js` 1280 vs deployed v756: 0 cell
-  differences (before two small text edits: "1 name", the fund market-cap note).
+  differences (before two small text edits: "1 name", the fund market-cap note). `dev.js` 9 devices, 0 failures (the laptop and desktop
+  sizes re-run after the ninth freeze stopped the first run). `forced.js usualver` (new) 6/6; deployed v756 fails 2 (reads the usual day
+  again for an unchanged date/count version and shows it amber), so PART B must ship with the app, not before.
+- SQL: every statement and function body parses (pglast); every column the functions name exists (information_schema, read only);
+  `ops.dispatch_workflow` returns bigint. The three steps ready in the scratchpad (`v757/partA1.sql`, `partA2.sql`, `partB.sql`).
+  Re-take the `data_freshness` md5 at the fixed p_now just before A2 (tables move), then again after it.
 **Blocked:** the database step. The connector's approval prompt for PART A1 timed out unanswered (nothing applied, checked); Albert was
 asked to reply "go ahead". Do not re-send it or work around it before he does.
 **Then:** apply A1, A2 (check `data_freshness` unchanged: md5 at p_now '2026-12-02 08:40:00+00' = 70c2963e85bbd15d0beebb3fdbc0cfbf),
