@@ -9,38 +9,19 @@ trust `git log` over it.
 
 ---
 
-## Status: IN FLIGHT — Dec 2 2026 (v757 Other and ★ Shortlist on Stock Selection) — on branch `wip/v757-own-lists`, NOT on main
+## Status: RELEASING — Dec 2 2026 (v757 Other and ★ Shortlist on Stock Selection)
 
 **Asked** (Albert, 2 Dec 03:12 ET): a list of names that are not on the four lists, added and removed from the page, with every column
-worked out as for list names ("Other shortlisted stocks"); and a separate Shortlist of preferred names (any name).
-**Built** (all on the branch; main is still v756 and must stay so until the database step is applied, because the jobs on the branch
-read the new view):
-- Table `stock_selector_names` (list 'other' | 'shortlist', ticker, name, added_at; anon read / insert / delete), trigger
-  `ops.stock_selector_names_check` (BRK-B → BRK.B, format, inverse funds, Other refuses list names, 100 a list), view
-  `stock_selection_names` (list names + names off the lists, every job reads it), `ops.tracked_fill` every 15 min (job `tracked-fill`,
-  minutes 13, 28, 43, 58): whole-day ranges, the usual day, Yahoo, SEC, TipRanks and the cross-check for a name just added, once per name
-  per 20 h. SQL: `docs/sql/2026-12-02-stock-selection-own-lists-v757.sql` (PART A1, A2 before the push; PART B with it), revert beside it.
-- Jobs: `wholeday.py`, `yahoo_ratings.js`, `earnings_edgar.js`, `pipeline.js` (sector-refresh Step 4b, TipRanks subset mode),
-  `earnings-crosscheck` Edge Function (subset; deploy after the database step), `tipranks-pipeline.yml` (input `tickers`).
-- Page: tabs Other (6) and ★ Shortlist (7); add with the page's checks, then Alpaca's asset check (active US equity, not OTC), then the
-  database's own check; remove with Undo; only the new names' daily bars are read; the whole day so far of a name added mid-session is
-  read from 4 am; the names table read every 10 minutes and when shown again; the device copy if the table fails.
-**Measured (build at the live origin, the table played by the test, no database writes):**
-- `own.js` 1280 and 390 px: all checks passed (refusals, adds, rows, only new bars read, band rows kept, remove / Undo, reopen, table failing).
-- Independent recompute with 5 names off the lists (AFRM, RGTI, BBW, BF.B, JEPI) + 336 list names: 64,662 values, 0 mismatches except
-  the 5 live whole-day values, which equal the night job's own `compute_session` exactly (control: raw extremes flag 2).
-- `fmtcheck.py` on the Shortlist tab: 522 cells, 0 mismatches, links 6/6. `unit.js` 55/55. `reg.js` 1280 vs deployed v756: 0 cell
-  differences (before two small text edits: "1 name", the fund market-cap note). `dev.js` 9 devices, 0 failures (the laptop and desktop
-  sizes re-run after the ninth freeze stopped the first run). `forced.js usualver` (new) 6/6; deployed v756 fails 2 (reads the usual day
-  again for an unchanged date/count version and shows it amber), so PART B must ship with the app, not before.
-- SQL: every statement and function body parses (pglast); every column the functions name exists (information_schema, read only);
-  `ops.dispatch_workflow` returns bigint. The three steps ready in the scratchpad (`v757/partA1.sql`, `partA2.sql`, `partB.sql`).
-  Re-take the `data_freshness` md5 at the fixed p_now just before A2 (tables move), then again after it.
-**Blocked:** the database step. The connector's approval prompt for PART A1 timed out unanswered (nothing applied, checked); Albert was
-asked to reply "go ahead". Do not re-send it or work around it before he does.
-**Then:** apply A1, A2 (check `data_freshness` unchanged: md5 at p_now '2026-12-02 08:40:00+00' = 70c2963e85bbd15d0beebb3fdbc0cfbf),
-test the trigger and RLS as anon over REST, `ops.tracked_fill(now(), false)`; merge the branch to main and push; apply PART B; deploy
-`earnings-crosscheck`; live test with a real name (add, watch the catch-up fill it, remove); §9 v757 entry, §8y and §10a rows.
+worked out as for list names ("Other shortlisted stocks"); and a separate Shortlist of preferred names (any name). Built and tested
+(CLAUDE.md §9 v757). Albert said "go ahead" to the database step at 04:50 ET.
+**Done:** PART A1 (table, trigger, view, `ops.tracked_fill`) and A2 (`data_freshness` over the view; md5 at a fixed moment identical before
+and after) applied 04:5x ET; trigger and RLS tested as anon over REST, test rows removed (table empty); the branch merged to main.
+**Next, in order:** PART B (usual-day version `date/count`, SEC and cross-check freshness over the page's names, the `tracked-fill` cron)
+right after the push; deploy the `earnings-crosscheck` Edge Function (index.ts, core.js, ssearn.js; verify_jwt off); live test: add BBW to
+Other through the deployed page, watch `ops.tracked_fill` start whole-day, usual, Yahoo, SEC, TipRanks and the cross-check for it
+(`select * from ops.tracked_fill_log order by id desc`), check the page shows them, then remove it; fill the "Live" line of §9 v757.
+**If this session is lost:** `select * from cron.job where jobname = 'tracked-fill'` says whether PART B went in; the SQL is
+`docs/sql/2026-12-02-stock-selection-own-lists-v757.sql` from the `PART B (with the app)` marker; revert beside it.
 
 ## Status: SHIPPED, watch items — Dec 2 2026 (v756 live prices and data freshness)
 

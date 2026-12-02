@@ -83,6 +83,7 @@ create or replace view public.stock_selection_names with (security_invoker = tru
     left join public.market_universe_full m on m.ticker = x.ticker
    where not exists (select 1 from l where l.ticker = x.ticker);
 comment on view public.stock_selection_names is 'v757: every name Stock Selection shows (the four ADV lists, then its Other and Shortlist names not on them), one row each. Read by the whole-day, Yahoo, TipRanks, SEC, cross-check and sector-refresh jobs.';
+revoke all on public.stock_selection_names from anon, authenticated;   -- Supabase's default grants give a new view every privilege
 grant select on public.stock_selection_names to anon, authenticated, service_role;
 
 -- the catch-up: what it started, so a source starts at most once per name in 20 hours
@@ -438,7 +439,10 @@ end $$;
 -- ======================================== PART B (with the app) ========================================
 
 -- data_freshness: the usual day's version is 'date/count', so a refresh that adds a name (the catch-up) is read again by the page
--- (v757 reads either form). Then the catch-up every 15 minutes, at minutes no other job uses every hour.
+-- (v757 reads either form). SEC and the cross-check are judged over the page's names only, as share counts, Yahoo and TipRanks
+-- are since A2: a name removed (or gone from the lists at a Saturday rebuild) keeps a row that nothing refreshes, and enough of
+-- those would read as a half-finished run. Then the catch-up every 15 minutes, clear of :00 and the */3, */5 and */10 jobs (28 and
+-- 58 share the minute with the light */2 level scan overnight).
 create or replace function public.data_freshness(p_now timestamptz default now())
 returns table(src text, label text, page boolean, sort int, state text, level text, as_of text, ver text, busy boolean,
               expect text, due_at timestamptz, note text, rerun text, schedule text, checked_at timestamptz)
@@ -530,7 +534,8 @@ begin
     elsif r.src = 'earnings' then
       slot := greatest(ops.last_slot(p_now - interval '30 minutes', time '09:17', array[1,2,3,4,5], ET),
                        ops.last_slot(p_now - interval '30 minutes', time '18:17', array[1,2,3,4,5], ET));
-      select count(*), count(*) filter (where e.checked_at >= slot - interval '2 minutes'), max(e.checked_at) into n_have, n, lat_t from cached_earnings e;
+      select count(*), count(*) filter (where e.checked_at >= slot - interval '2 minutes'), max(e.checked_at) into n_have, n, lat_t from cached_earnings e
+       where exists (select 1 from stock_selection_names l where replace(l.ticker, '.', '-') = replace(e.ticker, '.', '-'));   -- v757: names on the page only (a name removed or gone from the lists keeps a row nothing refreshes)
       v_ver := floor(extract(epoch from lat_t))::bigint::text; v_asof := ops.et_fmt(lat_t); v_exp := slot::text; v_due := slot + interval '30 minutes';
       if n = 0 then v_state := 'late';
         v_note := 'the SEC read due by ' || ops.et_fmt(v_due) || ' has not run';
@@ -539,7 +544,8 @@ begin
 
     elsif r.src = 'crosscheck' then
       slot := ops.last_slot(p_now - interval '30 minutes', time '16:47', array[1,3,5], 'UTC');
-      select count(*), count(*) filter (where x.checked_at >= slot - interval '2 minutes'), max(x.checked_at) into n_have, n, lat_t from earnings_crosscheck x;
+      select count(*), count(*) filter (where x.checked_at >= slot - interval '2 minutes'), max(x.checked_at) into n_have, n, lat_t from earnings_crosscheck x
+       where exists (select 1 from stock_selection_names l where l.ticker = x.ticker);   -- v757: names on the page only (as for SEC)
       v_ver := floor(extract(epoch from lat_t))::bigint::text; v_asof := ops.et_fmt(lat_t); v_exp := slot::text; v_due := slot + interval '30 minutes';
       if n = 0 then v_state := 'late';
         v_note := 'the cross-check due by ' || ops.et_fmt(v_due) || ' has not run';
