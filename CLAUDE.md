@@ -1859,7 +1859,18 @@ tests, no database writes):
 - **PART B** (with the push): the usual day's version `date/count`; SEC and the cross-check judged over the page's names too (found
   while testing: neither job deletes, so a removed name, or one gone from the lists at a Saturday rebuild, keeps a row nothing
   refreshes; 14 such rows of 255 would have read as a half-finished run, re-run it, failed and pushed); the cron.
-- **Live**: to follow (the deploy, PART B, the cross-check function, a real name added through the page and filled by the catch-up).
+- **Live**, deployed v757 (commit `94fd53d`, live 1 min after the push; prod-check all green, the live app file = the tested build
+  `2cdbd0decff6`). PART B at 10:02 UTC (job 98 `tracked-fill`; `data_freshness` at a fixed moment identical to before apart from the
+  usual day's version form, md5 checked); `earnings-crosscheck` v3 (a dry run read the view: AAPL checked, a name not on the page
+  skipped). **BBW added to Other and NVDA to the Shortlist through the deployed page** (phone size; only the two inserts written, 0 page
+  errors): BBW worked out at once (Last $26.82, 20-day $ volume $10.8m, market cap $330.4m, 12-month return −49.5%). The 10:13 UTC
+  catch-up started whole-day, Yahoo, SEC and TipRanks for BBW: 4 GitHub runs, all green (Yahoo 1 of 1, SEC 1 of 1 with an Item 2.02
+  8-K, TipRanks 1 of 1, whole-day 260 sessions from 18 Nov 2025 in about 2½ minutes, 1,208 Alpaca requests, tape check misses 0); the
+  10:28 run refreshed the usual day (BBW 4.49% over 252 sessions; cache 337 names) and ran the cross-check for BBW (last report 27 Aug,
+  next 3 Dec as the company announced; 0 to look at). Reopened: every BBW column filled (whole-day ATR20 6.07%, last session × usual
+  1.15x, back and forth 5.08, close → high 2.48%, Yahoo Strong Buy from 3 ratings, target $45; earnings 27 Aug / 3 Dec), apart from the
+  regime label (the research lab labels only its own lists; the note says so). Found: TipRanks lists BBW with no ratings over the last
+  3 months and no target, and the page showed its placeholder rating as "Hold" with blank, unexplained count cells (v758).
 
 FULL SWEEP: app_v756 → app_v757, banner v757, package.json 7.5.7 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
