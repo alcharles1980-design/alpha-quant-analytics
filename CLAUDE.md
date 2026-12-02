@@ -1868,6 +1868,12 @@ reason if it fails it's flagged and it retries." Twelve decisions were listed; a
 - One probe mistake each in `health`, `newer`, `retryload` and `barsmissing` on the first round, all the probe's: rows read while the
   line had folded itself (all green) or before the daily bars had loaded, request counts read while a reload was half done, and a second
   bars read that came from the device copy (7, not 14). Fixed in `forced.js`, re-run: 0 failures.
+- **Live**, deployed v756 (commit `7b8fe65`, live 1 min after the push): `prod-check.sh` all green (app file 200 with `immutable`,
+  `version.json` names it, all 14 sources current); the live app file carries the tested build's hash (`4d3b213d2661`), so it is the
+  file tested above, byte for byte. Phone-sized open at 02:38 ET (`live756.js`): Live green "Live · 02:38:37 ET · updated 9 s ago",
+  "All data current", no update bar, 12 requests a pull (Blue Ocean hours), 336 rows, no sideways scroll, 0 page errors; the app file
+  839 KB over the network. A second open in the same browser profile: the app file from the disk cache (0 bytes), table in 5.1 s, 0
+  errors. The db-watchdog still armed after the deploy (`armed: true`, `keyOk: true`).
 
 FULL SWEEP: app_v755 → app_v756, banner v756, package.json 7.5.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
