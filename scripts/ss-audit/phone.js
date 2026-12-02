@@ -1,7 +1,7 @@
 // Audit: the page's controls on a phone (320 and 390 px, touch): the view bar, the column chooser open, the definitions open, the
 // Save as new name box. Each must fit the screen (no sideways page scroll, every button inside the viewport and at least 24 px tall
 // to tap), and a screenshot of each is saved. Supabase writes blocked (nothing is saved). node phone.js [dist]
-const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
+const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const USE_DIST = process.argv[2] === 'dist';
 const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fails.push(m); console.log('FAIL', m); } else if (process.env.V) console.log('ok  ', m); };
 (async () => {
@@ -9,9 +9,9 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
     const br = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
     const ctx = await br.newContext({ viewport: { width: W, height: W === 320 ? 568 : 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e)));
-    if (USE_DIST) await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+    if (USE_DIST) await serveDist(page);
     await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual)\b/.test(q.url())) return r.continue(); return r.abort(); });
+      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue(); return r.abort(); });
     await page.addInitScript(() => { try { ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} });
     await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
     await page.evaluate(() => { window.location.hash = '#stockselection'; });

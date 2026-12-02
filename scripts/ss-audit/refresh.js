@@ -1,14 +1,14 @@
 // v754: what one click on Refresh reads, counted per source over 45 s (the analysts were never read again in v753: the lists reload
 // built a new ticker array, every load started twice, and the analysts' second start took the 6-hour device copy). node refresh.js [dist]
-const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
+const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const USE_DIST = process.argv[2] === 'dist';
 (async () => {
   const br = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); const page = await ctx.newPage(); const req = [];
   page.on('request', q => req.push({ u: q.url(), p: q.headers()['x-alpaca-path'] || '', t: Date.now() }));
-  if (USE_DIST) await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+  if (USE_DIST) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual)\b/.test(q.url())) return r.continue(); return r.abort(); });
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue(); return r.abort(); });
   await page.addInitScript(() => { try { localStorage.setItem('ss_list', '5'); } catch (e) {} });
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
   await page.evaluate(() => { window.location.hash = '#stockselection'; });

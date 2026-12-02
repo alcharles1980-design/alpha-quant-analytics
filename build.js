@@ -1,6 +1,7 @@
 const babel = require('@babel/core');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const files = fs.readdirSync(__dirname).filter(f => f.match(/^app_v\d+\.jsx$/));
 if (!files.length) { console.error('No app_v*.jsx found!'); process.exit(1); }
@@ -25,7 +26,16 @@ new Intl.DateTimeFormat('en-US', {
 }).formatToParts(now).forEach(p => { tsParts[p.type] = p.value; });
 const buildTS = `${tsParts.month} ${tsParts.day}, ${tsParts.year} ` +
   `${tsParts.hour}:${tsParts.minute} ${tsParts.dayPeriod} ${tsParts.timeZoneName}`;
-const finalCode = 'var BUILD_TS="v755 | Built: ' + buildTS + '";\n' + result.code;
+// v756: the app is a separate file named by its content, dist/assets/app.<hash>.js, served with a one-year immutable cache (dist/_headers):
+// a reopen downloads only the page below (a few KB) unless the app changed. Before, every open downloaded the whole 3.7 MB page (870 KB
+// with brotli): Cloudflare serves HTML with no ETag, so the browser could not even revalidate it. The build banner stays in the page,
+// so the hash depends on the code alone; dist/version.json lets an open page see that a newer version is live (the app shows
+// "Newer version: tap to update").
+const appJs = '/* Alpha Quant Analytics, ' + srcFile + ' */\nwindow.__aqaMain=function(){\n' + result.code + '\n};\n';
+try { new Function(appJs); } catch (e) { console.error('SYNTAX ERROR (wrapped app):', e.message); process.exit(1); }
+const hash = crypto.createHash('sha256').update(appJs).digest('hex').slice(0, 12);
+const appName = 'app.' + hash + '.js';
+const banner = 'var BUILD_TS="v756 | Built: ' + buildTS + '";var AQA_BUILD="' + hash + '";';
 
 const html = `<!DOCTYPE html>
 <html lang="en">
@@ -64,20 +74,39 @@ button:active{transform:scale(0.93)!important;opacity:0.6!important;}
 // evaluating, and onload fired anyway -- so the fallback never ran and the app booted chartless
 // with only a console error. Check whether the global actually MATERIALISED, not merely that the
 // request succeeded. Same class as verifying delivered == expected after a fetch.
+${banner}
 var rechartsReady=function(){return typeof Recharts!=="undefined"&&Recharts&&Recharts.AreaChart;};
+var aqaRec=false,aqaApp=false,aqaRan=false;
+function aqaFail(t){var r=document.getElementById("root");r.style.cssText="color:#ff5c3a;padding:20px;font-family:monospace";r.textContent=t;}
+// the app starts once both Recharts (or its fallback, or neither) and the app file have loaded
+function go(){if(aqaRan||!aqaRec||!aqaApp)return;aqaRan=true;try{window.__aqaMain();}catch(e){aqaFail("Error: "+e.message);}}
 var rs=document.createElement("script");rs.src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js";rs.crossOrigin="anonymous";
-rs.onload=function(){if(rechartsReady()){go();return;}loadFallback();};
+rs.onload=function(){if(rechartsReady()){aqaRec=true;go();return;}loadFallback();};
 rs.onerror=function(){loadFallback();};
-function loadFallback(){var s2=document.createElement("script");s2.src="https://unpkg.com/recharts@2.7.3/umd/Recharts.js";s2.crossOrigin="anonymous";s2.onload=function(){go();};s2.onerror=function(){go();};document.head.appendChild(s2);}
+function loadFallback(){var s2=document.createElement("script");s2.src="https://unpkg.com/recharts@2.7.3/umd/Recharts.js";s2.crossOrigin="anonymous";s2.onload=function(){aqaRec=true;go();};s2.onerror=function(){aqaRec=true;go();};document.head.appendChild(s2);}
 document.head.appendChild(rs);
-function go(){try{
-${finalCode}
-}catch(e){document.getElementById("root").style.cssText="color:#ff5c3a;padding:20px;font-family:monospace";document.getElementById("root").textContent="Error: "+e.message;}}
+// the app file, tried once more 1.5 s after a failed load
+function aqaLoad(n){var s=document.createElement("script");s.src="/assets/${appName}"+(n?"?r="+n:"");
+  s.onload=function(){if(typeof window.__aqaMain==="function"){aqaApp=true;go();}else if(!n)aqaLoad(1);else aqaFail("The app did not start. Reload the page.");};
+  s.onerror=function(){if(!n)setTimeout(function(){aqaLoad(1);},1500);else aqaFail("The app could not be loaded (no answer from the server). Reload the page.");};
+  document.head.appendChild(s);}
+aqaLoad(0);
 </script>
 </body>
 </html>`;
 
-const distDir = path.join(__dirname, 'dist');
+const distDir = path.join(__dirname, 'dist'), assetDir = path.join(distDir, 'assets');
 if (!fs.existsSync(distDir)) fs.mkdirSync(distDir);
+if (!fs.existsSync(assetDir)) fs.mkdirSync(assetDir);
+// only this build's app file: an old one left behind would be deployed too (a page cached before the deploy asks for its own hash; a
+// browser that kept it has it already, and one that did not reloads the new page)
+fs.readdirSync(assetDir).filter(f => /^app\.[0-9a-f]+\.js$/.test(f) && f !== appName).forEach(f => fs.unlinkSync(path.join(assetDir, f)));
+fs.writeFileSync(path.join(assetDir, appName), appJs);
 fs.writeFileSync(path.join(distDir, 'index.html'), html);
-console.log('Build complete:', srcFile, '→ dist/index.html (' + html.length + ' bytes)');
+fs.writeFileSync(path.join(distDir, 'version.json'), JSON.stringify({ v: srcFile.match(/\d+/)[0], h: hash, built: buildTS }) + '\n');
+fs.writeFileSync(path.join(distDir, '_headers'), [
+  '/assets/*', '  Cache-Control: public, max-age=31536000, immutable', '',
+  '/version.json', '  Cache-Control: no-store', '',
+  '/', '  Cache-Control: no-cache', '',
+  '/index.html', '  Cache-Control: no-cache', ''].join('\n'));
+console.log('Build complete:', srcFile, '→ dist/index.html (' + html.length + ' bytes) + dist/assets/' + appName + ' (' + appJs.length + ' bytes)');

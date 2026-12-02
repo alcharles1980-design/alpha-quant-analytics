@@ -9,6 +9,20 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED, watch items — Dec 2 2026 (v756 live prices and data freshness)
+
+v756 shipped (CLAUDE.md §9 v756): the Live line and the data-health line on Stock Selection, `data_freshness()`, pg_cron job 97
+`freshness-check` (`ops.freshness_check`, every 15 min), device copies of the daily bars and the whole day so far, and the app split into
+a 4 KB page + `assets/app.<hash>.js` (cached a year) + `version.json`.
+**Watch:**
+1. **Pre-market Wed 2 Dec (from 04:00 ET):** a live pull outside 8 pm–4 am is 4 requests (no Blue Ocean); the Live line green; a reopen in
+   the same session reads only the new part of the whole day so far.
+2. **Job 97 over the next days:** `select src, incident, state, rerun_at, rerun_note, failed_at, pushed from ops.freshness_state where
+   incident is not null;` should stay empty unless a job really was late; any push "AQA data late" names a real miss. First runs (01:34,
+   01:49 ET) were clean.
+3. **The first scheduled runs it judges** (wholeday 01:23 UTC, usual 01:53, EDGAR 9:17 ET, Yahoo 15:40 UTC, TipRanks 16:10 UTC): each turns
+   green on the page's health line when its copy lands, with no reload of the page.
+
 ## Status: SHIPPED, watch items — Nov 28 2026 (v740 Back and forth; v739 Returns; TipRanks sync)
 
 v740 shipped: the Back-and-forth group on Stock Selection (path ÷ range 4 am–8 pm and 0.5 / 1 / 1.5 / 2% swings), with the night job and

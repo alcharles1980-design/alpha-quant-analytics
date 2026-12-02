@@ -3,16 +3,16 @@
 // the live payloads of that pull (snapshots, Blue Ocean trades / quotes), and the rendered table (Standard view, All tab): headers with
 // date lines, every cell's text / hover / colour / opacity, the group headings, the summary, status lines and footer.
 // node cap.js <width> <out.json> [dist]   dist = serve dist/index.html at the live origin. Supabase writes are blocked.
-const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
+const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_DIST = process.argv[4] === 'dist', phone = W < 600;
 (async () => {
   const br = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const ctx = await br.newContext({ viewport: { width: W, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
   const page = await ctx.newPage(); const errs = [], blocked = [], rec = [];
   page.on('pageerror', e => errs.push(String(e)));
-  if (USE_DIST) await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+  if (USE_DIST) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue();
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', async r => { const q = r.request(), h = q.headers();
     if (q.method() === 'OPTIONS') return r.continue();

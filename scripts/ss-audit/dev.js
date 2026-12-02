@@ -1,7 +1,7 @@
 // Audit (v754): the page on every device size and orientation. Per device: no sideways page scroll, fold default (phone folded, others
 // open), Market cap first after Stock, the two header rows and the two frozen columns stay put while the table scrolls both ways, the
 // heading row keeps its height, row heights, font sizes, and a screenshot. node dev.js [dist]
-const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
+const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const USE_DIST = process.argv[2] === 'dist', ONLY = process.env.ONLY || '';
 const DEV = [
   { id: 'se320', w: 320, h: 568, m: true, dpr: 2 }, { id: 'and360', w: 360, h: 800, m: true, dpr: 3 }, { id: 'ip390', w: 390, h: 844, m: true, dpr: 3 },
@@ -14,9 +14,9 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
     const br = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
     const ctx = await br.newContext({ viewport: { width: d.w, height: d.h }, screen: { width: d.w, height: d.h }, isMobile: d.m, hasTouch: d.m, deviceScaleFactor: d.dpr });
     const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e)));
-    if (USE_DIST) await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+    if (USE_DIST) await serveDist(page);
     await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual)\b/.test(q.url())) return r.continue(); return r.abort(); });
+      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue(); return r.abort(); });
     await page.addInitScript(() => { try { ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} });
     await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
     await page.evaluate(() => { window.location.hash = '#stockselection'; });

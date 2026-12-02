@@ -24,10 +24,23 @@ echo "PRODUCTION CHECK  ($APP)"
 echo
 
 echo "1. app deployed and reachable"
-LIVE=$(curl -s --max-time 25 "https://alpha-quant-analytics.alcharles1980.workers.dev/" | grep -o 'BUILD_TS="v[0-9]*' | head -1 | sed 's/BUILD_TS="//')
+SITE="https://alpha-quant-analytics.alcharles1980.workers.dev"
+PAGE=$(curl -s --max-time 25 "$SITE/")
+LIVE=$(echo "$PAGE" | grep -o 'BUILD_TS="v[0-9]*' | head -1 | sed 's/BUILD_TS="//')
 REPO=$(echo "$APP" | grep -o 'v[0-9]*')
 [ -n "$LIVE" ] && ok "live: $LIVE   repo: $REPO" || bad "app did not respond"
 [ "$LIVE" = "$REPO" ] || note "live version differs from repo — deploy may be mid-flight or a push is pending"
+# v756: the page loads the app from a content-named file kept by browsers for a year; version.json must name the same file, or an open
+# page offers an update that is not there (or misses one that is)
+AB=$(echo "$PAGE" | grep -o 'AQA_BUILD="[0-9a-f]*' | head -1 | sed 's/AQA_BUILD="//')
+if [ -n "$AB" ]; then
+  CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 "$SITE/assets/app.$AB.js")
+  CC=$(curl -sI --max-time 25 "$SITE/assets/app.$AB.js" | tr -d '\r' | grep -i '^cache-control:' | head -1)
+  [ "$CODE" = "200" ] && ok "app file app.$AB.js -> 200 ($CC)" || bad "app file app.$AB.js -> HTTP $CODE"
+  echo "$CC" | grep -qi immutable || bad "the app file is not cached as immutable ($CC): check dist/_headers"
+  VH=$(curl -s --max-time 25 "$SITE/version.json?ts=$(date +%s)" | grep -o '"h":"[0-9a-f]*' | sed 's/"h":"//')
+  [ "$VH" = "$AB" ] && ok "version.json names the same app file" || bad "version.json h=$VH but the page runs $AB"
+else note "the page has no AQA_BUILD (a build before v756)"; fi
 
 echo
 echo "2. RPCs respond"
@@ -52,6 +65,20 @@ check_rpc shortlist_signal      '{}'
 check_rpc compound_bucket_timeline '{"p_profile":1}'
 check_rpc hidden_level_visits_view '{"p_level":1}'
 check_rpc compound_chain_check  '{"p_profile":1}' 
+check_rpc data_freshness        '{}'
+
+echo
+echo "2b. data freshness (v756: the page's data-health line and the 15-minute server check use the same function)"
+curl -s --max-time 25 -X POST "$SB_URL/rest/v1/rpc/data_freshness" "${H[@]}" -d '{}' > /tmp/_df
+python3 - /tmp/_df <<'PY'
+import json, sys
+try: rows = json.load(open(sys.argv[1]))
+except Exception as e: print('  \033[31mFAIL\033[0m data_freshness unreadable:', e); sys.exit(0)
+bad = [r for r in rows if r.get('level') != 'green']
+if not bad: print('  \033[32mOK\033[0m   all %d sources current' % len(rows))
+for r in bad:
+    print('  %s %s: %s, as of %s · %s · %s' % ('\033[31mRED\033[0m ' if r['level'] == 'red' else '\033[33mLATE\033[0m', r['src'], r['state'], r.get('as_of'), r.get('note') or '', r.get('rerun') or ''))
+PY
 
 echo
 echo "3. Edge Function responds"

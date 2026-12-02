@@ -3,7 +3,7 @@
 **Purpose:** cold-start context for a new Claude chat. Read this first, then run the
 verification block below before writing any code.
 
-**Status at last update:** v755 · Dec 1 2026
+**Status at last update:** v756 · Dec 2 2026
 
 > **This file goes stale. That is expected.** Version numbers, table lists and
 > feature descriptions drift within days. Treat every specific number here as a
@@ -832,6 +832,11 @@ reports (`consist_report`, split-adjusted) show **HON Peak $496.08, From peak �
 
 ### 5.4 Silent write failures
 
+- **A request with no time limit is a failure nobody sees** (v756). Stock Selection's reads used plain `fetch`: one that never answered
+  neither resolved nor failed, so nothing said the prices were stale and nothing tried again (Chrome waits minutes before giving up).
+  Every read on the page now goes through `ssFetchJson` (an `AbortController` limit, 10 s by default, covering the body too), so a hang
+  counts as a failure, is retried and shows on the Live line. Live pulls run one at a time, so a slow one cannot stack up behind another.
+
 - **A computation that uses a read only to skip work must still run when that read fails** (v755). Stock Selection's whole day so far
   read the night job's stored rows only to skip names already stored, yet waited for that read, so one failed read blanked a column
   that did not need it. Treat a failed "what to skip" read as "skip nothing", and let each failure note name only the columns it blanks.
@@ -983,10 +988,14 @@ audit of all 35 cross-references in this file reported zero unresolved and misse
   held **48 WARN and 13 FAIL in 48 hours, entirely unread** (§10); `system-check` carried a standing
   "1 uncommitted change" WARN for ~49 versions because the sweep never bumped `package-lock.json`
   (§4 step 3); and `pace curve: aftermarket` fires on **100% of hourly runs** — 48 of 48 on Jul 30 —
-  so it is both useless as a signal and the noise any new WARN must be spotted against (§10).
+  so it is both useless as a signal and the noise any new WARN must be spotted against (§10; a note since v756, not logged).
   In each case the noise was the defect, not the thing being reported.
 - **Make checks context-aware.** Freshness must stay silent when a session is legitimately closed.
   This is *still not honoured for weekends* — see §10, it is the source of most of that unread log.
+- **Judge a copy against when it was due, not by its age** (v756, `data_freshness`). The same 30-hour-old copy is fine on a Saturday
+  and late on a Wednesday. Each source's due time comes from its own job's UTC schedule (`ops.last_slot`) plus the market calendar
+  (`ops.market_calendar`: trading days, holidays, early closes), so weekends, holidays and the clock change need no special case. Key an
+  incident on the copy that was expected (`expect`), so it opens, re-runs and alerts once per missing copy, not every 15 minutes.
 - **Never judge a write that is still in progress.** The chop row-count check ran at :40 every hour
   against whatever the newest scan held, and the screener writes that scan in batches over 20–40
   minutes. It logged **11 false criticals in three weeks** ("400 rows vs median 2,412"), every one while
@@ -1109,6 +1118,10 @@ live app and inspect it:
   method, URL, `X-Alpaca-Path`, `X-Alpaca-Base`); after that, `fulfill` from the record, including the page's own 30 s refreshes.
   Count misses in the second load (0 = it saw exactly the first load's data) and strip time-dependent text before comparing (the
   Last hover's " · N min ago" appears once a trade passes `SS_STALE_S`). `ss_test750.js` does this.
+- **`page.route` turns the browser's HTTP cache off** (Playwright, documented), so a cache header cannot be checked through a routed
+  build: check it on the deployed site (headers with `curl -I`, a second load's requests in a plain browser). A page's own storage
+  (IndexedDB, localStorage) does work under routing: a persistent profile (`launchPersistentContext`) keeps it between opens (v756
+  `reopen.js`, `wdlre.js`).
 - **The app's functions are not page globals** (v733): the bundle keeps them in its own scope, so `page.evaluate(() => ssRg(...))` finds
   nothing. To test one function on edge values, take its text from the source (`/^function ssRg\(.*$/m`) and build it with
   `new Function(text + '; return ssRg;')()`, which runs the shipped code itself.
@@ -1214,8 +1227,9 @@ live app and inspect it:
   does not: it is the latest trade). It leaves out pre-open trades stamped 09:30:00 with condition **T** (Form T), which 1-minute bars
   include (MSFT, GOOG, HYG, BRK.B: single prints of 76-811 shares, each under $100k, so the whole-day rule would drop them too; neither the
   page nor the night job counts them as pre-market, which ends at 9:29), and it can keep a print the minute bars drop: MNST's low
-  $42.0728 is 1,104 shares sold out of sequence (**Z**, FINRA) at 09:30:20, the minute bars' low $42.095. Whether the finished bar keeps it
-  is open (F, 25 Nov: the finished bar dropped one): `select reg_l from wholeday_ranges where ticker='MNST' and session_date='2026-12-01'`.
+  $42.0728 is 1,104 shares sold out of sequence (**Z**, FINRA) at 09:30:20, the minute bars' low $42.095. The finished bar kept it
+  (`wholeday_ranges` reg_l $42.0728 for MNST on 1 Dec, checked 2 Dec 2026), while F's finished bar of 25 Nov dropped one: a finished bar can
+  go either way.
 - **The raw SIP tape carries prints far from the market that bars leave out** (measured Nov 27 2026, NVDA extended hours, 20 sessions,
   2.78M trades): average-price (`W`), sold out of sequence (`U`), prior reference price (`P`), seller (`R`), qualified contingent (`7`),
   corrected close (`9`). One was at $213.35 on a day NVDA traded near $150. Odd lots (`I`) do not set a bar's high / low either. So a
@@ -1284,6 +1298,12 @@ live app and inspect it:
   successes for 10 minutes only.
   `mark_glance_tipranks_nocoverage(ticker)` records a 404 without ever touching a row that has data.
 - **CORS preflight**: custom headers trigger it — use query params instead (v500).
+- **Workers Static Assets serve HTML with no ETag** (`cache-control: public, max-age=0, must-revalidate` and no validator, measured
+  2 Dec 2026), so a browser can neither reuse nor revalidate it: every open of the app downloaded the whole 3.7 MB page (870 KB with
+  brotli). Since v756 the app is a separate file named by its content (`dist/assets/app.<hash>.js`, `Cache-Control: public,
+  max-age=31536000, immutable` through `dist/_headers`, which Workers Static Assets read) and the page itself is ~4 KB.
+- **`scan_date` is text, not a date, in `cached_oscillation_screener` and `cached_chop_screener`** (YYYY-MM-DD): compare it with
+  `max(scan_date)::date` / `lat_d::text`, or Postgres refuses with `operator does not exist: text = date` (v756, `data_freshness`).
 - **A new Cloudflare Worker cron trigger takes minutes to start firing** (Nov 24 2026): `db-watchdog`'s schedule was registered
   at 03:09:39 UTC, the 03:10 and 03:15 ticks never ran, and the first run was 03:20 (Cloudflare documents up to 15 minutes).
   An empty status straight after a deploy is not a broken Worker. Its GraphQL `workersInvocationsAdaptive` rows were all my own
@@ -1539,6 +1559,38 @@ order by l.id desc limit 20;      -- every row should reach 204 within 10 minute
 | `wholeday-usual-refresh` | 01:53, 04:53 daily | **not a GitHub workflow**: `select ops.wholeday_usual_refresh()` (v751): each list name's 12-month usual day (median whole-day true range of its last 252 sessions) into `wholeday_usual_cache`, which rpc `wholeday_usual` reads | ~1 s; DB load = one ~340-row upsert | 30 min after the 01:23 dispatch (the run takes ~4 min), before the 02:2x freeze window; 04:53 as a catch-all; minute 53 is clear of the */2 */3 */5 */10 jobs |
 | `pipeline-earnings-edgar` | 13:17 / 14:17 and 22:17 / 23:17 Mon–Fri, ET-guarded to 9:17 and 18:17 ET | `pipeline.yml` mode earnings-edgar (v748): the newest SEC 8-K with Item 2.02 per list stock → `cached_earnings` | ~1 min (255 names, ~260 SEC requests); DB load = one 255-row upsert | 9:17 ET catches the before-the-open 8-Ks and those accepted after 5:30 pm the evening before (published at 6 am); 18:17 ET the after-the-close ones accepted up to 5:30 pm |
 | `earnings-crosscheck` (job 95) | 16:47 Mon, Wed, Fri | **not a GitHub workflow**: `net.http_post` to the Edge Function `earnings-crosscheck` (v749), header `x-dispatch-secret` read from `app_config` in SQL: Finnhub and the companies' announcements against the page's earnings dates → `earnings_crosscheck` | ~45 s (~60 Finnhub calls, ~50 news requests); DB load = one 255-row upsert | 11:47 am EST / 12:47 pm EDT: after the 9:17 ET EDGAR run and the 15:40 UTC Yahoo run in both seasons; light, so sharing the hour with the TipRanks sync is fine; minute 47 is clear of the `*/3`, `*/5` jobs and nvda-switch (46, 48) |
+| `freshness-check` (job 97) | :04, :19, :34, :49 every hour | **not a GitHub workflow**: `select ops.freshness_check()` (v756): every source Stock Selection reads plus the nightly scans against when each copy was due (`data_freshness`); a late, half-finished or dead source is logged once, its job re-run once by itself, and pushed to the phone only when that re-run fails too (below) | ~0.2 s; writes nothing while all is current | clear of `:00` and the `*/3`, `*/5`, `*/10` jobs; re-runs keep out of 02:00–02:45 UTC, heavy ones wait for 03:15–08:00 UTC |
+
+**Data freshness (v756, Dec 2 2026).** One definition, shared by the page and the server. SQL and the reasons:
+`docs/sql/2026-12-02-data-freshness-v756.sql` (revert beside it); the calendar rows: `docs/sql/2026-12-02-market-calendar-rows.sql`.
+- **`public.data_freshness(p_now)`** (anon-readable; dates, counts and times only): one row per source in `ops.freshness_rules` (lists,
+  share counts, whole-day ranges, usual day, regime labels, Yahoo, TipRanks, SEC earnings, the cross-check, and the nightly screener,
+  chop, cycles and NRS scans; `page` = read by Stock Selection) with `state` ok / late / partial / running, `level` green / amber / red,
+  `as_of`, `ver` (the newest copy's version: a date, `date/count` or whole epoch seconds; the page compares it with the copy it holds),
+  `busy` (its job is writing: `pipeline_status` running, updated within 15 minutes), `expect` (the copy that was due), `due_at`, `note`,
+  `rerun`. Due times come from each job's UTC slot (`ops.last_slot`) and the trading days in **`ops.market_calendar`** (Alpaca's
+  calendar, 2024-01-02 to 2029-12-24, early closes included; the `calendar` row turns late 60 days before it runs out: refill it from
+  Alpaca `/v2/calendar` with the rows file's method).
+- **`ops.freshness_check(p_now, p_act)`** (job 97, every 15 minutes; `p_act => false` reports what it would do and changes nothing):
+  1. marks `pipeline_status` runs still `running` with no progress for an hour as stopped (`error`, "stopped: no progress since …";
+     the first run on 2 Dec marked 4);
+  2. a late or partial source opens an incident keyed on `expect` (`ops.freshness_state`; `integrity_log` 'freshness: <src>' WARN);
+  3. re-runs its job **once**: `ops.dispatch_workflow` for GitHub jobs (the rule's workflow and inputs), the SQL refresh for the usual
+     day, the Edge Function for the cross-check; never between 02:00 and 02:45 UTC; heavy jobs (screener, chop, sector-refresh, NRS)
+     only 03:15–08:00 UTC and one at a time;
+  4. a re-run that GitHub refused, that could not start, or whose budget (`budget_min`) ran out with the source still late: FAIL in
+     `integrity_log` and a phone push ("AQA data late: …"; a refused dispatch is pushed by `workflow_dispatch_check` already);
+  5. the regime labels (written by the research lab, nothing to re-run): one push once three hours late;
+  6. when the source is current again: INFO, and a push "AQA data current again" if one was pushed.
+- **On the page** (Stock Selection): the data-health line (every source with its date, folded to "All data current"), a reload of any
+  source whose stored `ver` is newer than its copy once its job has stopped writing (checked every 10 minutes while visible), and a
+  failed load tried again at each check. The page's own sources (daily bars, market calendar) are judged on the page.
+
+```sql
+select src, state, level, as_of, busy, note, rerun from data_freshness() order by sort;                 -- what the page shows
+select * from ops.freshness_check(now(), false);                                                         -- what the check would do
+select src, incident, state, rerun_at, rerun_note, failed_at, pushed from ops.freshness_state where incident is not null;
+```
 
 **Session scanners** (`premarket-actives` v3, `aftermarket-actives` v2, `overnight-actives` v7; sources
 in `supabase/functions/`). All three take their target date, window, partial flag and "session over"
@@ -1674,7 +1726,7 @@ restarted 23:21 UTC). Every item below is live; migration names in parentheses.
 
 ## 9. Recent work
 
-**Current: v755** (Dec 1 2026): Stock Selection, failed reads: **Whole-day current session true range no longer goes blank when the stored whole-day read fails** (it needs it only to skip stored names), a TipRanks outage counts names (it said 337 for 336), every failure line and blank-cell note says Refresh tries again; the audit suite is in `scripts/ss-audit/`. See the v755 entry. **v754** (Dec 1 2026): **audit of Stock Selection**: every value recomputed (63,712, 0 wrong), every cell, control, device and time state checked; fixed: a failed snapshot request put Blue Ocean's old print in Last, one failed bars request blanked the history with the error hidden, Refresh never re-read the analysts (and ran most reads twice), blank cells claimed missing data when a read had failed or was loading, the whole day so far read 0.00% before a name's first trade; retries on every read. See the v754 entry. **v753** (Dec 1 2026): Stock Selection's **Market cap is first again**, right after Stock, with the **Whole-day ATR group straight after it** (on a phone: Market cap, then Whole-day ATR20); the user's standing rule: Market cap is always the first column. See the v753 entry. **v752** (Dec 1 2026): Stock Selection's **Whole-day ATR group comes first**, right after Stock (folded to Whole-day ATR20 on a phone); the two whole-day reads get a 15 s limit of their own and a retry on the page (one had blanked every whole-day column on the live site). See the v752 entry. **v751** (Dec 1 2026): Stock Selection gains a fold-up **Volatility regime** group: Regime, Days in regime, **Last session × usual** and **Current regime × usual** (the whole-day true range of the last session, and the average of the sessions in the current label, ÷ the stock's 12-month usual day: the median whole-day true range of its last 252 sessions), with the regime definitions saying how the label is set; the night job keeps a year of whole-day ranges and a cached usual day (`wholeday_usual_cache`). See the v751 entry. **v750** (Nov 30 2026): Stock Selection's Standard view drops **Change since close** and **52-week range position** (Regime now follows the Returns group); both stay in the chooser. See the v750 entry. **v749** (Nov 30 2026): Stock Selection's earnings dates are **cross-checked against Finnhub and the companies' own announcements** by a new job (Edge Function `earnings-crosscheck`, pg_cron job 95, Mondays, Wednesdays and Fridays 16:47 UTC): each date carries ✓n (sources that agree) or ≠, the hover lists every source, a company's announced day fills a missing Yahoo date, and a stock that needs a look raises a phone push; **Next earnings now comes before Last earnings**; the Finnhub key is stored in `app_config.finnhub_api_key`. See the v749 entry. **v748** (Nov 30 2026): Stock Selection gains an **Earnings dates** group before Yahoo analysts: **Last earnings** (SEC EDGAR: the newest 8-K with Item 2.02, Results of Operations, checked against Yahoo; foreign filers from Yahoo) and **Next earnings** (Yahoo's calendar, "est." while estimated), each with before open / after close and how far away; new pipeline mode `earnings-edgar` (9:17 am and 6:17 pm ET) and the daily Yahoo job also reads the earnings dates. See the v748 entry. **v747** (Nov 30 2026): Stock Selection's Whole-day ATR group gains **Whole-day current session true range**: the session in progress so far (dated, "· so far"), worked out on the page from the tape with the night job's 3-trades-or-$100k rule every 30 s, until the night job's stored row takes over. See the v747 entry. **v746** (Nov 29 2026): **every high and low on Special Charts & Export is the whole day** (4 am–8 pm: candles, range, Fibonacci, TTM squeeze, money flow, the profiles and anchored VWAPs), plus an audit of the page (deep links, retries, a finished-session notice, young listings). See the v746 entry. **v745** (Nov 29 2026): Special Charts & Export's ATR is the **whole-day ATR** (4 am–8 pm, simple average, the night job's 3-trades-or-$100k rows where stored, else 1-hour bars); it was the lab's Wilder ATR over regular hours. See the v745 entry. **v744** (Nov 29 2026): Chart Export is renamed **Special Charts & Export** and sits **first under Essential Tools** in the menu (second entry after Home); the route `#chartexport` is unchanged. See the v744 entry. **v743** (Nov 29 2026): Stock Selection keeps **only the Whole-day ATR group**; the regular-session ATR group (ATR20 / 14 / 5 / 3, previous day, last session and relative true range, their $ versions, ATR5 vs ATR14) is gone from the Standard view and the chooser, and the list summary quotes the whole-day figures. See the v743 entry. **v742** (Nov 29 2026): **Settings checks a key before saving it** (GitHub token: can it read and start this repo's workflows; Alpaca pair: a full-feed AAPL trade), shows the database's answer and reads the key back; the database refuses an empty, padded or malformed key from any writer (`ops.app_config_validate`). See the v742 entry. **v741** (Nov 29 2026): the screener pages **read only the columns they show** (Directional Bias, Recovery, Pullback, Z-Score, Squeeze, Range Position read every column, 12.5 MB per 1,000 rows, and hit the 3 s timeout) and **report a failed read** instead of showing a short list. See the v741 entry. **v740** (Nov 28 2026): Stock Selection gains a **Back and forth** group after Close → next-day high: **Back and forth (20 / 10 / 5 / 3 days), Previous day and Last session (dated), Relative**: how many times price walked across its own day's range, 4 am–8 pm in 5-minute steps ÷ the whole-day high − low, plus **0.5% / 1% / 1.5% / 2% swings a day (20 days)**. See the v740 entry. **v739** (Nov 28 2026): Stock Selection gains a **Returns** group after Moving averages: **12-month, 6-month, 3-month, 20-day, 10-day, 5-day, 3-day, Previous day and Last session return**, every return ending at the Last session's close (live while it trades). See the v739 entry. **v738** (Nov 28 2026): Stock Selection's analyst columns become two fold-up groups, **Yahoo analysts** and **TipRanks analysts**, each with **consensus, number of ratings, buy / hold / sell (count and share), average target, upside, lowest and highest target** (distance from Last on top, the target under it); upside is now measured from **Last**, not Close. See the v738 entry. **v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
+**Current: v756** (Dec 2 2026): **live prices and every data source flagged and retried by themselves**: a **Live line** above Stock Selection's table (green while prices flow; amber after a failed update, tried again 5 s and 15 s later; red after 2 minutes without fresh prices; every request has a 10 s limit), a **data-health line** (every source with its date, green / amber / red, from the new rpc `data_freshness`), each source read again by itself when a newer copy is stored, a **server check every 15 minutes** (`ops.freshness_check`, pg_cron job 97) that re-runs a late job once and pushes an alert only when that fails, Blue Ocean asked only 8 pm–4 am ET, the daily bars and the whole day so far kept on the device, the app split into a small page plus a content-named file cached for a year, and a **"Newer version: tap to update"** bar. See the v756 entry. **v755** (Dec 1 2026): Stock Selection, failed reads: **Whole-day current session true range no longer goes blank when the stored whole-day read fails** (it needs it only to skip stored names), a TipRanks outage counts names (it said 337 for 336), every failure line and blank-cell note says Refresh tries again; the audit suite is in `scripts/ss-audit/`. See the v755 entry. **v754** (Dec 1 2026): **audit of Stock Selection**: every value recomputed (63,712, 0 wrong), every cell, control, device and time state checked; fixed: a failed snapshot request put Blue Ocean's old print in Last, one failed bars request blanked the history with the error hidden, Refresh never re-read the analysts (and ran most reads twice), blank cells claimed missing data when a read had failed or was loading, the whole day so far read 0.00% before a name's first trade; retries on every read. See the v754 entry. **v753** (Dec 1 2026): Stock Selection's **Market cap is first again**, right after Stock, with the **Whole-day ATR group straight after it** (on a phone: Market cap, then Whole-day ATR20); the user's standing rule: Market cap is always the first column. See the v753 entry. **v752** (Dec 1 2026): Stock Selection's **Whole-day ATR group comes first**, right after Stock (folded to Whole-day ATR20 on a phone); the two whole-day reads get a 15 s limit of their own and a retry on the page (one had blanked every whole-day column on the live site). See the v752 entry. **v751** (Dec 1 2026): Stock Selection gains a fold-up **Volatility regime** group: Regime, Days in regime, **Last session × usual** and **Current regime × usual** (the whole-day true range of the last session, and the average of the sessions in the current label, ÷ the stock's 12-month usual day: the median whole-day true range of its last 252 sessions), with the regime definitions saying how the label is set; the night job keeps a year of whole-day ranges and a cached usual day (`wholeday_usual_cache`). See the v751 entry. **v750** (Nov 30 2026): Stock Selection's Standard view drops **Change since close** and **52-week range position** (Regime now follows the Returns group); both stay in the chooser. See the v750 entry. **v749** (Nov 30 2026): Stock Selection's earnings dates are **cross-checked against Finnhub and the companies' own announcements** by a new job (Edge Function `earnings-crosscheck`, pg_cron job 95, Mondays, Wednesdays and Fridays 16:47 UTC): each date carries ✓n (sources that agree) or ≠, the hover lists every source, a company's announced day fills a missing Yahoo date, and a stock that needs a look raises a phone push; **Next earnings now comes before Last earnings**; the Finnhub key is stored in `app_config.finnhub_api_key`. See the v749 entry. **v748** (Nov 30 2026): Stock Selection gains an **Earnings dates** group before Yahoo analysts: **Last earnings** (SEC EDGAR: the newest 8-K with Item 2.02, Results of Operations, checked against Yahoo; foreign filers from Yahoo) and **Next earnings** (Yahoo's calendar, "est." while estimated), each with before open / after close and how far away; new pipeline mode `earnings-edgar` (9:17 am and 6:17 pm ET) and the daily Yahoo job also reads the earnings dates. See the v748 entry. **v747** (Nov 30 2026): Stock Selection's Whole-day ATR group gains **Whole-day current session true range**: the session in progress so far (dated, "· so far"), worked out on the page from the tape with the night job's 3-trades-or-$100k rule every 30 s, until the night job's stored row takes over. See the v747 entry. **v746** (Nov 29 2026): **every high and low on Special Charts & Export is the whole day** (4 am–8 pm: candles, range, Fibonacci, TTM squeeze, money flow, the profiles and anchored VWAPs), plus an audit of the page (deep links, retries, a finished-session notice, young listings). See the v746 entry. **v745** (Nov 29 2026): Special Charts & Export's ATR is the **whole-day ATR** (4 am–8 pm, simple average, the night job's 3-trades-or-$100k rows where stored, else 1-hour bars); it was the lab's Wilder ATR over regular hours. See the v745 entry. **v744** (Nov 29 2026): Chart Export is renamed **Special Charts & Export** and sits **first under Essential Tools** in the menu (second entry after Home); the route `#chartexport` is unchanged. See the v744 entry. **v743** (Nov 29 2026): Stock Selection keeps **only the Whole-day ATR group**; the regular-session ATR group (ATR20 / 14 / 5 / 3, previous day, last session and relative true range, their $ versions, ATR5 vs ATR14) is gone from the Standard view and the chooser, and the list summary quotes the whole-day figures. See the v743 entry. **v742** (Nov 29 2026): **Settings checks a key before saving it** (GitHub token: can it read and start this repo's workflows; Alpaca pair: a full-feed AAPL trade), shows the database's answer and reads the key back; the database refuses an empty, padded or malformed key from any writer (`ops.app_config_validate`). See the v742 entry. **v741** (Nov 29 2026): the screener pages **read only the columns they show** (Directional Bias, Recovery, Pullback, Z-Score, Squeeze, Range Position read every column, 12.5 MB per 1,000 rows, and hit the 3 s timeout) and **report a failed read** instead of showing a short list. See the v741 entry. **v740** (Nov 28 2026): Stock Selection gains a **Back and forth** group after Close → next-day high: **Back and forth (20 / 10 / 5 / 3 days), Previous day and Last session (dated), Relative**: how many times price walked across its own day's range, 4 am–8 pm in 5-minute steps ÷ the whole-day high − low, plus **0.5% / 1% / 1.5% / 2% swings a day (20 days)**. See the v740 entry. **v739** (Nov 28 2026): Stock Selection gains a **Returns** group after Moving averages: **12-month, 6-month, 3-month, 20-day, 10-day, 5-day, 3-day, Previous day and Last session return**, every return ending at the Last session's close (live while it trades). See the v739 entry. **v738** (Nov 28 2026): Stock Selection's analyst columns become two fold-up groups, **Yahoo analysts** and **TipRanks analysts**, each with **consensus, number of ratings, buy / hold / sell (count and share), average target, upside, lowest and highest target** (distance from Last on top, the target under it); upside is now measured from **Last**, not Close. See the v738 entry. **v737** (Nov 27 2026): Stock Selection gains a **Close → next-day high** group right after Whole-day ATR: **Close → high (20 / 5 / 3 days), Previous day and Last session close → high (dated), Relative**: how far each day's whole-day (4 am–8 pm, 3 trades or $100k) high rose above the previous official close. See the v737 entry. **v736** (Nov 27 2026): Stock Selection gains a **Whole-day ATR** group right after the ATR group: **Whole-day ATR20 / ATR5 / ATR3 / previous day / last session true range / relative**, each day's high and low taken from **4 am–8 pm ET** with the user's thin-trade rule (a pre-market / after-hours price counts with **3 trades or $100k** at or beyond it), written each night by the new `wholeday.yml` job into `wholeday_ranges`. See the v736 entry. **v735** (Nov 27 2026): Stock Selection gains a **Moving averages** group after the Price range group: **200 / 100 / 50 / 20 / 10 / 5 / 3-day MA**, each cell the distance of Last from the average on top (green +, red −) and the average under it. See the v735 entry. **v734** (Nov 26 2026): Stock Selection's **From peak** sits **right after Last, in the Price range group** (it was after vs 200-day). See the v734 entry. **v733** (Nov 26 2026): each Price range cell carries a **third line, the range: high ÷ low − 1** (↕95.5%). See the v733 entry. **v732** (Nov 26 2026): Stock Selection's Price range group shows **one column per window with the high on top and the low under it** (52-week, 6-month, 3-month, 20-day, 5-day, 3-day, Previous day and Today's high / low; 16 columns become 8). See the v732 entry. **v731** (Nov 26 2026): Stock Selection's three groups each carry a dated **Last session** column (Last session $ volume, Last session trades, Last session true range) right before their **Relative** column, and every Relative column is now **the last session ÷ that group's 20-day column** on screen (Relative true range = Last session true range ÷ ATR20). See the v731 entry. **v730** (Nov 26 2026): Stock Selection gains a **Trades** group (Avg daily trades 20 / 5 / 3 days, Previous day trades, Relative trades) right after the $ volume group, **Last session true range** (dated) before Relative true range, and a **Price range** group after the ATR group: **Last**, then the high and low over 52 weeks, 6 and 3 months, 20, 5 and 3 days, the previous day and today. A finished session now comes from the finished daily bar, not the snapshot. See the v730 entry. **v729** (Nov 26 2026): Stock Selection's ATR % set mirrors the $ volume set and sits right after it: **ATR20 / ATR5 / ATR3 / Previous day true range / Relative true range** (new: ATR20 and Relative true range = the latest session's true range ÷ the 20-session average). See the v729 entry. **v728** (Nov 26 2026): Stock Selection's **$ volume** and **ATR & true range** columns are **fold-up groups** with a heading row and Fold / Expand buttons; folded on a phone, open on a laptop or iPad. See the v728 entry. **v727** (Nov 26 2026): Stock Selection's **Relative $ volume** sits right after Previous day $ volume and carries the **date of the session it measures** under its header (the latest session, the same day as Today's true range). See the v727 entry. **v726** (Nov 25 2026): Stock Selection's quick links after the ticker are **Y** (Yahoo Finance), **F** (Finviz, new, replacing ↗ Multi View Charts) and **C** (Chart Export, was ⇩). See the v726 entry. **v725** (Nov 25 2026): the three v724 audit decisions, all approved: **the four ADV lists follow the cycles workflow's weekly
 rebuild** (published to `adv_tier_lists` through the new Edge Function `adv-lists-publish`, GitHub OIDC, additive writer), **prices as
 traded** (Alpaca `split,spin-off`) on Stock Selection and in the cycles reports, and **no inverse ETFs** in the cycles lists or reports.
 See the v725 entry. **v724** (Nov 25 2026): **audit of Stock Selection**: the page now reloads its daily history when a session finishes (it
@@ -1735,6 +1787,89 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### v756 — Stock Selection: live prices and every source checked, flagged and retried by themselves (Dec 2 2026)
+
+**User request** (1 Dec, late): "go over everything and make a concise list of decisions that we need to make to optimize load, but also
+most importantly to ensure that we're showing live prices or up-to-date data, and a fail-safe to ensure that we are, and for whatever
+reason if it fails it's flagged and it retries." Twelve decisions were listed; answered 2 Dec 00:58 ET "1. Yes 2. Yes 3. Keep 30 seconds
+4. Yes … 11. Yes" and 01:11 ET "Item 12: paid workers 5 a month plan" (no idle slowdown needed; §10).
+
+**Live prices (items 1, 2, 11).**
+- Every read on the page has a time limit (`ssFetchJson`, `AbortController`, 10 s; 30 s for a daily-bars page, 20 s for the whole-day
+  RPCs, `sbRpcRetry(fn, body, ms)`): a request that never answers counts as failed and is retried (lesson §5.4).
+- The live pull runs one at a time (`liveBusy`), is planned 30 s after the previous one ends (`setTimeout`, was `setInterval`), and a
+  failed pull is tried again after **5 s, then 15 s**, then every 30 s until one succeeds.
+- **The Live line** above the table (`SsLiveLine`, `data-testid="ss-live"`, level in `data-ss-live`), judged on the newest trade across
+  all the names: green "Live · 10:31:05 ET · updated 9 s ago"; amber when the last update failed (which requests, why, when it tries
+  again); red "Updates failing for 2 min (…)" or "No fresh prices for 2 min · the feed answers, but no name has traded since", and
+  "No trade since 4 am ET …" when nothing has traded 10 minutes into a session (2 in regular hours); grey while the market is closed
+  (`ssMkt`: pre-market, regular, after-hours, overnight, closed, from Alpaca's calendar with early closes). It replaces the "Live prices"
+  status line.
+- **Blue Ocean only from 8 pm to 4 am ET** (`ssBoWanted`, two minutes either side) and on the first pull (the newest overnight print for
+  names that have not traded since; a shown trade only moves forward, v754). Outside those hours a Blue Ocean failure does not count as
+  a failed update and it is asked again at most every 5 minutes until it answers once. A pull outside those hours is 4 requests, was 12.
+
+**Every other source (items 4, 5, 7, 8, 9; server objects in §8y).**
+- New **`public.data_freshness()`**: one row per source with its date, `ver`, state and level, judged against when each copy was due
+  (each job's UTC slot plus `ops.market_calendar`, so weekends, holidays, early closes and the clock change need nothing special).
+- **The data-health line** (`SsHealthLine`, `ss-health`): every source the page reads with its date and a green / amber / red dot, folded to
+  "All data current" (opens by itself when something needs a look); the page's own sources (daily bars, market calendar) judged on the
+  page; a load the page could not do is red there.
+- **Reloads by themselves:** the page reads `data_freshness` at open, every 10 minutes while visible and when shown again; a source whose
+  stored copy is newer than the one on screen is read again once its job has stopped writing (`busy`), once per stored version; a failed
+  load is tried again at each check; daily bars that lack the last finished session are read again at once, then at each check.
+- **Server check every 15 minutes** (`ops.freshness_check`, pg_cron job 97): a late, half-finished or dead source is logged once, its job
+  re-run once by itself (never 02:00–02:45 UTC; heavy jobs only 03:15–08:00 UTC, one at a time), a phone push only when that re-run fails
+  too, and one push when it is current again; runs stuck at `running` for an hour are marked stopped (the first run marked 4).
+- `data_integrity_check`'s after-market pace warning (100% of hourly runs, §10) is now an INFO note and no longer logged.
+
+**Load (items 6, 10).**
+- **Daily bars kept on the device** (IndexedDB `aqa_ss` / `ss_bars`, prices as traded): a reopen asks Alpaca only from the 5th-last stored
+  session; a name whose stored prices differ on those overlapping sessions (a split or spin-off re-adjusts every earlier price) is read
+  again in full.
+- **The whole day so far kept on the device** (`ss_wdl`: the session's extended-hours 1-minute bars and the tape of finished candidate
+  minutes), saved at most every 2 minutes and when the page is hidden or closed; a reopen in the same session reads only what is new.
+- **The app split** (build.js): a ~4 KB page plus `dist/assets/app.<hash>.js`, named by its content and cached for a year
+  (`dist/_headers`); every open downloaded the whole 3.7 MB page (870 KB brotli) because Cloudflare sends HTML without an ETag (§5.9).
+  `dist/version.json` names the live app file; **"Newer version (v757): tap to update"** (`AppVersionNotice`) appears at the top of every
+  page when it differs from the one running (checked at open, every 10 minutes while visible and when shown again).
+
+**Verified** (new build at the live origin, real data, writes blocked 0, page errors 0 in every run):
+- **Forced failures** (`forced.js`, 13 scenarios, 62 checks, 0 failures on the final build): a snapshot request that never answers
+  fails at 10 s ("Alpaca: no answer in 10 s"), the pull is tried again after 5 s and 15 s, then every 30 s; amber at once with the
+  countdown, red at 120 s ("Updates failing for 2 min …"), green on the first good pull; poked three times while a pull hung, the page
+  still ran one pull at a time (groups of exactly 4 snapshot requests, at least 5 s apart). HTTP 500: the same (alp's own 0.6 s and 1.5 s
+  retries first), red at 122 s. A frozen feed (the same answers replayed): red 121 s after the newest trade ("No fresh prices … the
+  feed answers, but no name has traded since"). Fake clock: at 10:30 and 5:00 ET the first pull is 12 requests and the next 4, at 8:30 pm
+  12 and 12; a Saturday is grey "Market closed", 4:00:40 am grey "Pre-market open · no trade yet", 4:15 am with nothing new red. A
+  different `version.json`: "Newer version (v757): tap to update", a tap reloads, no bar when it is the same. `data_freshness` with two
+  sources made late: "2 of 11 data sources need a look", opened by itself, regime amber and TipRanks red with their notes, the other 9
+  green; `data_freshness` failing: tried 3 times (1.5 s, 4 s), amber "could not be checked", the rows keep the page's own state. A newer
+  stored copy: regime and earnings read again exactly once each, nothing else; still behind after that (the test keeps it ahead): amber.
+  A copy still being written: not read, the row says so. Share counts failing: red, read again at the next check (clock +10 min): green,
+  market cap on 334 names. The last session missing from the daily bars: read again at once (7 requests from the device copy), then amber
+  "still missing after reading again". The app file failing once: tried again 1.5 s later and started; always: a plain message.
+- **Device copies:** daily bars (`reopen.js`): first open 14 requests (10.3 MB of JSON), reopen 7 requests (183 KB), the history identical
+  (hash of every array); AAPL's stored prices doubled on the overlap (a split seen by the copy): AAPL read in full (8 requests), history
+  identical. The whole day so far (`wdlre.js`, fake clock Tue 1 Dec 6 pm ET, that session's stored rows hidden): first open 336 requests
+  (15 one-minute bar pages, 321 tape minutes); reopened 3 minutes later 18 requests, equal to a from-scratch run at the same moment on all
+  336 names (control: 3 minutes apart, 5 names differ). Refresh reads every source once (bars 7, was 14).
+- **Nothing on screen changed:** deployed v755 against the build on the same Alpaca data (`reg.js`, 27 replies recorded and replayed, 0
+  misses): 29,232 cells identical at 1280 px and 4,368 at 390 px, 0 different, summary identical. Independent recompute of the build's
+  capture (`check.py`): 63,712 values on 336 names, 0 mismatches, history 98,511 sessions identical; `fmtcheck.py`: 29,232 cells, 0
+  mismatches, colours 0, 336 × 3 links.
+- `unit.js`: 55 checks, 0 failures (22 new: market state with the 1 pm close, Thanksgiving and the night before it, the Blue Ocean hours,
+  every Live-line level, the expected last session); on v755 its 33 checks still pass. `dev.js` at 320, 390 and 1280 px: 30 checks, 0
+  failures; on a phone the two lines read as in the screenshot below the tabs. Smoke: Live green, "All data current", 0 page errors.
+- Server (applied before the app; SQL in §8y): at a moved clock (Fri 4 Dec 10:00 ET, `p_act => false`) 11 sources late: re-runs for the
+  light jobs, "wait" for the heavy ones outside 03:15–08:00 UTC, a push for the regime labels (nothing to re-run); now all 14 green. Job
+  97's first runs (01:34, 01:49 ET) succeeded; the first marked 4 runs stuck at `running` as stopped; no incident open.
+- One probe mistake each in `health`, `newer`, `retryload` and `barsmissing` on the first round, all the probe's: rows read while the
+  line had folded itself (all green) or before the daily bars had loaded, request counts read while a reload was half done, and a second
+  bars read that came from the device copy (7, not 14). Fixed in `forced.js`, re-run: 0 failures.
+
+FULL SWEEP: app_v755 → app_v756, banner v756, package.json 7.5.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v755 — Stock Selection: the whole day so far survives a failed whole-day read; TipRanks count; Refresh hints (Dec 1 2026)
 
@@ -6511,12 +6646,12 @@ simulator changes only when the user asks).
 
 ## 10. Known open items
 
-> **NEW (Dec 1 2026) — request volume through `alpaca-proxy`.** One Stock Selection tab left open makes ~60-80 Alpaca requests a minute in
-> pre-market and after-hours (the whole day so far reads minute bars and the tape) and ~25 in regular hours, plus ~700 per page load
-> (v755 soak). November's total was 138k requests (Cloudflare GraphQL `workersInvocationsAdaptive`, 0 errors); the busiest day 54k, on
-> a testing day. The Workers plan could not be read with this connector (billing endpoints 403). On Workers Paid this is nothing; on
-> Workers Free (100k requests a day, all Workers together) two tabs left open from 4 am to 8 pm could reach the cap and stop every page
-> that uses the proxies until 00:00 UTC. Check the plan in the Cloudflare dashboard before relying on long-open tabs.
+> **RESOLVED (Dec 2 2026) — request volume through `alpaca-proxy`.** Albert is on **Workers Paid ($5 a month)**: 10 million Worker
+> requests a month are included (then $0.30 a million), and requests for static assets are free and unlimited (Cloudflare's pricing page,
+> 2 Dec 2026). November's total through every Worker was 138k. So a Stock Selection tab may stay open: no idle slowdown was added. v756
+> also cut the load: Blue Ocean is asked only from 8 pm to 4 am ET (a pull outside those hours is 4 requests, was 12), a reopen reads the
+> daily bars from the device copy (7 requests, was 14) and the whole day so far from its device copy (18 requests 3 minutes later in the
+> test, was 336), and the app file itself is cached by the browser for a year.
 >
 > **NEW (Nov 29 2026) — the GitHub token in `app_config` is refused (401 "Bad credentials").** It worked at 10:40 ET Sat 28 Nov and
 > failed at 02:27 ET Sun 29 Nov; the alert fired (critical `workflow dispatch` row in `integrity_log`, phone push). **Every pg_cron
@@ -6876,7 +7011,11 @@ return** — but as a *strategy* it is regime-dependent and marginal after costs
 > worse, a permanently-red line is what any *new* WARN now has to be noticed against. The 13 FAILs
 > recorded above were the weekend freshness bug (item 1) and correctly did not recur midweek.
 >
-> **Not fixed — it is a design call, not a bug.** Three options: suppress it when
+> **DONE Dec 2 2026 (v756, Albert's item 9): downgraded to a note.** `data_integrity_check` now reports it as INFO and does not write
+> it to `integrity_log` (SQL and revert: `docs/sql/2026-12-02-integrity-aftermarket-note*.sql`); the UI keeps v658's confidence band.
+> The options as they were weighed:
+>
+> **Was not fixed — it is a design call, not a bug.** Three options: suppress it when
 > `curve_spread` is within the after-market's own structural range (it peaks at 46.7 pts vs RTH's
 > 16.3, so the current threshold is effectively "is this the after-market session"), downgrade it to
 > INFO since v658 already surfaces the uncertainty in the UI where it matters, or leave it and
@@ -7026,7 +7165,7 @@ xargs -0` worked.)*
 Everything running without anyone present. **Re-verify with `./scripts/prod-check.sh` plus the cron
 query below; do not trust this list on its own.**
 
-**69 pg_cron jobs active (Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
+**70 pg_cron jobs active (Dec 2 2026: job 97 `freshness-check` added for v756; Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
 and `cycles-weekly` were added for v700; 61 after
 job 88 `purge_hidden_levels` on Oct 31; 60 after removing `pipeline-nightly-onon` on Oct 29; 44 on
 Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in §8y. The ones most often relevant:
@@ -7043,6 +7182,7 @@ Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in 
 | 53 | `40 * * * *` | `ops.chop_scan_integrity_check(true)` |
 | 69 | `*/10 * * * *` | `ops.workflow_dispatch_check()`: alerts on any non-204 dispatch |
 | 26 | `20 */6 * * *` | db size guard |
+| **97** | `4,19,34,49 * * * *` | `ops.freshness_check()`: every source against when it was due; one automatic re-run; a push only if that fails (§8y, v756) |
 
 **Written from the browser (v718): `stock_selector_views`**, the Stock Selection page's saved column views (a few rows, layout only).
 
@@ -7263,8 +7403,11 @@ apart, for want of that check.
 
 > **Per-page audit suite (Dec 1 2026): `scripts/ss-audit/`** checks the Stock Selection page end to end: an independent recompute of
 > every value against the page's own payloads, every rendered cell, every control, nine devices, each data source failing on purpose,
-> Refresh, deployed-vs-build regression on replayed Alpaca data, the shipped row builder in every time state, a soak. Its README says
-> how to run it and what passing looks like. The four checks below see none of that; run the suite after any change to the page.
+> Refresh, deployed-vs-build regression on replayed Alpaca data, the shipped row builder in every time state, a soak; since v756 also the
+> timed fail-safes (`forced.js`: a hung or failing feed, a frozen feed, the Blue Ocean hours, the version notice, the data-health line,
+> reloads of a newer stored copy) and the device copies (`reopen.js`, `wdlre.js`). Its README says how to run it and what passing looks
+> like. The four checks below see none of that; run the suite after any change to the page. `prod-check.sh` now also checks the live
+> app file (200, immutable), that `version.json` names it, and lists any source `data_freshness` does not call current.
 
 > **CORRECTED Jul 30 2026.** This section was titled "the three checks" and said they **"cover
 > different failure classes and none subsumes another"**. That was wrong on both counts, and the

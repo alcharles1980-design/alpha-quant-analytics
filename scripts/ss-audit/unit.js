@@ -6,12 +6,14 @@ const fs = require('fs');
 const SRC = fs.readFileSync(process.argv[2] || require('./lib').APP, 'utf8').split('\n');
 const L = (a, b) => SRC.slice(a - 1, b).join('\n');
 const find = re => SRC.findIndex(l => re.test(l)) + 1;
-const ssStart = find(/^\/\/ ===== Stock Selection & Opportunities/), ssEnd = find(/^function StockSelectionPage\(p\)/) - 1;
+// v756: the block now holds two JSX components (SsLiveLine, SsHealthLine) before the page: the slice stops at the first of them
+const ssStart = find(/^\/\/ ===== Stock Selection & Opportunities/), ssEnd = (find(/^function SsLiveLine\(p\)/) || find(/^function StockSelectionPage\(p\)/)) - 1;
 const code = [L(14, 34), L(find(/^var CX_MON=/), find(/^var CX_HR=/)), L(find(/^function cxEt\(ms\)/), find(/^function cxEt\(ms\)/) + 8),
   SRC[find(/^function cxDm\(/) - 1], SRC[find(/^var CX_WD=/) - 1], L(find(/^function cxCandleWhen\(/), find(/^function cxCandleWhen\(/) + 4), L(ssStart, ssEnd)].join('\n');
 let NOW = 0; const RD = Date; class FD extends RD { constructor(...a) { if (a.length === 0) super(NOW); else super(...a); } static now() { return NOW; } }
-const lib = new Function('Date', code + '\nreturn {ssRow:ssRow,cxEt:cxEt,etIso:etIso};')(FD);
-const { ssRow, etIso } = lib;
+const lib = new Function('Date', code + '\nreturn {ssRow:ssRow,cxEt:cxEt,etIso:etIso,ssMkt:typeof ssMkt!=="undefined"?ssMkt:null,ssBoWanted:typeof ssBoWanted!=="undefined"?ssBoWanted:null,' +
+  'ssLiveView:typeof ssLiveView!=="undefined"?ssLiveView:null,ssBarsExpected:typeof ssBarsExpected!=="undefined"?ssBarsExpected:null};')(FD);
+const { ssRow, etIso, ssMkt, ssBoWanted, ssLiveView, ssBarsExpected } = lib;
 const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fails.push(m); console.log('FAIL', m); } else if (process.env.V) console.log('ok  ', m); };
 const near = (a, b) => a != null && b != null && Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(b));
 const et = (d, h, m) => Date.parse(etIso(d, h, m || 0, 0));
@@ -82,4 +84,35 @@ const ci = (H, d) => H.c[H.d.indexOf(d)];
   ok(/could not be loaded/.test(r1.r252Note || '') && /could not be loaded/.test(r1.histMiss || '') && /could not be loaded/.test(r1.wdMiss || ''), 'bars failed: the history cells say the daily bars could not be loaded (' + r1.r252Note + ' | ' + r1.wdMiss + ')');
   const r2 = ssRow(Object.assign({}, base), null, { snap: sn, trade: null }, null, null, null, null, CAL, null, null, null, null);
   ok(/Loading the daily bars/.test(r2.r252Note || ''), 'bars loading: the cells say so (' + r2.r252Note + ')'); }
+// v756: market state, Blue Ocean hours, the Live line and the expected last session (skipped on a source before v756)
+if (ssMkt) {
+  const CS = { '2026-11-24': '20:00', '2026-11-25': '20:00', '2026-11-27': '17:00', '2026-11-30': '20:00', '2026-12-01': '20:00', '2026-12-02': '20:00' };
+  const st = (d, h, m) => ssMkt(et(d, h, m), CAL, CS).st;
+  ok(st('2026-12-02', 10, 30) === 'regular', 'market: Wed 10:30 regular'); ok(st('2026-12-02', 4, 30) === 'pre', 'market: Wed 4:30 pre-market');
+  ok(st('2026-12-02', 3, 59) === 'overnight', 'market: Wed 3:59 overnight'); ok(st('2026-12-01', 17, 0) === 'after', 'market: Tue 5 pm after-hours');
+  ok(st('2026-12-01', 21, 0) === 'overnight', 'market: Tue 9 pm overnight (Wed trades)'); ok(st('2026-11-28', 12, 0) === 'closed', 'market: Saturday closed');
+  ok(st('2026-11-27', 14, 0) === 'after', 'market: Fri 27 Nov 2 pm after-hours (1 pm close)'); ok(st('2026-11-27', 17, 30) === 'closed', 'market: Fri 27 Nov 5:30 pm closed (session closes 5 pm, no overnight)');
+  ok(st('2026-11-26', 10, 0) === 'closed', 'market: Thanksgiving closed'); ok(st('2026-11-25', 21, 0) === 'closed', 'market: the night before Thanksgiving closed (no overnight session)');
+  ok(ssMkt(et('2026-12-01', 21, 0), CAL, CS).start === et('2026-12-01', 20, 0), 'market: the overnight stretch starts at 8 pm');
+  ok(ssBoWanted(et('2026-12-01', 20, 30), CAL, CS) && ssBoWanted(et('2026-12-02', 3, 59), CAL, CS) && ssBoWanted(et('2026-12-01', 19, 58), CAL, CS) && ssBoWanted(et('2026-12-02', 4, 1), CAL, CS),
+    'Blue Ocean asked 7:58 pm to 4:02 am'); ok(!ssBoWanted(et('2026-12-02', 10, 30), CAL, CS) && !ssBoWanted(et('2026-12-02', 4, 5), CAL, CS) && !ssBoWanted(et('2026-11-28', 21, 0), CAL, CS),
+    'Blue Ocean not asked in regular hours, at 4:05 am or on a Saturday night');
+  ok(ssBarsExpected(CAL, '2026-12-02') === '2026-12-01' && ssBarsExpected(CAL, '2026-11-30') === '2026-11-27' && ssBarsExpected({}, '2026-12-02') === null, 'expected last session from the calendar');
+  const T0 = et('2026-12-02', 10, 30), mk = ssMkt(T0, CAL, CS), L = { A: { trade: { t: T0 - 5000 } }, B: { trade: { t: T0 - 60000 } } };
+  const lv = (Lx, S, now, mkx) => ssLiveView(Lx, S, mkx || mk, now || T0, true, 336);
+  ok(lv(L, { firstAt: T0 - 9e4, tryAt: T0 - 2000, okAt: T0 - 2000 }).lvl === 'green', 'live: green when a trade is 5 s old and the last update worked');
+  const a = lv(L, { firstAt: T0 - 9e4, tryAt: T0 - 1000, okAt: T0 - 31000, failAt: T0 - 1000, msg: '4 of 4 requests failed: Alpaca 500', nextAt: T0 + 4000 });
+  ok(a.lvl === 'amber' && /failed \(4 of 4 requests failed: Alpaca 500\)/.test(a.txt) && /trying again in 4 s/.test(a.txt), 'live: amber after a failed update, with the retry (' + a.txt + ')');
+  const r = lv(L, { firstAt: T0 - 3e5, tryAt: T0 - 1000, okAt: T0 - 130000, failAt: T0 - 1000, msg: 'x' });
+  ok(r.lvl === 'red' && /^Updates failing for 2 min/.test(r.txt), 'live: red after 2 min of failed updates (' + r.txt + ')');
+  const s2 = lv({ A: { trade: { t: T0 - 125000 } } }, { firstAt: T0 - 3e5, tryAt: T0 - 1000, okAt: T0 - 1000 });
+  ok(s2.lvl === 'red' && /^No fresh prices for 2 min/.test(s2.txt), 'live: red when the feed answers but nothing traded for 2 min (' + s2.txt + ')');
+  const c = lv(L, { firstAt: T0 - 9e4, tryAt: T0 - 1000, okAt: T0 - 1000 }, et('2026-11-28', 12, 0), ssMkt(et('2026-11-28', 12, 0), CAL, CS));
+  ok(c.lvl === 'closed' && /^Market closed/.test(c.txt), 'live: grey on a Saturday');
+  const P0 = et('2026-12-02', 4, 1), pm = ssMkt(P0, CAL, CS), old = { A: { trade: { t: et('2026-12-02', 3, 59) } } };
+  ok(lv(old, { firstAt: P0 - 5000, tryAt: P0 - 1000, okAt: P0 - 1000 }, P0, pm).lvl === 'wait', 'live: grey at 4:01 am before the first pre-market trade');
+  const P1 = et('2026-12-02', 4, 15), w = lv(old, { firstAt: P1 - 5000, tryAt: P1 - 1000, okAt: P1 - 1000 }, P1, ssMkt(P1, CAL, CS));
+  ok(w.lvl === 'red' && /No trade since 4 am ET/.test(w.txt), 'live: red at 4:15 am with no trade since 4 am (' + w.txt.slice(0, 60) + ')');
+  ok(lv(L, {}, T0).lvl === 'wait' && ssLiveView(L, {}, mk, T0, false, 336).lvl === 'amber' && ssLiveView(L, { tryAt: T0 }, mk, T0, true, 0).lvl === 'wait', 'live: loading, no keys, no lists');
+}
 console.log(JSON.stringify({ checks, fails: fails.length }));

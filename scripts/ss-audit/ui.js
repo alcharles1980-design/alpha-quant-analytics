@@ -2,7 +2,7 @@
 // memory, the column chooser (remove, move, rename, add, undo), saved views (save as new, reload, rename, save, delete; writes to
 // stock_selector_views only, every test row removed at the end), the filter, Refresh, the definitions box, hidden tab / visible again,
 // the 30 s live pull, Back. node ui.js [dist]   (dist = serve dist/index.html at the live origin)
-const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
+const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const USE_DIST = process.argv[2] === 'dist', ONLY = process.env.ONLY || '';
 const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fails.push(m); console.log('FAIL', m); } else if (process.env.V) console.log('ok  ', m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -12,9 +12,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const page = await ctx.newPage(); const errs = [], blocked = [], viewWrites = [], req = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('request', q => req.push({ u: q.url(), m: q.method(), p: q.headers()['x-alpaca-path'] || '', t: Date.now() }));
-  if (USE_DIST) await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+  if (USE_DIST) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue();
     if (/\/rest\/v1\/stock_selector_views/.test(q.url())) { viewWrites.push(q.method() + ' ' + q.url().slice(0, 140)); return r.continue(); }
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   await page.addInitScript(() => { try { if (!sessionStorage.getItem('audit_init')) { sessionStorage.setItem('audit_init', '1');

@@ -1,15 +1,15 @@
 // Audit (v754): text contrast on Stock Selection in the dark and the light theme (WCAG ratio of each text's colour, opacity applied,
 // against the background it is drawn on), per kind of element; and a screenshot of each. node contrast.js [dist]
-const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
+const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const USE_DIST = process.argv[2] === 'dist';
 (async () => {
   for (const theme of ['dark', 'light']) for (const W of [1280, 390]) {
     const br = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
     const ctx = await br.newContext({ viewport: { width: W, height: W < 600 ? 844 : 900 }, isMobile: W < 600, hasTouch: W < 600, deviceScaleFactor: W < 600 ? 3 : 1 });
     const page = await ctx.newPage();
-    if (USE_DIST) await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+    if (USE_DIST) await serveDist(page);
     await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual)\b/.test(q.url())) return r.continue(); return r.abort(); });
+      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue(); return r.abort(); });
     await page.addInitScript(t => { try { localStorage.setItem('aq_theme', t); ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} }, theme);
     await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
     await page.evaluate(() => { window.location.hash = '#stockselection'; });

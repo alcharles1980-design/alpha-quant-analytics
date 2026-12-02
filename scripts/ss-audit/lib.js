@@ -10,4 +10,14 @@ const APP = (() => { const f = fs.readdirSync(ROOT).filter(x => /^app_v\d+\.jsx$
 let _pw = null; const pw = () => { if (_pw) return _pw; for (const c of ['playwright', '/opt/npm-tools/node_modules/playwright', path.join(process.env.HOME || '/root', 'pwtest/node_modules/playwright')]) {
   try { return (_pw = require(c)); } catch (e) { /* next */ } }
   throw new Error('playwright not found: run with NODE_PATH=/opt/npm-tools/node_modules, or npm install playwright in a scratch folder'); };
-module.exports = { ROOT, URL, DIST, APP, get chromium() { return pw().chromium; } };
+// v756: the build is a small page plus a content-named app file (dist/assets/app.<hash>.js) and dist/version.json. Serve all three at the
+// live origin, so a build is checked before it is pushed (real Supabase and Alpaca reads). The live site does not have the new app file.
+async function serveDist(page) {
+  const dir = path.join(ROOT, 'dist');
+  await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+  await page.route(URL + 'assets/**', r => { const f = path.join(dir, decodeURIComponent(new (require('url').URL)(r.request().url()).pathname));
+    if (!f.startsWith(dir + path.sep) || !fs.existsSync(f)) return r.fulfill({ status: 404, body: 'not in dist' });
+    return r.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(f) }); });
+  await page.route(URL + 'version.json*', r => r.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(path.join(dir, 'version.json')) }));
+}
+module.exports = { ROOT, URL, DIST, APP, serveDist, get chromium() { return pw().chromium; } };

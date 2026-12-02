@@ -1,7 +1,7 @@
 // Regression (written for v754): the deployed page (control) and the new build (dist/index.html), one after the other, on the SAME Alpaca data (every alpaca-proxy reply
 // recorded on first sight and replayed after, in both loads). Every rendered cell (text, hover, colour, opacity) of the Standard view,
 // All tab, compared; the summary, status lines, headers and group headings too. Supabase writes blocked. node reg.js <width>
-const { chromium, URL, DIST } = require('./lib'); const fs = require('fs');
+const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const W = +(process.argv[2] || 1280), phone = W < 600;
 const tape = new Map(); const st = { recorded: 0, replayed: 0, misses: 0 };
 const norm = s => s == null ? s : String(s).replace(/ · \d+ min ago/g, '').replace(/\(to \d\d:\d\d ET\)/g, '(to T)');
@@ -10,9 +10,9 @@ async function load(isNew) {
   const ctx = await br.newContext({ viewport: { width: W, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
   const page = await ctx.newPage(); const errs = [], blocked = [];
   page.on('pageerror', e => errs.push(String(e)));
-  if (isNew) await page.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(DIST) }));
+  if (isNew) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue();
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', async r => { const q = r.request(), h = q.headers();
     if (q.method() === 'OPTIONS') return r.continue();

@@ -11,14 +11,18 @@ ever passed proves nothing (§4a, §5.6a).
   mkdir -p /tmp/ssa && cd /tmp/ssa && R=/home/claude/alpha-quant-analytics/scripts/ss-audit
   node $R/cap.js 1280 cap.json && python3 $R/check.py cap.json && python3 $R/fmtcheck.py cap.json && ZBACK=1 python3 $R/wdlive.py cap.json
   ```
-- **Live or a build.** The browser scripts load the live site; with the argument `dist` they serve `dist/index.html` at the live origin
-  (real Supabase and Alpaca reads), so a build can be checked before it is pushed. Python scripts read the newest `app_vN.jsx`
-  (`lib.py`), as `build.js` does.
+- **Live or a build.** The browser scripts load the live site; with the argument `dist` they serve the build at the live origin
+  (real Supabase and Alpaca reads), so a build can be checked before it is pushed. Since v756 the build is three files, `dist/index.html`
+  (~4 KB), `dist/assets/app.<hash>.js` and `dist/version.json`; `lib.serveDist(page)` serves all three (the live site does not have the
+  new app file). Python scripts read the newest `app_vN.jsx` (`lib.py`), as `build.js` does.
+- **`page.route` turns the browser's HTTP cache off**, so the one-year cache of the app file can only be checked on the deployed site.
+  IndexedDB works under routing (`reopen.js`, `wdlre.js` keep a browser profile between opens).
 - **Playwright** is pre-installed in Claude's cloud workspace. If `require('playwright')` fails, run with
   `NODE_PATH=/opt/npm-tools/node_modules` (`lib.js` also tries that path and `~/pwtest`).
 - **Keys** are read at run time from the app's `get_app_client_keys` and kept in memory; nothing prints them. Alpaca: GET only.
 - **No writes.** Every browser script blocks Supabase writes, except `ui.js`'s saved-view test, which writes to `stock_selector_views`
-  and deletes its rows at the end (check the table is empty after).
+  and deletes its rows at the end (check the table is empty after). Allowed POSTs are the read-only RPCs: `get_app_client_keys`,
+  `wholeday_recent2`, `wholeday_usual`, `data_freshness` (v756).
 - **Load on the database:** each browser run is one page load. Run them one after another, not in parallel (§5.2a).
 
 ## The scripts
@@ -29,10 +33,13 @@ ever passed proves nothing (§4a, §5.6a).
 | `check.py cap.json [--control]` | Independent recompute of every column from its definition: Python's own reads of the tables and its own Alpaca daily bars; the live inputs are the page's own payloads. | `mismatches` = only `wcs` (the whole day so far, checked by `wdlive.py`); `--control` reports each planted error | 1-2 min |
 | `fmtcheck.py cap.json [--control]` | Every rendered cell against an independent formatter of the page's own value, with JS rounding (§5.5); colours by sign, greying, dated cells, header dates, the Stock links. | `mismatches 0`, colour classes 0, links all `ok` | seconds |
 | `wdlive.py cap.json [raw]` | Whole-day current session true range (the session in progress) against the night job's own code (`wholeday/wholeday.py`) at the page's moment. Set `ZBACK=1` so the window ends on the last completed minute. `raw` = control (the 3-trades-or-$100k rule left out). In regular hours it takes the regular range the page used (`wdl.rows[t].regH/regL`, the captured pull's daily bar, which `check.py` checks) and checks that range two ways: inside a snapshot fetched now (`page_outside_fresh` 0), and between the 1-minute regular bars completed before the page's pull and those up to its minute (`minute_bounds`). `REGSRC=fresh` uses a snapshot fetched now instead (wrong while the session trades: it is newer than the page's). | `mismatches 0`; `raw` flags many; in regular hours `page_outside_fresh 0` and `minute_bounds` inside except Form T prints (§5.9) | ~1-2 min |
-| `unit.js [app.jsx]` | The shipped `ssRow` (built with `new Function`) under a fake clock in every time state: regular hours, after the close, both sides of a 1 pm early close, after 8 pm, a weekend, pre-market, a trade but no snapshot. Run it on an older app file as the control. | `fails 0` | seconds |
+| `unit.js [app.jsx]` | The shipped `ssRow` (built with `new Function`) under a fake clock in every time state: regular hours, after the close, both sides of a 1 pm early close, after 8 pm, a weekend, pre-market, a trade but no snapshot. Since v756 also the market state (`ssMkt`: pre-market, regular, after-hours, overnight, closed, early close, holiday and the night before it), the Blue Ocean hours, the Live line's levels (`ssLiveView`) and the expected last session. Run it on an older app file as the control. | `fails 0` (v756: 55 checks; v755: 33, the new cases skipped) | seconds |
 | `ui.js [dist]` | Every control at laptop size: tabs, sorting on every column (three clicks, values read with the order), fold groups and their memory, the chooser, saved views, filter, Refresh, definitions, hidden tab, live pull, Back. `ONLY=A,B,...` runs some sections. | `fails 0` | ~8 min |
 | `dev.js [dist]` | Nine devices (320 to 1920 px, both orientations): no sideways scroll, fold defaults, Market cap first, sticky header rows, frozen columns while the table scrolls. `ONLY=se320,lap1280,...` | `fails 0` | ~1 min a device |
-| `fail.js [dist] [scenario,...]` | Each data source failing on purpose (lists, bars, one bars request, snapshots after the first pull, Blue Ocean, all live, calendar, share counts, regime, Yahoo, TipRanks, earnings, cross-check, whole-day ranges, usual day, tape): status line, footer, cells, page errors. | each scenario names what failed, `page errors 0`; one failed bars request recovers | 0.5-1.5 min a scenario |
+| `fail.js [dist] [scenario,...]` | Each data source failing on purpose (lists, bars, one bars request, snapshots after the first pull, Blue Ocean, all live, calendar, share counts, regime, Yahoo, TipRanks, earnings, cross-check, whole-day ranges, usual day, tape): status lines, the Live line, the data-health line, footer, cells, page errors. | each scenario names what failed, `page errors 0`; one failed bars request recovers | 0.5-1.5 min a scenario |
+| `forced.js <scenario> [live]` (v756) | The timed fail-safes, with a fake clock where needed: `hang` (a request that never answers: failed at 10 s, retried 5 s / 15 s / 30 s, red after 2 min, green when it answers), `err500` (the same with HTTP 500), `stall` (the feed answers with the same prices: red 2 min after the newest trade), `bowin` (Blue Ocean asked only 8 pm to 4 am ET and on the first pull), `version` (the "Newer version" bar and its reload), `health` / `healthdown` (data-health colours; `data_freshness` failing), `newer` / `busy` (a newer stored copy read again once, not while its job writes), `retryload` (a failed load read again at the next check), `barsmissing` (the last session missing from the daily bars). | `fails 0` in each | 0.5-4 min a scenario |
+| `reopen.js` (v756) | Three opens with one browser profile: empty, from the device copy of the daily bars, and with that copy tampered (a split): requests, bytes, history identical to a full read. | open 2: 7 bar requests, history identical; open 3: the tampered name read in full | ~1 min |
+| `wdlre.js [YYYY-MM-DD]` (v756) | The whole day so far kept on the device: fake clock at that session's 23:00 UTC with its stored rows hidden; open 1 (empty), open 2 (same profile, 3 min later, restored), open 3 (new profile, from scratch). | open 2 = open 3 on every name with far fewer requests; open 1 vs 3 differ (control) | ~3 min |
 | `refresh.js [dist]` | Requests per source in the 45 s after one click on Refresh. | every source read once, TipRanks read again | ~2 min |
 | `reg.js <width>` | The deployed page against the new build on the **same** Alpaca data (every proxy reply recorded, then replayed), every cell compared. Run before pushing. | only the intended cells differ | ~3 min |
 | `phone.js [dist]` | On 320 and 390 px phones: the view bar, the column chooser, the Save as new box and the definitions fit the screen, every control inside it and at least 24 px tall; screenshots. | known: chooser rename boxes 21 px, view-name box 23 px | ~2 min |
@@ -48,5 +55,10 @@ ever passed proves nothing (§4a, §5.6a).
 - Sorting checks must read the values and the order in the same moment: a 30 s pull moves prices in between (§5.7a).
 - Before 9:30 ET the snapshot's daily bar holds the previous session (observed to 05:33 ET on 1 Dec 2026), so Today / Daily return /
   Last session are that session's and are dated so.
+- The data-health line folds to "All data current" when every source is green and opens by itself when one is not: a probe that reads
+  its rows must open it first (`forced.js` `healthOpen`). The Live line's level is in `data-ss-live`, the line's in `data-ss-health`.
+- A fake clock (`addInitScript` replacing `Date`, offset in `window.__fakeOff` so a test can move it) drives the Live line's market
+  states, the Blue Ocean hours and the 10-minute checks (`forced.js`); the prices stay the real ones of now, so a fake time hours away
+  reads as old prices.
 - The suite assumes the v754 column keys and row fields; when a column is added, renamed or redefined, update `check.py` and
   `fmtcheck.py` (their `--control` runs show whether the new rules can fail).
