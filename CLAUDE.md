@@ -1874,6 +1874,11 @@ reason if it fails it's flagged and it retries." Twelve decisions were listed; a
   "All data current", no update bar, 12 requests a pull (Blue Ocean hours), 336 rows, no sideways scroll, 0 page errors; the app file
   839 KB over the network. A second open in the same browser profile: the app file from the disk cache (0 bytes), table in 5.1 s, 0
   errors. The db-watchdog still armed after the deploy (`armed: true`, `keyOk: true`).
+- **Pre-market** (Wed 2 Dec, 04:21-04:24 ET, live, phone size, two opens with one browser profile; `live756.js`, `live756b.js`): Live
+  green, "All data current", 0 page errors, 336 rows, no sideways scroll on every open; outside 8 pm-4 am a pull is **4 requests**
+  (snapshots only; Blue Ocean asked only on an open's first pull: 12); the app file from the disk cache on the second open (0 bytes, table
+  in 5.0 s against 10.9 s); the whole day so far of the session in progress (from 4 am) on a reopen 2 minutes later: tape requests 481 →
+  3, daily bars 14 → 7 (1-minute bar requests 14 both times: one per name group, new minutes only). Run just after the ninth freeze (§10).
 
 FULL SWEEP: app_v755 → app_v756, banner v756, package.json 7.5.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
@@ -6692,6 +6697,12 @@ simulator changes only when the user asks).
 > baseline and Postgres's own ~0.5 GB a day of reads**: cumulative `disk_rd` was 2.1 TB since the Nov 28 restart. Something
 > outside Postgres reads the disk continuously (swap is the prime suspect; the Worker records no memory or swap series, only
 > 8 CPU and 5 disk counters, `metrics: "ok 13 via mgmt"`), which drains the burst budget until it stalls.
+>
+> **Ninth freeze: Wed 2 Dec 2026 ~04:01 ET, at the pre-market open** (09:01 UTC). The watchdog's probe was fine at 04:00:34 ET and timed
+> out at 04:05:34 and 04:10:34; it restarted the database at 04:10:34 ET by itself; answering at 04:20:34 (about 20 minutes, as the
+> eighth). Host disk reads 7-25 MB/s in every 5-minute step from 01:00 to 04:00 ET (KV `m:2026-12-02T06..09`; writes 1-5 MB/s), the
+> same pattern as the seventh and eighth. Running then: the pre-market scanner's first calls, and the v757 audit's page loads (one at a
+> time; 17.3 MB/s in the 03:50-03:55 step, inside the night's range).
 >
 > **Eighth freeze: Tue 1 Dec 2026 ~09:50 ET, in regular hours** (14:50 UTC; the first outside the evening). The watchdog's probe was
 > fine at 14:50:34; from ~14:50:45 every read timed out (the keys RPC and a one-row table read, 25-30 s each); its 14:55 and 15:00 probes
