@@ -1866,6 +1866,12 @@ three shims (AQA's key from `get_app_client_keys` into the environment; the lab'
   1280); `fail.js gamma` (rpc failing): status line, footer, health row red, every gamma cell "–" with the reason; `forced.js health` /
   `healthdown` 0 failures (12 sources now).
 
+- **Live**, deployed v760 (commit `459e8be`, live 1 min after the push; the live app file = the tested build `c1483fff3701`; prod-check all
+  green): `gxpage.js` 29 checks at 1280 px and 9 at 390 px, `gxcheck.py` 7,056 cells, 0 mismatches (5 "flip crossed" on the overnight
+  prices).
+- **To check:** the first scheduled runs on Thu 3 Dec (9:12 am ET with the close's quotes; 9:42 am the first with live quotes) and that a
+  regular-hours run still finishes well inside 30 minutes.
+
 FULL SWEEP: app_v759 → app_v760, banner v760, package.json 7.6.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v759 — Stock Selection: the current-session column comes sooner; per-name read marks; a failed lists read keeps the lists (Dec 2 2026)
@@ -1920,6 +1926,11 @@ off the lists (`extras` = [] while the lists are unknown). Lesson in §5.6.
 - The page's own whole day so far against the night job's stored rows for Wed 2 Dec (`stcmp.js`): 336 of 336 equal.
 - `reg.js` against deployed v758 on replayed Alpaca data: 29,232 cells identical at 1280 px, 4,368 at 390 px, 0 different.
 - `fail.js` (each source failing): lists failing shows 0 rows and "tried again in 15 s" (v758: the 5 Shortlist names as "Not on a list").
+
+- **Live**, deployed v759 (checked 2 Dec 21:40-21:46 ET, after the database came back from the tenth freeze, §10): a phone on the
+  Shortlist (default throttling) table 10.4 s, first figure 11.1 s, every figure 11.9 s; All at 300 ms / 4 Mbit/s first figure 17.9 s, all
+  38.6 s (the build gave 16.8 / 38.5); `stcmp.js live` the page's whole day so far = the night job's rows for Wed 2 Dec on 336 of 336;
+  prod-check all green.
 
 FULL SWEEP: app_v758 → app_v759, banner v759, package.json 7.5.9 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
@@ -6940,6 +6951,11 @@ simulator changes only when the user asks).
 > baseline and Postgres's own ~0.5 GB a day of reads**: cumulative `disk_rd` was 2.1 TB since the Nov 28 restart. Something
 > outside Postgres reads the disk continuously (swap is the prime suspect; the Worker records no memory or swap series, only
 > 8 CPU and 5 disk counters, `metrics: "ok 13 via mgmt"`), which drains the burst budget until it stalls.
+>
+> **Tenth freeze: Wed 2 Dec 2026 ~20:58 ET** (01:58 UTC Thu), during the chop scan's save (2,375 of 2,500 scanned at 01:57 UTC; that run
+> stays "running" until the freshness check marks it stopped and re-runs it in the 03:15-08:00 UTC window). `db_watchdog` calm to 01:57 UTC
+> (20-21 connections, 1 active, no long query); the watchdog's probe failed at 02:00:34 and 02:05:34 UTC, it restarted the database at
+> 02:05:34 by itself, answering at 02:15:34 (about 17 minutes). Also running: the v759 live checks (one page load at a time).
 >
 > **Ninth freeze: Wed 2 Dec 2026 ~04:01 ET, at the pre-market open** (09:01 UTC). The watchdog's probe was fine at 04:00:34 ET and timed
 > out at 04:05:34 and 04:10:34; it restarted the database at 04:10:34 ET by itself; answering at 04:20:34 (about 20 minutes, as the

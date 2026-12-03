@@ -9,6 +9,27 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED, watch items — Dec 2 2026 (v760 GEX & gamma and Options implied volatility; v759 live checked)
+
+v760 shipped (CLAUDE.md §9 v760): Stock Selection's GEX & gamma and Options implied volatility groups (the two nearest expiries), from a
+verbatim copy of the lab's gamma code (`gammalab/`, quant-research-lab f4e84db5) run by `gamma.yml`, dispatched by pg_cron job 99
+`gamma-dispatch` (`ops.gamma_dispatch`, slots `ops.gamma_slots`), written through the Edge Function `gamma-publish` to `gamma_levels` /
+`gamma_meta` / `gamma_runs`, read by rpc `gamma_read`, judged by `data_freshness` row `gamma`. First run by hand Wed 21:30 ET (after-close
+quotes, for Thu 3 Dec); the page checked on the live site (7,056 cells, 0 mismatches). v759 live (DB back at 02:15 UTC): a phone on the
+Shortlist saw the table at 10.4 s and every figure at 11.9 s; All with 300 ms / 4 Mbit/s: first figure 17.9 s, all 38.6 s (as the build);
+the page's own whole day so far = the night job's rows on 336 of 336.
+**Watch:**
+1. **The first scheduled runs, Thu 3 Dec:** 9:12 ET (14:12 UTC) with the close's quotes, 9:42 ET the first with live quotes ("live (last
+   10 minutes)"). `select l.at, s.status_code from workflow_dispatch_log l left join workflow_dispatch_status s on s.log_id = l.id where
+   l.workflow = 'gamma.yml' order by l.id desc limit 5;` (204 each), `select made, session, quotes, counts, seconds from gamma_meta;`,
+   `select * from gamma_runs order by id desc limit 5;` (~331 of ~336 with figures, ~4½ min). A run in regular hours reads live option
+   quotes: check that it still finishes within 30 minutes (job limit 25).
+2. **The page through the day:** the GEX columns reload by themselves after each run (data_freshness ver); "flip crossed" appears as
+   prices cross; the health row "Options gamma" stays green.
+3. **Lab-side defect (reported to Albert, not fixed here):** the lab's `daily/data.calendar_sessions()` reads a calendar file that ends
+   31 Dec 2026, so for an implied-move expiry in 2027 the lab's own EXP-0235 W is too high (IWF, PH, SHW on 2 Dec; more names as December
+   goes on). AQA's copy reads Alpaca's calendar and is right.
+
 ## Status: SHIPPED, watch items — Dec 2 2026 (v757 Other and ★ Shortlist on Stock Selection; v758 TipRanks placeholder)
 
 v757 shipped (CLAUDE.md §9 v757): Stock Selection's Other (names not on the four lists, worked out like list names) and ★ Shortlist
