@@ -17026,6 +17026,10 @@ function CompoundTrackerPage(p){
 //    bars and the tape (SIP) with the night job's rule, every 30 s while visible, until the night job's row for that session is stored
 //    (wholeday/wholeday.py): each name's 4 am-8 pm ET high and low per finished session, a pre-market / after-hours price counted only
 //    with 3 trades or $100k at or beyond it (the user's rule, 27 Nov 2026; research/whole-day-atr/README.md), stored as traded.
+//  - options gamma and implied moves of the two nearest expiries (v760): gamma_levels / gamma_meta via rpc gamma_read, written on trading
+//    days at 9:12 am ET, every 30 minutes 9:42 am-3:42 pm and 22 minutes after the close by .github/workflows/gamma.yml, which runs a verbatim
+//    copy of the research lab's gamma code (gammalab/: quant-research-lab gamma/engine.py, gamma/levels.py, schema v2; D-275, D-276, D-278).
+//    The lab's definitions and wording; distances on this page are from Last (live). Dealer positioning is assumed, never observed.
 // v721: each tab is one BAND of 20-day average daily $ volume at the lists' snapshot, so a name appears only in its own band (its
 // highest list); the lists themselves stay nested in the database and in the reports ($10bn names are also on $5bn, $1bn, $500m).
 // o = the band's list_order; 5 = All (every name, ranked by that ADV).
@@ -17054,7 +17058,7 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // since v738 the analyst columns are two groups, Yahoo consensus / ratings / buy / hold / sell / avg target / upside / lowest / highest target and the
 // same for TipRanks, with upside measured from Last; since v739 the returns are the Returns group, each ending at the Last session's
 // close); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Back and forth','Volatility regime','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Back and forth','Volatility regime','GEX & gamma','Options implied volatility','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -17187,6 +17191,34 @@ var SS_COLS=[
   {k:'wusual',h:'Usual whole-day true range (12 months)',g:'Volatility regime',f:'p2',d:'The stock’s usual day: the median whole-day true range (4 am–8 pm, each day against its own previous official close) of its last 252 finished sessions, the baseline of Last session × usual and Current regime × usual. Greyed (and the two × columns too) when it rests on fewer than 252 sessions.'},
   {k:'regs',h:'Shift',g:'Volatility regime',f:'shift',d:'↑ / ↓: the odds of a higher (↑) or lower (↓) label have passed 50% but not yet the 80% that switches it; steady otherwise. On 518 names the lab had not fitted, 61% of ↑ days moved up a label within 5 sessions and 67% of ↓ days moved down, against 12–13% of steady days.'},
   {k:'rego',h:'Odds lower in 5 sessions',g:'Volatility regime',f:'p0',d:'The lab’s odds that the label is lower within 5 sessions (from the label’s odds and age, the options market’s implied move and SPY’s shift). Published only for the lab’s first 34 names; on the other list names it added no confirmed skill.'},
+  // v760: GEX & gamma and Options implied volatility (the research lab's gamma code, run by .github/workflows/gamma.yml; labels and
+  // explanations from its gamma/schema.json v2, D-276 / D-278). The lab measures every distance from the price when the levels were
+  // computed; this page measures them from Last (live), which moves between the runs (every 30 minutes on trading days).
+  {k:'gxs',h:'Gamma state',g:'GEX & gamma',f:'gst',dk:'gxExp',d:'Positive or negative: the sign of dealers’ net gamma at the price, nearest expiry (its date is under the header; 0DTE when an expiry falls today), assuming dealers are long calls and short puts. Positive (price above the gamma flip): dealers’ hedging works against moves, selling rallies and buying dips, which tends to damp moves, narrow the day’s range and hold the price near big strikes. Negative (price below the flip): their hedging goes with the move, which tends to add to moves and widen the range. It changes during the day whenever the price crosses the flip: "flip crossed" under the word means Last is now on the other side of the flip from the price the levels were computed at. Hover for net and total gamma, the all-expiry state and when the levels were computed. Description, not a tested signal.'},
+  {k:'gxf',h:'Gamma flip',g:'GEX & gamma',f:'gpx',pk:'gxfP',dk:'gxExp',d:'The price where net gamma (nearest expiry) changes sign (zero gamma). Above it positive, below it negative. On top: how far the flip is from Last (live), negative = below it; blue when Last is above the flip, red when below. Under it: the flip price. Sorting sorts by the distance.'},
+  {k:'gx1',h:'Gamma level 1',g:'GEX & gamma',f:'gpx',pk:'gx1P',dk:'gxExp',d:'The strike near the price with the most option gamma (calls plus puts), nearest expiry. On top: how far it is from Last (live), negative = below; under it: the strike. Big gamma strikes are where hedging is heaviest: in positive gamma price tends to stick near them.'},
+  {k:'gx2',h:'Gamma level 2',g:'GEX & gamma',f:'gpx',pk:'gx2P',dk:'gxExp',d:'Second-largest gamma strike near the price, nearest expiry (at least 0.15 of the day’s forecast range away from level 1). On top: distance from Last; under it: the strike.'},
+  {k:'gx3',h:'Gamma level 3',g:'GEX & gamma',f:'gpx',pk:'gx3P',dk:'gxExp',d:'Third-largest gamma strike near the price, nearest expiry. On top: distance from Last; under it: the strike.'},
+  {k:'gxp',h:'Put wall',g:'GEX & gamma',f:'gpx',pk:'gxpP',dk:'gxExp',d:'The strike near the price with the most put gamma, nearest expiry; often read as support. On top: distance from Last; under it: the strike.'},
+  {k:'gxc',h:'Call wall',g:'GEX & gamma',f:'gpx',pk:'gxcP',dk:'gxExp',d:'The strike near the price with the most call gamma, nearest expiry; often read as resistance. On top: distance from Last; under it: the strike.'},
+  {k:'gxn',h:'Net gamma',g:'GEX & gamma',f:'gmu',dk:'gxExp',d:'Dealers’ call gamma minus put gamma at the price, nearest expiry: $m of stock to trade per 1% move (positive = they sell into rallies and buy dips). Under it: net gamma as a % of the stock’s 20-session average daily $ volume, how big the hedging is next to normal trading.'},
+  {k:'gxt',h:'Total gamma',g:'GEX & gamma',f:'gmu',dk:'gxExp',d:'Call plus put gamma at the price, nearest expiry, $m per 1% move: how much hedging there is either way.'},
+  {k:'gxa',h:'All expiries',g:'GEX & gamma',f:'gst',d:'The same gamma state using every expiry out to 60 days, for reference.'},
+  {k:'gxaf',h:'Flip, all expiries',g:'GEX & gamma',f:'gpx',pk:'gxafP',d:'The gamma flip using every expiry out to 60 days. On top: distance from Last; under it: the flip price.'},
+  {k:'gxW',h:'Day range used',g:'GEX & gamma',f:'p2',d:'The day’s forecast range (the lab’s EXP-0235 forecast from the options’ implied move and recent ranges; the 20-session average range when it cannot be made) that sets the band and spacing of the levels: levels are looked for within 1.5 day ranges of the price.'},
+  {k:'g2s',h:'Gamma state, second expiry',g:'GEX & gamma',f:'gst',dk:'g2Exp',d:'Positive or negative: the sign of dealers’ net gamma at the price, second expiry only (the expiry after the nearest one; its date is under the header). "flip crossed": Last is now on the other side of this expiry’s flip from the price the levels were computed at.'},
+  {k:'g2f',h:'Gamma flip, second expiry',g:'GEX & gamma',f:'gpx',pk:'g2fP',dk:'g2Exp',d:'The price where the second expiry’s net gamma changes sign. On top: distance from Last (blue when Last is above it, red when below); under it: the flip price.'},
+  {k:'g21',h:'Level 1, second expiry',g:'GEX & gamma',f:'gpx',pk:'g21P',dk:'g2Exp',d:'The second expiry’s strike near the price with the most option gamma. On top: distance from Last; under it: the strike.'},
+  {k:'g22',h:'Level 2, second expiry',g:'GEX & gamma',f:'gpx',pk:'g22P',dk:'g2Exp',d:'The second expiry’s second-largest gamma strike near the price. On top: distance from Last; under it: the strike.'},
+  {k:'g23',h:'Level 3, second expiry',g:'GEX & gamma',f:'gpx',pk:'g23P',dk:'g2Exp',d:'The second expiry’s third-largest gamma strike near the price. On top: distance from Last; under it: the strike.'},
+  {k:'g2p',h:'Put wall, second expiry',g:'GEX & gamma',f:'gpx',pk:'g2pP',dk:'g2Exp',d:'The second expiry’s strike near the price with the most put gamma. On top: distance from Last; under it: the strike.'},
+  {k:'g2c',h:'Call wall, second expiry',g:'GEX & gamma',f:'gpx',pk:'g2cP',dk:'g2Exp',d:'The second expiry’s strike near the price with the most call gamma. On top: distance from Last; under it: the strike.'},
+  {k:'ivn',h:'Implied vol',g:'Options implied volatility',f:'ivp',dk:'ivExp',d:'The nearest expiry’s at-the-money implied volatility, a year’s worth (its date is under the header).'},
+  {k:'ivsd',h:'1 SD move',g:'Options implied volatility',f:'pm1',dk:'ivExp',d:'Price × implied vol × √(time to the nearest expiry): about 68% of outcomes fall inside if returns were normal. On top: ± the move in %; under it: the range to that expiry’s 4 pm close, the price when computed minus to plus the move.'},
+  {k:'ivst',h:'Straddle move',g:'Options implied volatility',f:'pm1',dk:'ivExp',d:'The at-the-money call + put price, nearest expiry: the move the market charges for, about 0.8 × the 1 SD move. On top: ± the move in %; under it: the range, the price when computed minus to plus the straddle.'},
+  {k:'iv2',h:'Implied vol, second expiry',g:'Options implied volatility',f:'ivp',dk:'iv2Exp',d:'The second expiry’s at-the-money implied volatility, a year’s worth.'},
+  {k:'iv2sd',h:'1 SD move, second expiry',g:'Options implied volatility',f:'pm1',dk:'iv2Exp',d:'Price × implied vol × √(time to the second expiry): about 68% of outcomes inside if returns were normal. On top: ± the move in %; under it: the range to that expiry’s 4 pm close.'},
+  {k:'iv2st',h:'Straddle move, second expiry',g:'Options implied volatility',f:'pm1',dk:'iv2Exp',d:'The at-the-money call + put price, second expiry, as a % of the price. Under it: the range, the price when computed minus to plus the straddle.'},
   {k:'vs20',h:'Price difference vs 20-day moving average',g:'Moving averages',f:'sp1',d:'Last ÷ the simple average of the last 20 finished closes − 1.'},
   {k:'vs50',h:'Price difference vs 50-day moving average',g:'Moving averages',f:'sp1',d:'The same against the 50-day average.'},
   {k:'vs100',h:'Price difference vs 100-day moving average',g:'Moving averages',f:'sp1',d:'The same against the 100-day average.'},
@@ -17255,6 +17287,8 @@ var SS_FOLD=[
   {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']},
   {id:'ret',h:'Returns',sh:'Returns',lead:'r252',ks:['r252','r126','r63','r20','r10','r5','r3','rprev','rls','r21','r84']},   // v739
   {id:'rg',h:'Volatility regime',sh:'Regime',lead:'reg',ks:['reg','regd','wrx1','wrxl','wusual','regs','rego']},   // v751
+  {id:'gx',h:'GEX & gamma',sh:'GEX',lead:'gxs',ks:['gxs','gxf','gx1','gx2','gx3','gxp','gxc','gxn','gxt','gxa','gxaf','gxW','g2s','g2f','g21','g22','g23','g2p','g2c']},   // v760
+  {id:'iv',h:'Options implied volatility',sh:'Opt IV',lead:'ivn',ks:['ivn','ivsd','ivst','iv2','iv2sd','iv2st']},   // v760
   {id:'ed',h:'Earnings dates',sh:'Earnings',lead:'enext',ks:['enext','elast']},   // v748; v749 Next first
   {id:'ya',h:'Yahoo analysts',sh:'Yahoo',lead:'yr',ks:['yr','yan','yab','yah','yas','ytg','yup','yalo','yahi']},   // v738
   {id:'tpa',h:'TipRanks analysts',sh:'TipRanks',lead:'trr',ks:['trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
@@ -17267,7 +17301,7 @@ function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.h
 // v753 (user, 1 Dec 2026): "the market cap should always be the first": Market cap right after Stock, then the Whole-day ATR group
 // (on a phone: Market cap, then Whole-day ATR20 with the group folded), then the $ volume group.
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','bf20','bf10','bf5','bf3','bfprev','bfls','rbf','sw05','sw10','sw15','sw20','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','gxs','gxf','gx1','gx2','gx3','gxp','gxc','gxn','g2s','g2f','g21','g22','g23','g2p','g2c','ivn','ivsd','ivst','iv2','iv2sd','iv2st','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17660,7 +17694,20 @@ function ssEarnCheck(R,E,Y,X,nowMs){
     out.next=c2;}
   return out;
 }
-function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
+// v760: gamma helpers. A strike as the lab's schema writes money ("$ with 2 decimals, strikes without trailing zeros"): $185, $182.5.
+function ssStrike(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(+v),t=a<1?a.toFixed(4):a.toFixed(2);t=t.replace(/\.?0+$/,'');
+  return (v<0?'-':'')+'$'+(+t).toLocaleString('en-US',{maximumFractionDigits:4});}
+// $m per 1% move, signed, 1 decimal (the schema's musd): +$12.3m, −$4.5m
+function ssGxM(v){if(v==null||!isFinite(v))return '–';var t=Math.abs(v).toFixed(1);return (+t===0?'':(v>0?'+':'−'))+'$'+(+t).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+'m';}
+// "Wed 2 Dec 16:22 ET" for a stored timestamp
+function ssGxWhen(iso){var ms=Date.parse(iso);if(!isFinite(ms))return '?';return ssDay(cxEt(ms).date)+' '+ssEtHms(ms).slice(0,5)+' ET';}
+// the schema's state colours (gamma/schema.json "states"; always shown with the word, never colour alone)
+var SS_GX_COL={positive:'#2563eb',negative:'#e11d48'};
+var SS_GX_WORD={positive:'Positive',negative:'Negative'};
+// the lab's caveats (gamma/schema.json "caveats"), shown with the two groups
+var SS_GX_EXPLAIN='Options gamma: when market makers (dealers) sell options they hedge by trading the stock, and how much they must trade for a 1% move is their gamma, worked out here from every option’s open interest and implied volatility (the research lab’s gamma engine, run by this app on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and 22 minutes after the close, for every name on this page). Positive gamma: their hedging sells rallies and buys dips, which tends to damp moves and hold the price near big strikes; negative: it goes with the move. The flip is the price where it changes sign; the levels are the strikes with the most gamma near the price; the walls are the biggest put and call strikes. Two expiries are shown on their own: the nearest (0DTE when one expires today) and the one after it. Distances are measured from Last, the current price, so they move between runs. The caveats: dealer positioning is assumed (long calls, short puts), never observed, and if they were positioned the other way every state reverses; open interest is a day old, and options traded today (0DTE especially) are not in it; this is a description, not a tested signal (the lab’s forward test, EXP-0238, from 1 Dec 2026, is judged at 40 sessions; earlier gamma tests found nothing out of sample).';
+var SS_IV_EXPLAIN='Options implied volatility: how far the options price the stock to move by each of the two nearest expiries, shown with equal weight. Implied vol is the at-the-money implied volatility, a year’s worth. The 1 SD move is price × implied vol × √(time to the expiry): about 68% of outcomes fall inside if returns were normal. The straddle move is the at-the-money call + put price, what the market charges for the move, about 0.8 × the 1 SD move. Each gives a range, the price when computed minus to plus the move, to that expiry’s 4 pm close. A description of what the options price, not a forecast tested here.';
+function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX){
   // v754: H === false = the daily bars could not be loaded, null = still loading: the cells say so (they used to say "Needs 200
   // finished sessions (0 so far)" and "No whole-day ranges for this name yet", as if the stock had no history)
   var hMiss=H===false?'The daily bars could not be loaded (↻ Refresh tries again)':(H==null?'Loading the daily bars…':null);
@@ -17908,11 +17955,41 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU){
     else row.enextMiss=ea.nextMiss+(ex&&ex.fh_next?'. Finnhub: '+ssDay(ex.fh_next)+' '+ex.fh_next.slice(0,4):'');
     row.earnAlert=ck.alert;row.earnChecked=ex?ex.checked_at:null;}
   else row.elastMiss=row.enextMiss=EA===false?'Earnings dates could not be loaded (↻ Refresh tries again)':'Loading the earnings dates…';
+  // v760: options gamma and implied moves of the two nearest expiries. GX = {meta, g: [sym, as_of, for_session, err, err_at, r] | null},
+  // false when the read failed, null while it loads; r = the lab's summary_row (gamma/levels.py; keys as gamma/schema.json v2).
+  // Distances from Last (live); the lab's own are from the price when computed (r.price).
+  var gxRec=GX&&GX.g?GX.g:null,gxR=gxRec&&gxRec[5]?gxRec[5]:null;
+  row.gxMiss=GX===false?'The gamma levels could not be loaded (↻ Refresh tries again)':(GX==null?'Loading the gamma levels…':
+    (gxR?null:(gxRec&&gxRec[3]?'The gamma run could not read this name: '+gxRec[3]:(base.extra?'No gamma levels for this name yet: a name just added gets them at the next run (trading days: 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm, and after the close)':'No gamma levels for this name yet'))));
+  if(gxR){var gxMt=GX.meta||{},gxS0=+gxR.price,gxLx=row.last>0?row.last:gxS0,gxAt=gxRec[1],gxErr=gxRec[3];
+    row.gxOld=!!(gxErr||(gxMt.made&&Date.parse(gxAt)<Date.parse(gxMt.made)-60000));
+    var gxWhen=ssGxWhen(gxAt);
+    row.gxCtx='Computed '+gxWhen+' at '+ssPx(gxS0)+' for the session of '+ssDay(gxRec[2])+' · quotes: '+(gxR.quotes||'?')+' · open interest of '+(gxR.oi_date?ssDay(gxR.oi_date):'?')+
+      ' · day range used '+ssPc(+gxR.W_pct,2)+(gxErr?' · the latest run could not read this name ('+gxErr+'), so these are the figures of '+gxWhen:(row.gxOld?' · from an earlier run':''));
+    var gxPut=function(k,P){P=P==null||!isFinite(+P)?null:+P;row[k+'P']=P;row[k]=P>0&&gxLx>0?(P/gxLx-1)*100:null;};
+    row.gxExp=gxR.nearest_expiry||null;row.g2Exp=gxR.second_expiry||null;
+    row.ivExp=gxR.aqa_iv_expiry_near||gxR.nearest_expiry||null;row.iv2Exp=gxR.aqa_iv_expiry_second||gxR.second_expiry||null;
+    row.gxs=gxR.gamma_state||null;row.g2s=gxR.second_state||null;row.gxa=gxR.state_all||null;
+    gxPut('gxf',gxR.flip);gxPut('gx1',gxR.G1);gxPut('gx2',gxR.G2);gxPut('gx3',gxR.G3);gxPut('gxp',gxR.put_wall);gxPut('gxc',gxR.call_wall);gxPut('gxaf',gxR.flip_all);
+    gxPut('g2f',gxR.second_flip);gxPut('g21',gxR.second_G1);gxPut('g22',gxR.second_G2);gxPut('g23',gxR.second_G3);gxPut('g2p',gxR.second_put_wall);gxPut('g2c',gxR.second_call_wall);
+    var gxN=function(v){return v==null||!isFinite(+v)?null:+v;};
+    row.gxn=gxN(gxR.net_gamma_musd);row.gxnV=gxN(gxR.net_gamma_pct_adv);row.gxt=gxN(gxR.total_gamma_musd);row.gxW=gxN(gxR.W_pct);
+    // flip crossed: Last is on the other side of the flip from the price the levels were computed at
+    var gxX=function(F){return F>0&&gxS0>0&&gxLx>0&&(gxS0-F)*(gxLx-F)<0;};
+    row.gxsX=gxX(row.gxfP);row.g2sX=gxX(row.g2fP);row.gxaX=gxX(row.gxafP);
+    row.gxsF=row.gxfP;row.g2sF=row.g2fP;row.gxaF=row.gxafP;
+    row.ivn=gxN(gxR.iv_near);row.ivsd=gxN(gxR.sd_move_near_pct);row.ivsdL=gxN(gxR.sd_low_near);row.ivsdH=gxN(gxR.sd_high_near);
+    row.ivst=gxN(gxR.straddle_move_near_pct);row.ivstL=gxN(gxR.straddle_low_near);row.ivstH=gxN(gxR.straddle_high_near);
+    row.iv2=gxN(gxR.iv_second);row.iv2sd=gxN(gxR.sd_move_second_pct);row.iv2sdL=gxN(gxR.sd_low_second);row.iv2sdH=gxN(gxR.sd_high_second);
+    row.iv2st=gxN(gxR.straddle_move_second_pct);row.iv2stL=gxN(gxR.straddle_low_second);row.iv2stH=gxN(gxR.straddle_high_second);
+    row.ivSes=gxN(gxR.aqa_iv_sessions_near);row.iv2Ses=gxN(gxR.aqa_iv_sessions_second);row.ivSrc=gxR.aqa_iv_source_near||null;row.iv2Src=gxR.aqa_iv_source_second||null;
+    row.gxS0=gxS0;row.gxLx=gxLx;}
   return row;
 }
 function ssSortVal(row,k){
   if(k==='reg')return SS_REG.hasOwnProperty(row.reg)?SS_REG[row.reg]:null;
   if(k==='regs')return row.regs==='up'?2:row.regs==='steady'?1:row.regs==='down'?0:null;
+  if(k==='gxs'||k==='g2s'||k==='gxa')return row[k]==='positive'?1:(row[k]==='negative'?0:null);   // v760
   if(k==='yr'||k==='trr'){var v=row[k];return SS_RATE.hasOwnProperty(v)?SS_RATE[v]*1000+(+row[k+'n']||0):null;}
   if(k==='toplist')return row.toplistO!=null?5-row.toplistO:null;   // v724: descending = the biggest band first
   if(k==='lastt')return row.lastMs;
@@ -18020,6 +18097,7 @@ function StockSelectionPage(p){
   var s33=useState(''),addTxt=s33[0],setAddTxt=s33[1];
   var s34=useState(null),nmMsg=s34[0],setNmMsg=s34[1];           // v757: {k, res:[{ok,msg}], undo:{row}, err} after an add or a remove
   var s35=useState(false),nmBusy=s35[0],setNmBusy=s35[1];
+  var s36=useState(null),gam=s36[0],setGam=s36[1];              // v760: rpc gamma_read {meta, rows:{sym: [sym, as_of, for_session, err, err_at, r]}} | {err}
   var barsMem=useRef(null);   // v757: the last finished load of the daily bars {sig, bySym, cache}: a name added or removed reads only what is new
   var wdlMem=useRef({}),wdlBusy=useRef(false),wdlIn=useRef({}),wdlStep=useRef(null);
   var reqRef=useRef(0);
@@ -18240,6 +18318,15 @@ function StockSelectionPage(p){
       .catch(function(ex){if(!dead){setRegm({err:ex.message});setSt('reg','Regime labels could not be loaded ('+ex.message+'): the Volatility regime columns are blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,endKey,poke.regime]);
 
+  // ---- v760: options gamma and implied moves of the two nearest expiries (gamma_levels + gamma_meta through rpc gamma_read: one JSON value,
+  // the meta and one array per name on the page, ~0.5 MB). Written by .github/workflows/gamma.yml on trading days (9:12 am ET, every 30 minutes
+  // from 9:42 am to 3:42 pm, after the close); read again when data_freshness reports a newer run. ----
+  useEffect(function(){var dead=false;
+    sbRpcRetry('gamma_read',{},20000)
+      .then(function(x){if(dead)return;var m={};((x&&x.rows)||[]).forEach(function(a){m[a[0]]=a;});
+        setGam({meta:(x&&x.meta)||null,rows:m,n:Object.keys(m).length});setSt('gam','');try{window.__ssGam={meta:x&&x.meta,n:Object.keys(m).length};}catch(e0){}})
+      .catch(function(ex){if(!dead){setGam({err:ex.message});setSt('gam','Gamma levels could not be loaded ('+ex.message+'): the GEX & gamma and Options implied volatility columns are blank. ↻ Refresh tries again.');}});
+    return function(){dead=true;};},[reload,endKey,poke.gamma]);
   // ---- v736: whole-day ranges (wholeday_ranges, written each night by the wholeday workflow): the last 22 sessions, one row per ticker
   // with arrays (rpc wholeday_recent, under the 1,000-row cap). v756: read again when data_freshness reports a newer stored session (the
   // check runs every 10 minutes while the page is visible), so the night's session appears without a reload. ----
@@ -18422,12 +18509,13 @@ function StockSelectionPage(p){
       return maxSec(tickers.filter(function(t){return !fundTk[t];}).map(function(t){return src[t]&&src[t].fetched;}));}
     if(k==='earnings')return earn&&earn.e?maxSec(Object.keys(earn.e).map(function(t){return earn.e[t].checked_at;})):null;
     if(k==='crosscheck')return earn&&earn.x?maxSec(Object.keys(earn.x).map(function(t){return earn.x[t].checked_at;})):null;
+    if(k==='gamma')return gam&&gam.meta&&gam.meta.published_at?maxSec([gam.meta.published_at]):null;   // v760
     return null;};
   var SS_DATE_VER={lists:1,wholeday:1,usual:1};
   // 1 = the stored copy is newer than the one on screen, 0 = the same (or the page has not loaded it yet), null = unknown
   var srvNewer=function(k){var r0=fresh&&fresh.rows&&fresh.rows[k];if(!r0||r0.ver==null)return null;var pv=pageVer(k);if(pv==null)return 0;
     return SS_DATE_VER[k]?(String(r0.ver)!==String(pv)?1:0):((+r0.ver)>(+pv)?1:0);};
-  var SS_RELOAD={lists:['lists'],shares:['shares'],wholeday:['wd'],usual:['wdu'],regime:['regime'],yahoo:['anl','earn'],tipranks:['anl'],earnings:['earn'],crosscheck:['earn']};
+  var SS_RELOAD={lists:['lists'],shares:['shares'],wholeday:['wd'],usual:['wdu'],regime:['regime'],yahoo:['anl','earn'],tipranks:['anl'],earnings:['earn'],crosscheck:['earn'],gamma:['gamma']};
   useEffect(function(){if(!fresh||!fresh.at)return;var R=fresh.rows||{},T=freshTried.current,ks={};
     var add=function(a){a.forEach(function(k){ks[k]=1;});};
     Object.keys(SS_RELOAD).forEach(function(src){var r0=R[src];if(!r0||r0.busy)return;
@@ -18435,7 +18523,7 @@ function StockSelectionPage(p){
     // a load this page could not do is tried again at each check
     if(lists&&lists.err)add(['lists']);if(hist===false||(hist&&hist.__fail&&Object.keys(hist.__fail).length))add(['bars']);if(mu&&mu.err)add(['shares']);
     if(wdm&&wdm.err)add(['wd']);if(wdu&&wdu.err)add(['wdu']);if(regm&&regm.err)add(['regime']);
-    if(anl&&anl.err)add(['anl']);if(earn&&earn.err)add(['earn']);if(calErr)add(['cal']);
+    if(anl&&anl.err)add(['anl']);if(earn&&earn.err)add(['earn']);if(calErr)add(['cal']);if(gam&&gam.err)add(['gamma']);
     // the daily bars: the last finished session in the market calendar must be in them (a session is finished at 8 pm ET); read again
     // at once when a load finds it missing (the effect below), then at each check while it still is
     var bx=ssBarsExpected(cal,endKey);if(bx&&hist&&hist.__meta&&hist.__meta.lastD&&hist.__meta.lastD<bx&&T.bars===bx)add(['bars']);
@@ -18468,6 +18556,7 @@ function StockSelectionPage(p){
     srv('wholeday','Whole-day ranges',wdm&&wdm.err,!!(wdm&&wdm.rows));
     srv('usual','Usual day',wdu&&wdu.err,!!(wdu&&wdu.rows));
     srv('regime','Regime labels',regm&&regm.err,!!(regm&&regm.rows));
+    srv('gamma','Options gamma',gam&&gam.err,!!(gam&&gam.rows));   // v760
     srv('yahoo','Yahoo analysts',anl&&anl.yErr?anl.err:null,!!(anl&&anl.y));
     srv('tipranks','TipRanks analysts',anl&&anl.tErr?anl.err:null,!!(anl&&anl.t));
     srv('earnings','SEC earnings',earn&&earn.err&&(!earn.e||earn.eErr)?earn.err:null,!!(earn&&earn.e));
@@ -18588,9 +18677,10 @@ function StockSelectionPage(p){
       out[tk]=ssRow(b,hist===false||(hist&&hist.__fail&&hist.__fail[tk])?false:(hist&&hist[tk]),live[tk],anl?(anl.yErr?false:anl.y[tk]):null,anl?(anl.tErr?false:anl.t[tk]):null,regm?(regm.err?false:(regm.rows[tk]||{})):null,mu?(mu.err?false:mu.rows[tk]):null,cal,
         wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk||(wPart&&!wdl.rows[tk])}:(calErr?{calErr:true}:null),
         earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,xErr:!!earn.xErr,now:nowE}:false):null,
-        wdu?(wdu.err?false:(wdu.rows[tk]||{n:0})):null);});   // v751: the 12-month usual day
+        wdu?(wdu.err?false:(wdu.rows[tk]||{n:0})):null,   // v751: the 12-month usual day
+        gam?(gam.err?false:{meta:gam.meta,g:gam.rows[tk]||null}):null);});   // v760: options gamma and implied moves
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu]);
+    return out;},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu,gam]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
@@ -18638,6 +18728,7 @@ function StockSelectionPage(p){
   var wdS=ssWdSession(cal||{},Date.now());   // v747: "so far" while the session is in progress (4 am to 8 pm ET)
   var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;
     if(dk==='wcsDate')return ssDay(d)+(d!==todayEt?' · latest session':(wdS&&wdS.prog&&wdS.d===d?' · so far':''));
+    if(dk==='gxExp'||dk==='g2Exp'||dk==='ivExp'||dk==='iv2Exp')return 'exp. '+ssDay(d)+(d===todayEt?' · 0DTE':'');   // v760: the option expiry
     return ssDay(d)+((dk==='rvolDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate'||dk==='rlsDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker'||k==='enext';   // v748: the soonest report first
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
@@ -18729,6 +18820,44 @@ function StockSelectionPage(p){
           {isN&&r0.enextEst?<span data-ss-est="1" style={{fontSize:8.5,color:C.txtDim,fontWeight:400,fontStyle:'italic'}}>{' est.'}</span>:null}
           {eCkOn?<span data-ss-ck={eCk.v+'|'+eCk.n} style={{fontSize:8,fontWeight:700,color:eCkCol}}>{eCk.v==='differ'?' ≠':' ✓'+eCk.n}</span>:null}</div>
           <div data-ss-eds={(es||'')+'|'+when} style={{fontSize:8.5,color:C.txtDim}}>{(es?es+' · ':'')+when}</div></td>;}
+      // v760: gamma state: the word in the schema's colour; under it "flip crossed" (gold) when Last is now on the other side of the flip
+      case 'gst':{if(!v){txt='–';st.title=r0.gxMiss||(r0.gxCtx?(c.k==='g2s'?'No second expiry, or no priced contracts for it':'No gamma state for this name')+' · '+r0.gxCtx:undefined);break;}
+        st.textAlign='left';st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(r0.gxOld)st.opacity=0.55;
+        var gxXr=r0[c.k+'X'],gxF=r0[c.k+'F'],gxOd=col.dk?r0[col.dk]:null,gxNm=c.k==='g2s'?'this expiry’s':'the';
+        var gxTi=SS_GX_WORD[v]+' gamma'+(c.k==='gxa'?', every expiry out to 60 days':'')+(gxF?' · flip '+ssPx(gxF):'')+
+          (c.k==='gxs'?' · net gamma '+ssGxM(r0.gxn)+' per 1% ('+ssPc(r0.gxnV,2)+' of the 20-day average $ volume) · total '+ssGxM(r0.gxt)+(r0.gxa?' · all expiries: '+SS_GX_WORD[r0.gxa]:''):'')+
+          (gxXr?' · Last '+ssPx(r0.gxLx)+' is now '+(r0.gxLx>gxF?'above':'below')+' '+gxNm+' flip, the levels were computed at '+ssPx(r0.gxS0)+': the state turns as the price crosses the flip':'')+
+          ' · '+r0.gxCtx;
+        return <td key={c.k} style={st} title={gxTi}><div data-ss-gst={v} style={{color:SS_GX_COL[v],fontWeight:700}}>{SS_GX_WORD[v]}
+          {gxOd&&gxOd!==DK[col.dk]?<span data-ss-od={gxOd} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(gxOd)}</span>:null}</div>
+          {gxXr?<div data-ss-gx="crossed" style={{fontSize:8.5,color:C.gold}}>flip crossed</div>:null}</td>;}
+      // v760: a gamma price (flip, level, wall): the distance from Last on top, the price under it
+      case 'gpx':{var gP=r0[col.pk];if(gP==null){txt='–';st.title=r0.gxMiss||(r0.gxCtx?'None near the price for this expiry · '+r0.gxCtx:undefined);break;}
+        var isFl=c.k==='gxf'||c.k==='g2f'||c.k==='gxaf',gOd=col.dk?r0[col.dk]:null;
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(r0.gxOld)st.opacity=0.55;
+        var gTi=(v==null?'':'Last '+ssPx(r0.gxLx)+(+Math.abs(v).toFixed(1)===0?' is at it':' · it is '+ssPc(Math.abs(v),1)+(v>0?' above':' below')+' Last'))+' · '+r0.gxCtx;
+        return <td key={c.k} style={st} title={gTi}><div data-ss-gd={v==null?'':v} style={{color:isFl&&v!=null?(v<0?SS_GX_COL.positive:SS_GX_COL.negative):C.txt,fontWeight:600}}>{ssSp(v,1)}
+          {gOd&&gOd!==DK[col.dk]?<span data-ss-od={gOd} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(gOd)}</span>:null}</div>
+          <div data-ss-gp={gP} style={{fontSize:8.5,color:C.txtDim}}>{isFl?ssPx(gP):ssStrike(gP)}</div></td>;}
+      // v760: net / total gamma, $m per 1% move (net in the state's colour; under it, net as a % of the 20-day average $ volume)
+      case 'gmu':{if(v==null){txt='–';st.title=r0.gxMiss||undefined;break;}if(r0.gxOld)st.opacity=0.55;
+        var gmTi=(c.k==='gxn'?'Dealers’ call minus put gamma at the price: '+ssGxM(v)+' of stock per 1% move ('+ssPc(r0.gxnV,2)+' of the 20-day average daily $ volume)':'Call plus put gamma at the price: '+ssGxM(v)+' per 1% move')+' · '+r0.gxCtx;
+        if(c.k!=='gxn'){txt=ssGxM(v);st.title=gmTi;break;}
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;
+        return <td key={c.k} style={st} title={gmTi}><div data-ss-gm={v} style={{color:v>0?SS_GX_COL.positive:(v<0?SS_GX_COL.negative:C.txt),fontWeight:600}}>{ssGxM(v)}</div>
+          <div data-ss-gv={r0.gxnV==null?'':r0.gxnV} style={{fontSize:8.5,color:C.txtDim}}>{r0.gxnV==null?'':ssPc(r0.gxnV,2)+' of ADV'}</div></td>;}
+      case 'ivp':{if(v==null){txt='–';st.title=r0.gxMiss||(r0.gxCtx?'No usable at-the-money quotes for this expiry · '+r0.gxCtx:undefined);break;}
+        if(r0.gxOld)st.opacity=0.55;var ivS=c.k==='iv2'?r0.iv2Src:r0.ivSrc,ivN=c.k==='iv2'?r0.iv2Ses:r0.ivSes,ivOd=col.dk?r0[col.dk]:null;
+        var ivTi='At-the-money implied volatility '+v.toFixed(1)+'% a year, expiry '+ssDay(ivOd)+(ivS?' (from '+ivS+')':'')+(ivN!=null?' · '+ivN.toFixed(2)+' sessions of time to the expiry’s close':'')+' · '+r0.gxCtx;
+        return <td key={c.k} style={st} title={ivTi}><span data-ss-iv={v}>{Math.round(v)+'%'}</span>
+          {ivOd&&ivOd!==DK[col.dk]?<span data-ss-od={ivOd} style={{fontSize:8.5,color:C.gold}}>{' '+ssDay(ivOd)}</span>:null}</td>;}
+      // v760: an implied move: ± the move in % on top, the $ range (the price when computed minus to plus the move) under it
+      case 'pm1':{var mL=r0[c.k+'L'],mH=r0[c.k+'H'];if(v==null){txt='–';st.title=r0.gxMiss||(r0.gxCtx?'No usable at-the-money quotes for this expiry · '+r0.gxCtx:undefined);break;}
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(r0.gxOld)st.opacity=0.55;var mOd=col.dk?r0[col.dk]:null;
+        var mTi=(c.k.indexOf('sd')>=0?'1 SD move':'Straddle move')+' ±'+v.toFixed(2)+'% to the close of '+ssDay(mOd)+': '+ssPx(mL)+' to '+ssPx(mH)+' around '+ssPx(r0.gxS0)+(r0.gxLx>0&&mL!=null&&(r0.gxLx<mL||r0.gxLx>mH)?' · Last '+ssPx(r0.gxLx)+' is outside this range':'')+' · '+r0.gxCtx;
+        return <td key={c.k} style={st} title={mTi}><div data-ss-pm={v} style={{color:C.txtBright,fontWeight:600}}>{'±'+v.toFixed(1)+'%'}
+          {mOd&&mOd!==DK[col.dk]?<span data-ss-od={mOd} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(mOd)}</span>:null}</div>
+          <div data-ss-pr={(mL==null?'':mL)+'|'+(mH==null?'':mH)} style={{fontSize:8.5,color:C.txtDim}}>{ssPx(mL)+'–'+ssPx(mH)}</div></td>;}
       case 'peak':if(v==null||!isFinite(v)){txt='–';break;}
         return <td key={c.k} style={st}>{ssPx(v)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{ssDmy(r0.peakDate)}</span></td>;
       case 'prange':if(r0.plo==null||!isFinite(r0.plo)){txt='–';break;}
@@ -18741,6 +18870,7 @@ function StockSelectionPage(p){
     if(wdG&&!st.title)st.title=r0[c.k+'Note']||(v==null?r0.wdMiss:null)||undefined;   // v736: where the whole-day high / low traded
     if(col.g==='Returns'&&!st.title)st.title=r0[c.k+'Note']||undefined;   // v739: the two closes and their dates
     if((c.k==='wrx1'||c.k==='wrxl'||c.k==='wusual')){if(!st.title)st.title=r0[c.k+'Note']||undefined;if(r0.wuShort&&v!=null)st.opacity=0.55;}   // v751
+    if((col.g==='GEX & gamma'||col.g==='Options implied volatility')&&!st.title)st.title=(txt==='–'?r0.gxMiss:null)||r0.gxCtx||undefined;   // v760
     if(col.g==='Yahoo analysts'||col.g==='TipRanks analysts'){if(!st.title)st.title=r0[c.k+'Note']||(txt==='–'?(col.g==='Yahoo analysts'?r0.yaMiss:r0.tpMiss):null)||undefined;}   // v738
     if(col.dk&&txt!=='–'){var od=r0[col.dk];
       if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={(wdG||col.g==='Returns'||c.k==='wrx1')&&st.title?st.title:'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}
@@ -18759,7 +18889,7 @@ function StockSelectionPage(p){
   // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
   var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
   var counts={5:bandRows.length,6:otherShown.length,7:own.shortlist.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','names','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg; v757: names
+  var statusLines=['lists','names','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu','gam'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg; v757: names
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
@@ -18893,7 +19023,7 @@ function StockSelectionPage(p){
           <th style={Object.assign({},thBase,{left:0,zIndex:3,minWidth:30,maxWidth:30,width:30,padding:'5px 4px',boxSizing:'border-box',textAlign:'left',cursor:'default'})}>#</th>
           <th style={Object.assign({},thBase,{left:lefts[1],zIndex:3,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',textAlign:'left',color:srt&&srt.k==='ticker'?C.gold:C.txtDim})}
             onClick={function(){clickHdr('ticker');}}>{'Stock'+(srt&&srt.k==='ticker'?(srt.dir==='desc'?' ▾':' ▴'):'')}</th>
-          {vcols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating'||f==='edate',ed=edge[c.k]||'';
+          {vcols.map(function(c){var act=srt&&srt.k===c.k,f=SS_BYK[c.k].f,left=f==='txt'||f==='toplist'||f==='reg'||f==='shift'||f==='rating'||f==='edate'||f==='gst',ed=edge[c.k]||'';
             var sh='inset 0 -1px 0 '+C.border+(ed.indexOf('l')>=0?', inset 1px 0 0 '+EDGE_C:'')+(ed.indexOf('r')>=0?', inset -1px 0 0 '+EDGE_C:'');
             return <th key={c.k} data-ss-h={c.k} title={SS_BYK[c.k].d} onClick={function(){clickHdr(c.k);}}
               style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right',boxShadow:sh})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}
@@ -18917,6 +19047,7 @@ function StockSelectionPage(p){
       {'Other: '+otherShown.length+' name'+(otherShown.length===1?'':'s')+' not on the lists'+(otherJoined.length?' ('+otherJoined.length+' more on the lists now)':'')+'; Shortlist: '+own.shortlist.length+' name'+(own.shortlist.length===1?'':'s')+(names&&names.err?' (this device’s last copy: the database could not be read)':' (kept in the database, the same on every device)')+'.'}<br/>
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+(hm&&hm.cache&&hm.cache.kept?'; kept on this device: this open topped up '+hm.cache.kept+' names from the copy here and read '+(hm.cache.full+hm.cache.redo.length)+' in full':'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
+      {'Options gamma and implied vol: '+(gam?(gam.err?'could not be loaded ('+gam.err+')':(gam.meta?'the research lab’s gamma code run by this app, '+ssGxWhen(gam.meta.made)+' for the session of '+ssDay(gam.meta.session)+' ('+gam.n+' names; quotes: '+(gam.meta.quotes||'–')+'; open interest of '+(gam.meta.oi_date?ssDay(gam.meta.oi_date):'–')+'), on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and after the close':'no run stored yet')):'loading')+'. '}
       {'Usual day for the × usual columns: '+(wdu?(wdu.err?'could not be loaded ('+wdu.err+')':'median whole-day true range of the last 252 finished sessions, for '+wdu.n+' names, to '+(wdu.last||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, a pre-market or after-hours price counts with 3 trades or $100k at or beyond it; back and forth and swings from 5-minute bars): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
       {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar unless the company has announced the day'+(function(){if(earn.xErr)return '; the cross-check against Finnhub and company announcements could not be read';var xs=Object.keys(earn.x||{}).map(function(k){return earn.x[k].checked_at;}).filter(Boolean).sort();if(!xs.length)return '; the cross-check against Finnhub and company announcements has not run yet';var nA=Object.keys(allRows||{}).filter(function(k){return allRows[k].earnAlert;}).length;return '; cross-checked against Finnhub and the companies’ announcements on Mondays, Wednesdays and Fridays (last check '+ssEtClock(Date.parse(xs[xs.length-1]))+' ET; '+(nA?nA+(nA===1?' stock':' stocks')+' with a difference to look at':'no difference to look at')+')';})()):'loading')+'. '}
@@ -18936,6 +19067,10 @@ function StockSelectionPage(p){
           <b style={{color:C.gold}}>Back and forth, in plain words. </b>{SS_BF_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Earnings dates';})&&<div data-testid="ss-earn-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Earnings dates, in plain words. </b>{SS_EARN_EXPLAIN}</div>}
+        {cols.some(function(c){return SS_BYK[c.k].g==='GEX & gamma';})&&<div data-testid="ss-gx-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Options gamma, in plain words. </b>{SS_GX_EXPLAIN}</div>}
+        {cols.some(function(c){return SS_BYK[c.k].g==='Options implied volatility';})&&<div data-testid="ss-iv-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Options implied volatility, in plain words. </b>{SS_IV_EXPLAIN}</div>}
         {cols.some(function(c){var g=SS_BYK[c.k].g;return g==='Yahoo analysts'||g==='TipRanks analysts';})&&<div data-testid="ss-an-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Analyst ratings, in plain words. </b>{SS_AN_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Returns';})&&<div data-testid="ss-ret-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>

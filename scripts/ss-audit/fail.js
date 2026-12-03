@@ -24,9 +24,10 @@ const SC = {
   xcheck: { sb: u => /earnings_crosscheck/.test(u) },
   wd: { sb: u => /rpc\/wholeday_recent2/.test(u) },
   wdu: { sb: u => /rpc\/wholeday_usual/.test(u) },
+  gamma: { sb: u => /rpc\/gamma_read/.test(u) },   // v760
   tape: { px: p => /\/trades\?start=/.test(p) },
 };
-const CELLS = ['mcap', 'watr20', 'wtr', 'wcs', 'last', 'rgt', 'mv200', 'r252', 'reg', 'wrx1', 'wrxl', 'enext', 'elast', 'yr', 'yup', 'trr', 'trup', 'adv20', 'rvol'];
+const CELLS = ['mcap', 'watr20', 'wtr', 'wcs', 'last', 'rgt', 'mv200', 'r252', 'reg', 'wrx1', 'wrxl', 'gxs', 'gxf', 'ivn', 'ivsd', 'enext', 'elast', 'yr', 'yup', 'trr', 'trup', 'adv20', 'rvol'];
 (async () => {
   const out = {};
   for (const name of Object.keys(SC)) {
@@ -38,7 +39,7 @@ const CELLS = ['mcap', 'watr20', 'wtr', 'wcs', 'last', 'rgt', 'mv200', 'r252', '
     if (USE_DIST) await serveDist(page);
     await page.route(SB, r => { const q = r.request(), u = q.url();
       if (sc.sb && sc.sb(u)) { hits.n++; return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"audit"}' }); }
-      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(u)) return r.continue();
+      if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read)\b/.test(u)) return r.continue();
       return r.abort(); });
     await page.route(PX, r => { const q = r.request(), p = q.headers()['x-alpaca-path'] || '';
       if (q.method() !== 'OPTIONS' && sc.px && sc.px(p, n)) { hits.n++; return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"audit"}', headers: { 'access-control-allow-origin': '*' } }); }

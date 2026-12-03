@@ -15,7 +15,7 @@ async function setup(o) {
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', async r => { const q = r.request(), u = q.url();
     S.sb.push({ u: u.replace(/^https:\/\/[^/]+/, ''), at: Date.now() });
     if (o.sb) { const h = await o.sb(r, u); if (h) return; }
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(u)) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read)\b/.test(u)) return r.continue();
     S.blocked.push(q.method() + ' ' + u.slice(0, 100)); return r.abort(); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', async r => { const q = r.request(), p0 = q.headers()['x-alpaca-path'] || '';
     if (q.method() === 'OPTIONS') return r.continue();
@@ -125,14 +125,14 @@ const health = page => page.evaluate(() => { const h = document.querySelector('[
     await page.waitForTimeout(SC === 'healthdown' ? 12000 : 3000);
     const h = await health(page); console.log(JSON.stringify(h));
     if (SC === 'health') {
-      ok('line red, two sources need a look, opened by itself', h.l === 'red' && /2 of 11 data sources need a look/.test(h.head) && h.rows.length === 11, h.head);
+      ok('line red, two sources need a look, opened by itself', h.l === 'red' && /2 of 12 data sources need a look/.test(h.head) && h.rows.length === 12, h.head);
       const rg = h.rows.find(x => x.k === 'regime'), tr = h.rows.find(x => x.k === 'tipranks');
       ok('regime amber with the note', rg.l === 'amber' && /has not published/.test(rg.t) && /checked every 15 minutes/.test(rg.t), rg);
       ok('tipranks red with the re-run result', tr.l === 'red' && /did not fix it/.test(tr.t), tr);
-      ok('the other 9 green', h.rows.filter(x => x.l === 'green').length === 9, h.rows.map(x => x.k + ':' + x.l));
+      ok('the other 10 green', h.rows.filter(x => x.l === 'green').length === 10, h.rows.map(x => x.k + ':' + x.l));
     } else {
       ok('line amber: could not be checked, tried again every 10 minutes', h.l === 'amber' && /Data health could not be checked \(HTTP 500\); tried again every 10 minutes/.test(h.head), h.head);
-      ok('rows still listed with the page\'s own state', h.rows.length === 11 && h.rows.filter(x => /not checked against the database yet|loading here/.test(x.t)).length === 9 && h.rows.filter(x => x.l === 'green').length === 2, h.rows.map(x => x.k + ':' + x.l));
+      ok('rows still listed with the page\'s own state', h.rows.length === 12 && h.rows.filter(x => /not checked against the database yet|loading here/.test(x.t)).length === 10 && h.rows.filter(x => x.l === 'green').length === 2, h.rows.map(x => x.k + ':' + x.l));
       ok('data_freshness tried 3 times (1.5 s, 4 s)', S.sb.filter(x => /data_freshness/.test(x.u)).length === 3, S.sb.filter(x => /data_freshness/.test(x.u)).length);
     }
     ok('page errors 0', S.errs.length === 0, S.errs);

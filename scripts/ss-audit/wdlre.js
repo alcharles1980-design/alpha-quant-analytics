@@ -14,7 +14,7 @@ async function open(prof, target, tag) {
     if (/rpc\/wholeday_recent2/.test(u)) { const resp = await r.fetch(); const rows = await resp.json();
       rows.forEach(x => { const keep = (x.d || []).map(d => d !== D); Object.keys(x).forEach(k => { if (Array.isArray(x[k])) x[k] = x[k].filter((_, i) => keep[i]); }); });
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); }
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_usual|data_freshness)\b/.test(u)) return r.continue(); return r.abort(); });
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_usual|data_freshness|gamma_read)\b/.test(u)) return r.continue(); return r.abort(); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', r => { const q = r.request(), p0 = q.headers()['x-alpaca-path'] || '';
     if (q.method() !== 'OPTIONS') { const k = /timeframe=1Min/.test(p0) ? '1Min' : (/\/trades\?/.test(p0) ? 'tape' : (/timeframe=1Day/.test(p0) ? '1Day' : 'other')); kinds[k] = (kinds[k] || 0) + 1; }
     return r.continue(); });

@@ -12,7 +12,7 @@ async function load(isNew) {
   page.on('pageerror', e => errs.push(String(e)));
   if (isNew) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read)\b/.test(q.url())) return r.continue();
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', async r => { const q = r.request(), h = q.headers();
     if (q.method() === 'OPTIONS') return r.continue();
