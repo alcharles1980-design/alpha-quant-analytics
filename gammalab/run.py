@@ -1,0 +1,199 @@
+"""AQA gamma job (v760, 2 Dec 2026): Stock Selection's GEX & gamma and Options implied volatility groups, for every name on the page.
+
+Albert, 2 Dec 2026 20:56 ET: "add a new column called gex and gamma ... the relevant respective gex levels for the nearest two expiries"
+and "a separate section called options implied volatility with the relevant levels for the nearest 2 expiries"; then (21:0x ET) every
+name on the page, before the open + every 30 minutes + once after the close, run as an AQA job with a copy of the lab's code.
+
+The definitions are the lab's, unchanged: gammalab/gamma/engine.py, gamma/levels.py and engine/implied_range.py are verbatim copies
+of quant-research-lab at f4e84db5 (D-275, D-276, D-278; docs/GAMMA.md there); the other files in gammalab/ are shims that give that
+code AQA's key and Alpaca's calendar. When the lab changes those files, copy them here again (gammalab/README.md).
+
+Per name: gamma.levels.snapshot (live option quotes inside the session, the last close's otherwise; after the close the levels are
+for the next session) -> gamma.levels.summary_row: one flat row keyed as gamma/schema.json (schema v2). The rows go to
+public.gamma_levels and the run's meta (schema included, so the page shows the lab's wording) to public.gamma_meta, through the
+Edge Function gamma-publish, which accepts only this workflow's GitHub OIDC token (the v725 / v736 pattern; no secret anywhere).
+
+    python3 gammalab/run.py                 every name on the page (view stock_selection_names), publish, read back
+    python3 gammalab/run.py --names NVDA,SNXX --dry    those names, print and save, publish nothing
+Research only: Alpaca market data GET; no orders."""
+import argparse
+import concurrent.futures as cf
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+from gamma import engine as G  # noqa: E402
+from gamma import levels as GL  # noqa: E402
+
+FN, AUD = 'gamma-publish', 'aqa-gamma'
+COPY_OF = 'quant-research-lab f4e84db5'
+
+
+def sb():
+    url, key = os.environ.get('SUPABASE_URL'), os.environ.get('SUPABASE_KEY')
+    if not url or not key:
+        sys.exit('SUPABASE_URL and SUPABASE_KEY (the public key) are needed')
+    return url.rstrip('/'), {'apikey': key, 'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'}
+
+
+def keys():
+    """AQA's Algo Trader Plus key from the app (rpc get_app_client_keys) into this process only; never printed."""
+    if os.environ.get('APCA_DATA_KEY_ID') and os.environ.get('APCA_DATA_SECRET_KEY'):
+        return
+    url, h = sb()
+    r = requests.post(f'{url}/rest/v1/rpc/get_app_client_keys', headers=h, data='{}', timeout=30)
+    r.raise_for_status()
+    kv = {x.get('key'): x.get('value') for x in r.json()} if isinstance(r.json(), list) else r.json()
+    if not kv.get('alpaca_key') or not kv.get('alpaca_secret'):
+        sys.exit('alpaca_key / alpaca_secret not returned by get_app_client_keys')
+    os.environ['APCA_DATA_KEY_ID'] = kv['alpaca_key']; os.environ['APCA_DATA_SECRET_KEY'] = kv['alpaca_secret']
+
+
+def page_names():
+    """every name Stock Selection shows (the four lists, then Other and the Shortlist), with where it comes from"""
+    url, h = sb(); out, i = [], 0
+    while True:
+        r = requests.get(f'{url}/rest/v1/stock_selection_names?select=ticker,on_lists&order=on_lists.desc,ticker.asc',
+                         headers=dict(h, **{'Range-Unit': 'items', 'Range': f'{i}-{i + 999}'}), timeout=60)
+        r.raise_for_status(); b = r.json(); out += b
+        if len(b) < 1000:
+            break
+        i += 1000
+    seen, names = set(), []
+    for x in out:
+        t = x['ticker']
+        if t in seen:
+            continue
+        seen.add(t); names.append((t, 'lists' if x.get('on_lists') else 'own'))
+    return names
+
+
+def extra(rec):
+    """a few fields of the lab's record that summary_row leaves out, for the page's headers and hovers (prefixed aqa_; outside the
+    lab's schema, which is unchanged): each implied move's expiry, session time to it and quote source, the price's trade time, W's source"""
+    out = dict(aqa_price_time=rec.get('price_time'), aqa_W_source=rec.get('W_source'), aqa_adv20_musd=rec.get('adv20_musd'))
+    ims = (rec.get('implied') or []) + [None, None]
+    for tag, im in (('near', ims[0]), ('second', ims[1])):
+        im = im or {}
+        out[f'aqa_iv_expiry_{tag}'] = im.get('expiry'); out[f'aqa_iv_sessions_{tag}'] = im.get('sessions'); out[f'aqa_iv_source_{tag}'] = im.get('iv_source')
+    return out
+
+
+def one(sym, label, now):
+    err = None
+    for attempt in (1, 2):
+        try:
+            rec = GL.snapshot(sym, now=now)
+            row = GL.summary_row(rec, [label]); row.update(extra(rec))
+            return row, None
+        except Exception as e:  # noqa: BLE001
+            err = repr(e)[:240]
+            time.sleep(2 * attempt)
+    return None, err
+
+
+def run(names, workers=6, now=None):
+    now = now or GL._now()
+    G.sessions()                                              # the calendar once, before the workers (it writes a cache file)
+    from daily import data as DD
+    DD.calendar_sessions()
+    rows, errs, t0 = {}, {}, time.time()
+    with cf.ThreadPoolExecutor(workers) as ex:
+        fut = {ex.submit(one, s, lab, now): s for s, lab in names}
+        for k, f in enumerate(cf.as_completed(fut), 1):
+            s = fut[f]; r, e = f.result()
+            if r:
+                rows[s] = r
+            else:
+                errs[s] = e
+            if k % 25 == 0:
+                print(f'{k}/{len(names)} done, {len(errs)} without figures, {time.time() - t0:.0f} s', flush=True)
+    order = [s for s, _ in names]
+    R = [rows[s] for s in order if s in rows]
+    q = R[0]['quotes'] if R else None
+    meta = dict(made=str(now), session=R[0]['for_session'] if R else str(GL.session_for(now).date()), quotes=q,
+                oi_date=max((r['oi_date'] for r in R if r.get('oi_date')), default=None), version=f'{GL.VERSION}; AQA copy of {COPY_OF}',
+                counts=dict(positive=sum(r['gamma_state'] == 'positive' for r in R), negative=sum(r['gamma_state'] == 'negative' for r in R),
+                            names=len(names), with_figures=len(R)),
+                errors=errs, schema=GL.schema(), seconds=round(time.time() - t0, 1))
+    out = [dict(sym=r['sym'], as_of=r['as_of'], for_session=r['for_session'], err=None, r=r) for r in R]
+    out += [dict(sym=s, as_of=str(now), for_session=meta['session'], err=e, r=None) for s, e in errs.items()]
+    return dict(meta=meta, rows=out)
+
+
+def oidc_token(aud):
+    u, t = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL'), os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN')
+    if not u or not t:
+        raise RuntimeError('no GitHub OIDC token: the figures are published only from the gamma workflow (permissions: id-token: write)')
+    r = requests.get(u + '&audience=' + aud, headers={'Authorization': f'Bearer {t}'}, timeout=30); r.raise_for_status()
+    return r.json()['value']
+
+
+def publish(P):
+    url, h = sb()
+    r = requests.post(f'{url}/functions/v1/{FN}', headers=dict(h, **{'x-github-oidc': oidc_token(AUD)}), json=P, timeout=180)
+    if r.status_code != 200:
+        raise RuntimeError(f'{FN}: {r.status_code} {r.text[:400]}')
+    return r.json()
+
+
+def read_back(P):
+    """every published row equals what the table holds (the payload's numbers, compared as JSON)"""
+    url, h = sb(); got, i = [], 0
+    while True:
+        r = requests.get(f'{url}/rest/v1/gamma_levels?select=sym,as_of,err,r', headers=dict(h, **{'Range-Unit': 'items', 'Range': f'{i}-{i + 999}'}), timeout=60)
+        r.raise_for_status(); b = r.json(); got += b
+        if len(b) < 1000:
+            break
+        i += 1000
+    G2 = {g['sym']: g for g in got}; bad = []
+    for x in P['rows']:
+        g = G2.get(x['sym'])
+        if not g:
+            bad.append((x['sym'], 'missing')); continue
+        a = json.loads(json.dumps(x['r'], default=str)) if x['r'] else None
+        if (a or None) != (g['r'] or None) or (x['err'] or None) != (g['err'] or None):
+            bad.append((x['sym'], 'differs'))
+    return dict(rows=len(P['rows']), stored=len(got), mismatches=bad[:20], n_mismatches=len(bad))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--names', default='')
+    ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--workers', type=int, default=6)
+    ap.add_argument('--out', default=str(ROOT / 'out' / 'latest.json'))
+    ap.add_argument('--now', default='', help='a fixed moment (ISO, for checks against the lab); only with --dry')
+    a = ap.parse_args()
+    keys()
+    names = [(s.strip().upper(), 'given') for s in a.names.split(',') if s.strip()] if a.names else page_names()
+    print(f'{len(names)} names', flush=True)
+    if a.now and not a.dry:
+        sys.exit('--now only with --dry')
+    import pandas as pd
+    P = run(names, a.workers, pd.Timestamp(a.now).tz_convert('America/New_York') if a.now else None)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(P, default=str))
+    m = P['meta']
+    print(json.dumps(dict(session=m['session'], quotes=m['quotes'], oi_date=m['oi_date'], counts=m['counts'], seconds=m['seconds'],
+                          errors=dict(list(m['errors'].items())[:10])), default=str), flush=True)
+    if a.dry:
+        return
+    P = json.loads(json.dumps(P, default=str))
+    print('published', json.dumps(publish(P)), flush=True)
+    chk = read_back(P)
+    print('read back', json.dumps(chk), flush=True)
+    if chk['n_mismatches']:
+        sys.exit('read-back mismatches')
+    if not m['counts']['with_figures']:
+        sys.exit('no name got figures')
+
+
+if __name__ == '__main__':
+    main()

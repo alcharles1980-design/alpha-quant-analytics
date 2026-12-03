@@ -12,3 +12,7 @@ __pycache__/
 *.nbi
 *.nbc
 cycles_data/
+
+# gamma job (gammalab): calendar cache and local outputs
+gammalab/data/
+gammalab/out/

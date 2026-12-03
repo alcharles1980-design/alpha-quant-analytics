@@ -1,0 +1,48 @@
+name: Gamma levels
+
+# Stock Selection's "GEX & gamma" and "Options implied volatility" groups (v760, 2 Dec 2026). For every name the page shows (view
+# stock_selection_names: the four ADV lists, then Other and the Shortlist), the research lab's gamma levels and implied moves of the two
+# nearest option expiries: gammalab/ holds a verbatim copy of quant-research-lab's gamma/engine.py, gamma/levels.py, gamma/schema.json and
+# engine/implied_range.py (commit f4e84db5; D-275, D-276, D-278) plus shims for AQA's key and calendar (gammalab/README.md). Written to
+# public.gamma_levels / gamma_meta / gamma_runs through the Edge Function gamma-publish, which accepts only this workflow's GitHub OIDC
+# token (permissions: id-token: write; the v725 / v736 pattern). Research only: Alpaca market data GET; no orders.
+# NO `schedule:` here: pg_cron dispatches it through ops.gamma_dispatch() (CLAUDE.md 8y): on trading days at 9:12 am ET (the last close's
+# quotes, for the session about to open), every 30 minutes from 9:42 to 3:42 pm ET (live quotes) and 22 minutes after the close (the
+# close's quotes, for the next session). Holidays and early closes come from ops.market_calendar.
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: 'Only these names (comma-separated); empty = every name on the page'
+        required: false
+        default: ''
+      dry:
+        description: 'Compute and print, publish nothing (yes / no)'
+        required: false
+        default: 'no'
+
+permissions:
+  contents: read
+  id-token: write          # the OIDC token gamma-publish checks; nothing else uses it
+
+concurrency:
+  group: gamma
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: gammalab/requirements.txt
+      - run: pip install -r gammalab/requirements.txt
+      - name: Run
+        run: python3 gammalab/run.py ${{ inputs.names && format('--names {0}', inputs.names) || '' }} ${{ inputs.dry == 'yes' && '--dry' || '' }}
