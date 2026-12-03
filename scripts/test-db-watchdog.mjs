@@ -7,11 +7,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'db-watchdog-worker.js');
 const tmp = join(tmpdir(), 'db-watchdog-test-' + process.pid + '.mjs');
 writeFileSync(tmp, readFileSync(src));
-const { run, parseMetrics } = await import(pathToFileURL(tmp).href);
+const { run, parseMetrics, pgConfigRequest } = await import(pathToFileURL(tmp).href);
 const assert = (c, m) => { if (!c) { console.log('FAIL', m); fails++; } else pass++; };
 let fails = 0, pass = 0;
 
-function kv() { const m = new Map(); return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); } }; }
+function kv() { const m = new Map(); return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); } }; }
 const PROM = `# HELP x\nnode_memory_MemTotal_bytes 4.5e8\nnode_memory_MemAvailable_bytes 1.2e8\nnode_memory_SwapTotal_bytes 1e9\nnode_memory_SwapFree_bytes 6e8\nnode_vmstat_pswpin 1234\nnode_vmstat_pswpout 567\nnode_disk_read_bytes_total{device="nvme0n1"} 1000\nnode_disk_read_bytes_total{device="nvme1n1"} 500\nnode_disk_read_bytes_total{device="loop0"} 99999\nnode_disk_written_bytes_total{device="nvme0n1"} 2000\nnode_cpu_seconds_total{cpu="0",mode="iowait"} 10\nnode_cpu_seconds_total{cpu="1",mode="iowait"} 5\nnode_cpu_seconds_total{cpu="0",mode="steal"} 3\nnode_load1 0.7\n`;
 
 function world(o) {
@@ -30,6 +30,10 @@ function world(o) {
     if (url === 'https://ntfy.sh/') { calls.push('PUSH ' + JSON.parse(init.body).title + ' | ' + JSON.parse(init.body).message); return R(200, {}); }
     if (url.includes('/api-keys')) return o.keys === false ? R(403, {}) : R(200, [{ name: 'anon', type: 'legacy', api_key: 'a' }, { name: 'default', type: 'secret', api_key: 'sb_secret_zzz' }]);
     if (url.endsWith('/restart')) return R(o.restart || 200, {});
+    if (url.endsWith('/config/database/postgres')) {
+      if (method === 'GET') return R(o.cfgGet || 200, { statement_timeout: '120s', max_connections: null });
+      calls.push('PUTBODY ' + init.body); return R(o.cfgPut || 200, { shared_buffers: '128MB' });
+    }
     if (url.includes('/analytics/endpoints/metrics')) return o.metrics === 403 ? R(403, {}, '') : R(200, null, PROM);
     if (url.includes('/customer/v1/privileged/metrics')) return R(200, null, PROM);
     if (url.includes('/platform/')) return R(401, { message: 'no' });
@@ -123,5 +127,28 @@ let T = Date.UTC(2026, 10, 24, 2, 0, 0);
 { const K = kv(); const w = world({ db: 'ok' }); await run(env(K), T, w.f, noSleep);
   const all = [...K.m.values()].join(' ') + w.calls.join(' ');
   assert(!all.includes('sb_secret_zzz') && !all.includes('sbp_test'), 'no secret in KV or pushes'); }
+
+// 7. one-off Postgres config request through KV (Dec 3 2026)
+{ const K = kv(); let w = world({ db: 'ok' }); await run(env(K), T, w.f, noSleep);
+  assert(!w.calls.some(c => c.includes('/config/database/postgres')), 'no request: config never touched');
+  K.m.set('pgcfg_req', JSON.stringify({ get: true }));
+  w = world({ db: 'ok' }); await run(env(K), T + 300e3, w.f, noSleep);
+  assert(w.calls.includes('GET https://api.supabase.com/v1/projects/haeqzegdlwryvaecanrn/config/database/postgres') && !w.calls.some(c => c.startsWith('PUT')), 'get-only request reads, never writes');
+  assert(!K.m.has('pgcfg_req') && JSON.parse(K.m.get('pgcfg_res')).get.status === 200, 'request consumed, answer stored');
+  K.m.set('pgcfg_req', JSON.stringify({ set: { shared_buffers: '128MB', max_connections: '999' }, restart: true }));
+  w = world({ db: 'ok' }); let st = await run(env(K), T + 600e3, w.f, noSleep);
+  const pb = JSON.parse((w.calls.find(c => c.startsWith('PUTBODY ')) || 'PUTBODY {}').slice(8));
+  assert(pb.shared_buffers === '128MB' && pb.statement_timeout === '120s' && pb.restart_database === true && !('max_connections' in pb), 'PUT merges current overrides, only allowed keys, restart flag ' + JSON.stringify(pb));
+  assert(st.lastRestartAt === T + 600e3 && /^PUT 200/.test(st.pgcfg), 'restart recorded so the downtime is not taken for a freeze');
+  // the restart: next two runs fail -> no automatic restart inside 30 min
+  const a = world({ db: 'down', status: 'ACTIVE_HEALTHY' }); await run(env(K), T + 900e3, a.f, noSleep);
+  const b = world({ db: 'down', status: 'ACTIVE_HEALTHY' }); await run(env(K), T + 1200e3, b.f, noSleep);
+  assert(!a.calls.concat(b.calls).some(c => c.endsWith('/restart')), 'no watchdog restart during the config restart');
+  K.m.set('pgcfg_req', 'not json'); w = world({ db: 'ok' }); await run(env(K), T + 1500e3, w.f, noSleep);
+  assert(!w.calls.some(c => c.includes('/config/')) && JSON.parse(K.m.get('pgcfg_res')).err, 'bad request: nothing called, error stored');
+  K.m.set('pgcfg_req', JSON.stringify({ set: { shared_buffers: '128MB' }, restart: true }));
+  w = world({ db: 'ok', cfgPut: 403 }); st = await run(env(K), T + 1800e3, w.f, noSleep);
+  assert(/^PUT 403/.test(st.pgcfg) && st.lastRestartAt !== T + 1800e3, 'refused PUT: reported, no restart recorded');
+}
 console.log(pass + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

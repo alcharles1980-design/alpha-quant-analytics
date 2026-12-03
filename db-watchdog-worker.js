@@ -34,9 +34,10 @@ async function probe(fetchFn) {
   } catch (e) { return { ok: false, kind: 'down', err: String(e && e.name || e).slice(0, 40) }; }
 }
 
-async function mgmt(fetchFn, tok, path, method) {
+async function mgmt(fetchFn, tok, path, method, body) {
   try {
-    const r = await fetchFn(MGMT + path, { method: method || 'GET', headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(20000) });
+    const h = { Authorization: 'Bearer ' + tok }; if (body !== undefined) h['Content-Type'] = 'application/json';
+    const r = await fetchFn(MGMT + path, { method: method || 'GET', headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { }
     return { status: r.status, json: j };
   } catch (e) { return { status: 0, json: null }; }
@@ -127,6 +128,33 @@ async function recordMetrics(fetchFn, env, tok, k, now) {
   return 'ok ' + Object.keys(p.sample).length + ' via ' + f.via;
 }
 
+// One-off Postgres config change (Dec 3 2026, Albert approved lowering shared_buffers): write KV pgcfg_req = {"get":true} to read the
+// project's config overrides, or {"set":{"shared_buffers":"128MB"},"restart":true} to change one. Taken at the next healthy run, deleted
+// at once (never retried), answer saved in KV pgcfg_res. Only these settings can be set from here. A restart it asks for is recorded as
+// lastRestartAt, so the watchdog does not take the minute of downtime for a freeze and restart again.
+const PGCFG_ALLOWED = ['shared_buffers', 'effective_cache_size', 'work_mem', 'maintenance_work_mem'];
+export async function pgConfigRequest(fetchFn, env, tok, now, st) {
+  const raw = await env.KV.get('pgcfg_req'); if (!raw) return null;
+  await env.KV.delete('pgcfg_req');
+  let req = null; try { req = JSON.parse(raw); } catch (e) { }
+  const res = { at: now, req };
+  if (req && typeof req === 'object') {
+    const path = '/v1/projects/' + REF + '/config/database/postgres';
+    const cur = await mgmt(fetchFn, tok, path);
+    res.get = { status: cur.status, body: cur.json };
+    const set = {}; if (req.set && typeof req.set === 'object') for (const k of Object.keys(req.set)) if (PGCFG_ALLOWED.includes(k)) set[k] = String(req.set[k]);
+    if (Object.keys(set).length && cur.status === 200 && cur.json && typeof cur.json === 'object') {
+      const body = {}; for (const [k, v] of Object.entries(cur.json)) if (v !== null && v !== undefined) body[k] = v;
+      Object.assign(body, set, { restart_database: !!req.restart });
+      const put = await mgmt(fetchFn, tok, path, 'PUT', body);
+      res.put = { status: put.status, body: put.json, sent: body };
+      if (put.status >= 200 && put.status < 300 && req.restart) st.lastRestartAt = now;
+    }
+  } else res.err = 'request is not JSON';
+  await env.KV.put('pgcfg_res', JSON.stringify(res), { expirationTtl: 30 * 86400 });
+  return res;
+}
+
 // One-time attempt to save the dashboard's own 24-hour charts (undocumented platform endpoint; harmless if refused).
 async function saveHistory(fetchFn, env, tok, now) {
   const end = new Date(now).toISOString(), start = new Date(now - 24 * 3600e3).toISOString(), res = {};
@@ -154,6 +182,8 @@ export async function run(env, now, fetchFn, sleepFn) {
       st.keyOk = !!k;
       if (k) topic = await refreshTopic(fetchFn, env, k, topic);
       st.metrics = await recordMetrics(fetchFn, env, tok, k, now);
+      const pc = await pgConfigRequest(fetchFn, env, tok, now, st);
+      if (pc && pc.put) st.pgcfg = 'PUT ' + pc.put.status + ' ' + JSON.stringify(pc.put.sent).slice(0, 120);
       if (!st.armedPushed && topic) st.armedPushed = await push(fetchFn, topic, 'AQA watchdog armed', 'Checking the database every 5 minutes. If it freezes for 5+ minutes it is restarted automatically and you get a push.', 2, ['shield']);
       if (!st.historyTried) { await saveHistory(fetchFn, env, tok, now); st.historyTried = true; }
     }
@@ -187,7 +217,7 @@ export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(run(env, event.scheduledTime)); },
   async fetch(req, env) {
     const st = JSON.parse((await env.KV.get('state')) || '{}');
-    const pick = ['lastCheckAt', 'lastResult', 'fails', 'down', 'lastOkAt', 'lastRestartAt', 'restartStatus', 'projectStatus', 'armed', 'keyOk', 'metrics', 'armedPushed'];
+    const pick = ['lastCheckAt', 'lastResult', 'fails', 'down', 'lastOkAt', 'lastRestartAt', 'restartStatus', 'projectStatus', 'armed', 'keyOk', 'metrics', 'armedPushed', 'pgcfg'];
     const o = {}; pick.forEach(k => { if (st[k] !== undefined) o[k] = st[k]; });
     return new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   }
