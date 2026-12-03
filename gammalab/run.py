@@ -147,20 +147,32 @@ def read_back(P):
     """every published row equals what the table holds (the payload's numbers, compared as JSON)"""
     url, h = sb(); got, i = [], 0
     while True:
-        r = requests.get(f'{url}/rest/v1/gamma_levels?select=sym,as_of,err,r', headers=dict(h, **{'Range-Unit': 'items', 'Range': f'{i}-{i + 999}'}), timeout=60)
+        r = requests.get(f'{url}/rest/v1/gamma_levels?select=sym,as_of,for_session,err,r', headers=dict(h, **{'Range-Unit': 'items', 'Range': f'{i}-{i + 999}'}), timeout=60)
         r.raise_for_status(); b = r.json(); got += b
         if len(b) < 1000:
             break
         i += 1000
-    G2 = {g['sym']: g for g in got}; bad = []
+    G2 = {g['sym']: g for g in got}; bad = []; kept = []
     for x in P['rows']:
         g = G2.get(x['sym'])
         if not g:
             bad.append((x['sym'], 'missing')); continue
+        if x['err'] and not x['r']:
+            # gamma_publish keeps a name's figures from an earlier run of the same session when this run could not read it (marked
+            # with the error, the page greys them): the stored row must carry this run's error, and any figures kept must be that
+            # session's (3 Dec 2026: INSM, IEFA, VTEB had figures at 23:51 and none at 9:12, and the old check failed the job).
+            if (g['err'] or None) != x['err']:
+                bad.append((x['sym'], 'error not stored'))
+            elif g['r'] is not None:
+                if str(g.get('for_session')) != str(x['for_session']):
+                    bad.append((x['sym'], 'kept figures of another session'))
+                else:
+                    kept.append(x['sym'])
+            continue
         a = json.loads(json.dumps(x['r'], default=str)) if x['r'] else None
         if (a or None) != (g['r'] or None) or (x['err'] or None) != (g['err'] or None):
             bad.append((x['sym'], 'differs'))
-    return dict(rows=len(P['rows']), stored=len(got), mismatches=bad[:20], n_mismatches=len(bad))
+    return dict(rows=len(P['rows']), stored=len(got), kept_earlier=kept, mismatches=bad[:20], n_mismatches=len(bad))
 
 
 def main():

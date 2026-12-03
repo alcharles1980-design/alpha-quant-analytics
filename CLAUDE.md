@@ -859,6 +859,10 @@ reports (`consist_report`, split-adjusted) show **HON Peak $496.08, From peak �
   Settings did the same with `.catch(function(){})` and a "Saved!" flash. A save must read the answer, show the server's message on a
   refusal, and read the value back before calling it saved. For credentials, also ask the provider before saving (a well-formed key can
   still be wrong): GitHub dispatch to a branch that does not exist answers 422 only after the Actions-write check.
+- **A read-back check must follow the writer's own keep rules** (v761, Dec 3 2026). `gamma_publish` keeps a name's earlier figures for
+  the same session when a run could not read it; `gammalab/run.py` compared every stored row with what the run sent, so the first two
+  scheduled runs exited 1 with the data stored exactly as designed. When a writer merges, keeps or fills, check that the stored row is
+  what the rule says, not what was sent, and give the check a positive control for each branch.
 - **A device fallback for a failed write must be queued and replayed, or the next load erases it** (v724). Stock Selection saved a
   view to localStorage when the database refused ("saved on this device only"), and the next page load replaced the device's copy with
   the database's: the view was gone. Queue the failed save / delete (`ss_views_pend` / `ss_views_gone`), let the device's copy win on
@@ -1852,6 +1856,14 @@ move and at put strikes goes with it; G1-G3 add the two and, with call gamma usu
   live` 37 checks at 1280 px, 9 at 390 px; `gxcheck.py` 9,744 cells, 0 mismatches. Its C / P strikes equal the 23:50 dry run on 330
   of 331 names; EXPE's day range fell back to the 20-session average (an Alpaca 429 on its contracts request, said in its W source and
   the hover), which moved its second-expiry levels. The 9:12 am run recomputes it.
+- **First scheduled runs, Thu 3 Dec** (dispatches 228 and 230, both 204): 9:12 ET (last-close quotes, 261 s) and 9:42 ET (live quotes,
+  273 s), 328 of 336 names with figures each, the data-health row green. **Both runs showed as failed on GitHub although the data was
+  right:** `run.py read_back` compared each stored row with what the run sent, and INSM, IEFA and VTEB, which the run could not read
+  ("no expiry with a parity forward": no strike with both a call and a put quoted on their thin morning chains; at 23:51 the close's
+  quotes had been enough), kept their 23:51 figures in the table, as `gamma_publish` does for a name in the same session (greyed on the
+  page, the error in the hover). `read_back` now applies the writer's rule (an error row must carry the run's error, and any figures kept
+  must be that session's); tested on the stored rows (0 mismatches, 3 kept) with three planted faults, all reported. Lesson in §5.4.
+  Live page at 10:00 ET: `gxpage.js live` 37 checks, `gxcheck.py` 9,744 cells, 0 mismatches, 9 "flip crossed", 3 rows greyed.
 
 FULL SWEEP: app_v760 → app_v761, banner v761, package.json 7.6.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
