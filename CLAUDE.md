@@ -1842,9 +1842,11 @@ green (15 sources current); `system-check.sh` 0 failures apart from two jobs who
 after-market settle, re-run above). No invalid indexes.
 
 **Effect (host counters, 5-minute windows):** before, 03:30-03:55 UTC: reads 5.7-19.3 MB/s (median 9), swap-in 1.0-3.7 MB/s, swap used
-483-534 MB, commit 1.38-1.47 GB. After, 04:00-04:05: swap used 357 MB, commit 1.28 GB, reads 11.7-13.7 MB/s while the emptied buffer pool
-refilled. **One hour says little** (the same clock hour read 8-12 MB/s on other nights): judge over the next days (KV `m:*`, the freeze
-count). A check-in is scheduled for Thu 3 Dec 10:30 ET.
+483-534 MB, commit 1.38-1.47 GB, major faults 151-547/s. After, 04:00-04:20 (5 windows): reads 6.6-13.7 MB/s (mean 10.2), swap-in
+0.74-1.52 MB/s (mean 1.16), major faults 122-242/s (mean 184), swap used 357-380 MB, commit 1.28 GB. Resident shared memory stayed at
+5-16 MB of the new 172 MB, so the smaller buffer pool is also mostly in swap: the change trims swapping (~25% less swap-in so far) but
+the host still reads ~10 MB/s, mostly program and data pages re-read through the page cache. **An hour says little** (the same clock
+hour read 8-12 MB/s on other nights): judge over the next days (KV `m:*`, the freeze count). Check-in scheduled Thu 3 Dec 10:30 ET.
 
 ### v760 — Stock Selection: GEX & gamma and Options implied volatility, the two nearest expiries, from the lab's gamma code (Dec 2 2026)
 
