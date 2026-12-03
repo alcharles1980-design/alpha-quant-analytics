@@ -17373,8 +17373,8 @@ function ssBarObj(a){return {t:a[0],o:a[1],h:a[2],l:a[3],c:a[4],v:a[5],n:a[6],vw
 // the whole day so far's memory (ssWdLive E) in a compact form: bars {sym: [ms, h, l, ...]}, tape {key: [p, s, ms, odd, ...]}
 function ssWdlPack(E){var b={},t={};Object.keys(E.bars||{}).forEach(function(sy){var o=E.bars[sy],a=[];Object.keys(o).forEach(function(ms){a.push(+ms,o[ms].h,o[ms].l);});b[sy]=a;});
   Object.keys(E.tc||{}).forEach(function(k){var a=[];E.tc[k].forEach(function(x){a.push(x.p,x.s,x.ms,x.odd?1:0);});t[k]=a;});
-  return {v:2,d:E.d,upto:Object.assign({},E.upto||{}),done:Object.assign({},E.done||{}),has:Object.assign({},E.has||{}),bars:b,tc:t,at:Date.now()};}   // v757: v2 adds has (v1 copies are not used)
-function ssWdlUnpack(P){var E={d:P.d,upto:Object.assign({},P.upto||{}),done:Object.assign({},P.done||{}),has:Object.assign({},P.has||{}),bars:{},tc:{}};
+  return {v:3,d:E.d,up:JSON.parse(JSON.stringify(E.up||{})),dn:JSON.parse(JSON.stringify(E.dn||{})),bars:b,tc:t,at:Date.now()};}   // v759: v3 keeps the marks per name (v1 and v2 copies are not used: a v2 copy may hold the shared-mark gap)
+function ssWdlUnpack(P){var E={d:P.d,up:JSON.parse(JSON.stringify(P.up||{})),dn:JSON.parse(JSON.stringify(P.dn||{})),bars:{},tc:{}};
   Object.keys(P.bars||{}).forEach(function(sy){var a=P.bars[sy],o={};for(var i=0;i+2<a.length;i+=3)o[a[i]]={h:a[i+1],l:a[i+2]};E.bars[sy]=o;});
   Object.keys(P.tc||{}).forEach(function(k){var a=P.tc[k],arr=[];for(var i=0;i+3<a.length;i+=4)arr.push({p:a[i],s:a[i+1],ms:a[i+2],odd:!!a[i+3]});E.tc[k]=arr;});
   return E;}
@@ -17410,41 +17410,54 @@ function ssWdSession(CAL,nowMs){var n=cxEt(nowMs),best=null;Object.keys(CAL||{})
 // E = memory kept between runs; env = {alp, tickers, H (finished history), CAL, WM (stored whole-day rows), live (snapshots), now}
 async function ssWdLive(E,env){
   var S=ssWdSession(env.CAL,env.now);if(!S)return {err:'no market calendar'};
-  if(E.d!==S.d){E.d=S.d;E.bars={};E.upto={};E.done={};E.tc={};E.has={};}
-  E.has=E.has||{};   // v757: the names whose extended-hours bars have been read from the start of each window
+  // v759: where each name's reading of each window stopped (up {tk: {pre, post}}, ms) and which windows are finished for it (dn). Until
+  // v758 one mark per window served every name, so a run over some of the names (the lists had failed to load and only the Shortlist
+  // was known, or a name had a stored row or no history yet) moved the mark for all of them: the others never read those minutes and
+  // showed an earlier figure for the rest of the session, also from the device copy (71 names after a reopen on 2 Dec 2026).
+  if(E.d!==S.d){E.d=S.d;E.bars={};E.up={};E.dn={};E.tc={};}
+  E.up=E.up||{};E.dn=E.dn||{};E.bars=E.bars||{};E.tc=E.tc||{};
   // a stored row for the session wins (the night job's own result); names with no history are left out
   var tks=env.tickers.filter(function(tk){var w=(env.WM&&env.WM.rows&&env.WM.rows[tk])||[];for(var i=w.length-1;i>=0;i--)if(w[i].d===S.d)return false;return !!(env.H[tk]&&env.H[tk].d.length);});
   var out={d:S.d,prog:S.prog,at:env.now,rows:{},fails:0,names:tks.length,req:0};
   if(!tks.length)return out;
   var get=function(path){out.req++;return env.alp(path);};
-  // 1. extended-hours 1-minute bars (SIP, raw), new minutes only; the last one again, it may still have been filling
-  // v757: a name added while the session runs (Other, Shortlist) is read from the start of each window, the rest from where the last
-  // run stopped (before, upto was one mark for every name, so a name added at noon would have had no pre-market minutes)
-  var fresh=tks.filter(function(tk){return !E.has[tk];}),olds=tks.filter(function(tk){return E.has[tk];});
+  // 1. extended-hours 1-minute bars (SIP, raw), new minutes only; the last one again, it may still have been filling. Each name is read
+  // from where its own last read of that window stopped (a name never read: from the start of the window, so a name added while the
+  // session runs gets its pre-market too, v757); names that stopped at the same minute are asked together, 50 a request. v759: the
+  // requests of a set of names go 6 at a time (they went one after another: ~15 round trips before any name could start, on a phone
+  // the first 20 s of the wait)
   var WIN=[['pre',Date.parse(etIso(S.d,4,0,0)),Date.parse(etIso(S.d,9,29,0))],['post',Date.parse(etIso(S.d,Math.floor(S.cm/60),S.cm%60,0)),Date.parse(etIso(S.d,19,59,0))]];
-  for(var wi=0;wi<WIN.length;wi++){var key=WIN[wi][0],ws=WIN[wi][1],we=WIN[wi][2];
-    if(env.now<ws)continue;
-    var a=E.upto[key]!=null?E.upto[key]:ws,z=Math.min(we,Math.floor(env.now/60000)*60000);
-    var sets=[];if(!E.done[key]&&olds.length)sets.push([olds,a]);if(fresh.length)sets.push([fresh,ws]);
-    for(var si=0;si<sets.length;si++){var grp=sets[si][0],from=sets[si][1];
-    for(var c0=0;c0<grp.length;c0+=50){var ch=grp.slice(c0,c0+50);   // bars `end` is inclusive (CLAUDE.md 5.1e)
-      var base='/v2/stocks/bars?symbols='+encodeURIComponent(ch.join(','))+'&timeframe=1Min&start='+ssIsoZ(from)+'&end='+ssIsoZ(z)+'&limit=10000&adjustment=raw&feed=sip',path=base,g=0;
-      while(path){var jj=await get(path);g++;
-        if(jj.bars)Object.keys(jj.bars).forEach(function(sy){(jj.bars[sy]||[]).forEach(function(b){var ms=Date.parse(b.t),m=cxEt(ms).min;
-          if(m>=240&&m<1200&&!(m>=570&&m<S.cm))(E.bars[sy]=E.bars[sy]||{})[ms]={h:+b.h,l:+b.l};});});
-        if(jj.next_page_token&&g>=60)throw new Error('pagination guard hit on the 1-minute bars');
-        path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}}}
-    E.upto[key]=z;if(env.now>we+90000)E.done[key]=true;}
-  fresh.forEach(function(tk){E.has[tk]=1;});
+  var readBars=async function(names){var jobs=[];
+    WIN.forEach(function(W0){var key=W0[0],ws=W0[1],we=W0[2];if(env.now<ws)return;
+      var z=Math.min(we,Math.floor(env.now/60000)*60000),fin=env.now>we+90000,byFrom={};
+      names.forEach(function(tk){if(E.dn[tk]&&E.dn[tk][key])return;var u=E.up[tk]&&E.up[tk][key]!=null?E.up[tk][key]:ws;(byFrom[u]=byFrom[u]||[]).push(tk);});
+      Object.keys(byFrom).map(Number).sort(function(x,y){return x-y;}).forEach(function(from){var grp=byFrom[from];
+        for(var c0=0;c0<grp.length;c0+=50)jobs.push({key:key,from:from,z:z,fin:fin,ch:grp.slice(c0,c0+50)});});});
+    var ji=0,bad=null;
+    await Promise.all([0,1,2,3,4,5].map(async function(){while(ji<jobs.length&&!bad){var jb=jobs[ji++];
+      try{   // bars `end` is inclusive (CLAUDE.md 5.1e)
+        var base='/v2/stocks/bars?symbols='+encodeURIComponent(jb.ch.join(','))+'&timeframe=1Min&start='+ssIsoZ(jb.from)+'&end='+ssIsoZ(jb.z)+'&limit=10000&adjustment=raw&feed=sip',path=base,g=0;
+        while(path){var jj=await get(path);g++;
+          if(jj.bars)Object.keys(jj.bars).forEach(function(sy){(jj.bars[sy]||[]).forEach(function(b){var ms=Date.parse(b.t),m=cxEt(ms).min;
+            if(m>=240&&m<1200&&!(m>=570&&m<S.cm))(E.bars[sy]=E.bars[sy]||{})[ms]={h:+b.h,l:+b.l};});});
+          if(jj.next_page_token&&g>=60)throw new Error('pagination guard hit on the 1-minute bars');
+          path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}
+        // only the names of a request that came back whole move on (a failed request throws: they are read again next time)
+        jb.ch.forEach(function(tk){(E.up[tk]=E.up[tk]||{})[jb.key]=jb.z;if(jb.fin)(E.dn[tk]=E.dn[tk]||{})[jb.key]=1;});}
+      catch(ex){bad=ex;}}}));
+    if(bad)throw bad;};
   // 2. the tape for a candidate minute (kept once the minute has ended)
-  var tradesOf=async function(tk,ms){var k=tk+'|'+ms;if(E.tc[k])return E.tc[k];
-    var base='/v2/stocks/'+encodeURIComponent(tk)+'/trades?start='+ssIsoZ(ms)+'&end='+ssIsoZ(ms+60000)+'&limit=10000&feed=sip',path=base,arr=[],g=0;
-    while(path){var jj=await get(path);g++;
-      (jj.trades||[]).forEach(function(t){var c=t.c;c=Array.isArray(c)?c:(c?[c]:[]);arr.push({p:+t.p,s:+t.s,ms:Date.parse(t.t),odd:c.indexOf('I')>=0});});
-      if(jj.next_page_token&&g>=40)throw new Error('pagination guard hit on the trades');
-      path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}
-    if(ms+60000<Date.now()-15000)E.tc[k]=arr;   // a minute still filling is read again next time
-    return arr;};
+  var inFlight={};   // v759: the two sides of a name run at once; a minute both of them need is asked once
+  var tradesOf=function(tk,ms){var k=tk+'|'+ms;if(E.tc[k])return Promise.resolve(E.tc[k]);if(inFlight[k])return inFlight[k];
+    var pr=(async function(){
+      var base='/v2/stocks/'+encodeURIComponent(tk)+'/trades?start='+ssIsoZ(ms)+'&end='+ssIsoZ(ms+60000)+'&limit=10000&feed=sip',path=base,arr=[],g=0;
+      while(path){var jj=await get(path);g++;
+        (jj.trades||[]).forEach(function(t){var c=t.c;c=Array.isArray(c)?c:(c?[c]:[]);arr.push({p:+t.p,s:+t.s,ms:Date.parse(t.t),odd:c.indexOf('I')>=0});});
+        if(jj.next_page_token&&g>=40)throw new Error('pagination guard hit on the trades');
+        path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}
+      if(ms+60000<Date.now()-15000)E.tc[k]=arr;   // a minute still filling is read again next time
+      return arr;})();
+    inFlight[k]=pr;pr.then(function(){delete inFlight[k];},function(){delete inFlight[k];});return pr;};
   var side=async function(tk,mins,hi,edge){
     var cands=mins.filter(function(m){return hi?m.h>edge+1e-9:m.l<edge-1e-9;}).sort(function(x,y){return hi?y.h-x.h:x.l-y.l;});
     var got=[],best=null;
@@ -17467,13 +17480,22 @@ async function ssWdLive(E,env){
       if(db&&db.t&&cxEt(Date.parse(db.t)).date===S.d&&+db.h>0&&+db.l>0){regH=+db.h;regL=+db.l;}}
     var eh=regH!=null?Math.max(regH,pc):pc,el=regL!=null?Math.min(regL,pc):pc;
     var bm=E.bars[tk]||{},mins=Object.keys(bm).map(Number).sort(function(x,y){return x-y;}).map(function(ms){return {ms:ms,h:bm[ms].h,l:bm[ms].l};});
-    var hiR=await side(tk,mins,true,eh),loR=await side(tk,mins,false,el);
+    var both=await Promise.all([side(tk,mins,true,eh),side(tk,mins,false,el)]),hiR=both[0],loR=both[1];   // v759: both sides at once
     var rawH=regH,rawL=regL;mins.forEach(function(m){if(rawH==null||m.h>rawH)rawH=m.h;if(rawL==null||m.l<rawL)rawL=m.l;});
     return {pc:pc,regH:regH,regL:regL,top:hiR?hiR.p:eh,topSrc:hiR?hiR.src:(regH!=null&&regH>=pc?'reg':'pc'),topAt:hiR?hiR.at:null,
       bot:loR?loR.p:el,botSrc:loR?loR.src:(regL!=null&&regL<=pc?'reg':'pc'),botAt:loR?loR.at:null,rawH:rawH,rawL:rawL,upto:env.now,nMin:mins.length};};
-  var idx=0;
-  await Promise.all([0,1,2,3,4,5].map(async function(){while(idx<tks.length){var tk=tks[idx++];
-    try{out.rows[tk]=await one(tk);}catch(ex){out.fails++;out.rows[tk]={err:(ex&&ex.message)||'no answer'};}}}));
+  // v759: 12 names at a time (6 before), the names on screen first (env.first, in the order shown): their 1-minute bars and tape are read
+  // and their figures handed to the page (env.onPart) before the rest are started, then the rest are handed over every 2.5 s as they come.
+  // On a phone the first run of a session took 1-2 minutes before any figure showed.
+  var lastPub=0,pub=function(){lastPub=Date.now();if(env.onPart)env.onPart({d:out.d,prog:out.prog,at:out.at,rows:Object.assign({},out.rows),partial:true});};
+  var compute=async function(names){var ix=0;
+    await Promise.all([0,1,2,3,4,5,6,7,8,9,10,11].map(async function(){while(ix<names.length){var tk=names[ix++];
+      try{out.rows[tk]=await one(tk);}catch(ex){out.fails++;out.rows[tk]={err:(ex&&ex.message)||'no answer'};}
+      if(env.onPart&&Date.now()-lastPub>=2500)pub();}}));};
+  var fo={};(env.first||[]).forEach(function(tk,i){if(fo[tk]==null)fo[tk]=i;});
+  var firstT=tks.filter(function(tk){return fo[tk]!=null;}).sort(function(a,b){return fo[a]-fo[b];}),restT=tks.filter(function(tk){return fo[tk]==null;});
+  if(firstT.length&&restT.length){await readBars(firstT);await compute(firstT);if(env.onPart)pub();await readBars(restT);await compute(restT);}
+  else{await readBars(tks);await compute(firstT.concat(restT));}
   return out;}
 function ssWdTip(WL,R){var hm=function(ms){return ssEtHm(new Date(ms).toISOString());};
   var sT=function(src,at,hiSide){return src==='pre'?'pre-market '+hm(at)+' ET':(src==='post'?'after-hours '+hm(at)+' ET':(src==='reg'?'regular-session '+(hiSide?'high':'low'):'previous close'));};
@@ -18002,7 +18024,7 @@ function StockSelectionPage(p){
   var wdlMem=useRef({}),wdlBusy=useRef(false),wdlIn=useRef({}),wdlStep=useRef(null);
   var reqRef=useRef(0);
   var liveBusy=useRef(false),liveRetry=useRef({step:0}),liveBoDone=useRef(false),liveBoTry=useRef(0),calRef=useRef({c:null,s:null});
-  var freshTried=useRef({}),wdlReady=useRef(false),wdlSaved=useRef({at:0,sig:''});
+  var freshTried=useRef({}),wdlReady=useRef(false),wdlSaved=useRef({at:0,sig:''}),listsRetry=useRef(0);
   var bump=function(ks){setPoke(function(o){var n2=Object.assign({},o);ks.forEach(function(k){n2[k]=(n2[k]||0)+1;});return n2;});};
   calRef.current={c:cal,s:calS};
   var phone=winW<760;
@@ -18039,8 +18061,17 @@ function StockSelectionPage(p){
       .then(function(rows){if(dead)return;
         // the standing rule: inverse ETFs never appear (the view leaves them out; this is the second guard)
         var dropped=[];rows=rows.filter(function(x){var bad=SS_INV_T[x.ticker]||SS_INV.test(x.name||'');if(bad&&dropped.indexOf(x.ticker)<0)dropped.push(x.ticker);return !bad;});
-        var m0=rows[0]||{};setLists({rows:rows,meta:{snap:m0.snapshot_date,ws:m0.window_start,we:m0.window_end,dropped:dropped}});setSt('lists','');})
-      .catch(function(ex){if(!dead){setLists({rows:[],meta:{},err:ex.message});setSt('lists','The lists could not be loaded ('+ex.message+'). ↻ Refresh tries again.');}});
+        var m0=rows[0]||{},v={rows:rows,meta:{snap:m0.snapshot_date,ws:m0.window_start,we:m0.window_end,dropped:dropped}};setLists(v);setSt('lists','');
+        listsRetry.current=0;if(rows.length)ssLs('ss_lists',{rows:rows,meta:v.meta,at:Date.now()});})   // v759: kept on this device for a failed read
+      // v759: a failed read keeps the lists on screen, or shows this device's last copy. Until v758 it emptied them, and with the lists
+      // unknown every Other and Shortlist name counted as "not on the lists": the page worked out those few names alone, which also
+      // left the whole day so far of every other name incomplete for the rest of the session (see ssWdLive).
+      .catch(function(ex){if(dead)return;var loc=ssLs('ss_lists'),m=ex.message;
+        setLists(function(o){if(o&&o.rows&&o.rows.length)return Object.assign({},o,{err:m});
+          return loc&&Array.isArray(loc.rows)&&loc.rows.length?{rows:loc.rows,meta:loc.meta||{},err:m,local:loc.at||true}:{rows:[],meta:{},err:m};});
+        // the lists are what every other read hangs on: tried again 15 s and 45 s later, then at each check (every 10 minutes)
+        var dl=[15000,45000][listsRetry.current];if(dl){listsRetry.current++;setTimeout(function(){if(!dead)bump(['lists']);},dl);}
+        setSt('lists','The lists could not be loaded ('+m+')'+(loc&&loc.rows&&loc.rows.length?': the lists already on screen, or this device’s last copy'+(loc.meta&&loc.meta.snap?' (snapshot '+loc.meta.snap+')':'')+', are shown':'')+(dl?'; tried again in '+(dl/1000)+' s':'')+'. ↻ Refresh tries again.');});
     return function(){dead=true;};},[reload,poke.lists]);
   // ---- v757: the page's own lists, Other and Shortlist (stock_selector_names, shared by every device). Read when the page opens, every
   // 10 minutes while it is visible and when it is shown again, so a change made on another device appears; the last copy is kept on
@@ -18061,7 +18092,9 @@ function StockSelectionPage(p){
   var own=React.useMemo(function(){var o={other:[],shortlist:[],nm:{}};(names&&names.rows||[]).forEach(function(r0){var a=o[r0.list];
     if(a&&a.indexOf(r0.ticker)<0)a.push(r0.ticker);if(r0.name&&!o.nm[r0.ticker])o.nm[r0.ticker]=r0.name;});return o;},[names]);
   // the names the page works out beyond the lists: Other and Shortlist names that are not on the four lists
-  var extras=React.useMemo(function(){var seen={},out=[];own.other.concat(own.shortlist).forEach(function(t){if(listTk[t]==null&&!seen[t]){seen[t]=1;out.push(t);}});return out.sort();},[own,listTk]);
+  // v759: none while the lists are unknown (a failed first read and no copy on this device): a list name would be taken for one that is not
+  var extras=React.useMemo(function(){if(!lists||(lists.err&&!(lists.rows||[]).length))return [];
+    var seen={},out=[];own.other.concat(own.shortlist).forEach(function(t){if(listTk[t]==null&&!seen[t]){seen[t]=1;out.push(t);}});return out.sort();},[own,listTk,lists]);
   // v754: keyed on the names, not on the lists object: Refresh reloads the lists, and a new array with the same names restarted every
   // load a second time; the analysts' second start took the 6-hour device copy, so Refresh never read them again
   // v757: the lists' names, then the extras; it waits for both reads (the device copy of the names counts), so a name is not loaded twice
@@ -18241,13 +18274,14 @@ function StockSelectionPage(p){
   // session differs.
   var wdlSave=function(force){var E=wdlMem.current;if(!E||!E.d)return;
     var nb=0;Object.keys(E.bars||{}).forEach(function(sy){nb+=Object.keys(E.bars[sy]).length;});
-    var sig=E.d+'|'+JSON.stringify(E.upto||{})+'|'+JSON.stringify(E.done||{})+'|'+nb+'|'+Object.keys(E.tc||{}).length+'|'+Object.keys(E.has||{}).length,S=wdlSaved.current;
+    var sig=E.d+'|'+JSON.stringify(E.up||{})+'|'+JSON.stringify(E.dn||{})+'|'+nb+'|'+Object.keys(E.tc||{}).length,S=wdlSaved.current;
     if(sig===S.sig||(!force&&Date.now()-S.at<120000))return;
     S.at=Date.now();S.sig=sig;try{ssIdbSet('ss_wdl',ssWdlPack(E));}catch(e){}};
   useEffect(function(){var dead=false;
     ssIdbGet('ss_wdl').then(function(P){if(dead)return;
-      // v757: copies of v2 only (v1 copies had no per-name marks and are not used)
-      try{if(P&&P.v===2&&P.d&&!wdlMem.current.d){wdlMem.current=ssWdlUnpack(P);try{window.__ssWdlRestored={d:P.d,at:P.at,tc:Object.keys(P.tc||{}).length};}catch(e0){}}}catch(e){}
+      // v759: copies of v3 only (marks per name). A v2 copy may have been made after a run over some of the names, with those minutes
+      // missing for the rest; it is not used, so the first run of the session reads every name again (one-off, ~350 requests)
+      try{if(P&&P.v===3&&P.d&&!wdlMem.current.d){wdlMem.current=ssWdlUnpack(P);try{window.__ssWdlRestored={d:P.d,at:P.at,tc:Object.keys(P.tc||{}).length};}catch(e0){}}}catch(e){}
       wdlReady.current=true;if(wdlStep.current)wdlStep.current();});
     var onHide=function(){if(document.hidden)wdlSave(true);};var onPh=function(){wdlSave(true);};
     document.addEventListener('visibilitychange',onHide);window.addEventListener('pagehide',onPh);
@@ -18256,7 +18290,12 @@ function StockSelectionPage(p){
     var step=async function(){if(dead||wdlBusy.current||!wdlReady.current)return;if(typeof document!=='undefined'&&document.hidden)return;
       var x=wdlIn.current;if(!x.H||!x.CAL||!Object.keys(x.CAL).length||!x.WM||!Object.keys(x.live||{}).length)return;   // v755: a failed whole-day read (x.WM.err) no longer stops it: the stored rows only say which names to skip
       wdlBusy.current=true;
-      try{var r=await ssWdLive(wdlMem.current,{alp:alp,tickers:tickers,H:x.H,CAL:x.CAL,WM:x.WM,live:x.live,now:Date.now()});
+      // v759: the names on screen first, and their figures shown as soon as they are worked out (onPart); a later run keeps the last
+      // figures on screen until its own come, and a name that fails keeps its last good value for the same session
+      var onPart=function(part){if(dead)return;setWdl(function(old){var keep=old&&old.d===part.d&&old.rows?old.rows:null,rows=Object.assign({},keep||{});
+        Object.keys(part.rows).forEach(function(tk){var nr=part.rows[tk];if(nr&&nr.err&&keep&&keep[tk]&&!keep[tk].err)return;rows[tk]=nr;});
+        return {d:part.d,prog:part.prog,at:part.at,rows:rows,partial:!(old&&old.d===part.d&&old.rows&&!old.partial),fails:old&&old.fails||0,names:old&&old.names||0,req:old&&old.req||0};});};
+      try{var r=await ssWdLive(wdlMem.current,{alp:alp,tickers:tickers,H:x.H,CAL:x.CAL,WM:x.WM,live:x.live,now:Date.now(),first:x.first||[],onPart:onPart});
         if(dead)return;
         if(r.err){setSt('wdl','Whole day so far: '+r.err+'.');return;}
         var e1=null;Object.keys(r.rows).some(function(tk){if(r.rows[tk].err){e1=r.rows[tk].err;return true;}return false;});   // before setWdl may swap in old values
@@ -18544,10 +18583,10 @@ function StockSelectionPage(p){
     extras.forEach(function(tk){if(base[tk])return;var m0=mu&&mu.rows&&mu.rows[tk]||null,ty=m0&&m0.type||null;
       base[tk]={ticker:tk,name:(m0&&m0.name)||own.nm[tk]||null,type:ty,typeL:ty?(SS_TYPE[ty]||ty):null,adv20l:null,trades20l:null,extra:true,xBand:inO[tk]?'Other':'Not on a list'};});
     // v747: the session for Whole-day current session true range, and the page's own result for it (stored rows win inside ssRow)
-    var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows),nowE=Date.now();
+    var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows),wPart=wOk&&wdl.partial,nowE=Date.now();   // v759: partial = the first run still going
     var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=b.extra?b.xBand:(SS_LISTS[top[tk]-1]||{}).label;
       out[tk]=ssRow(b,hist===false||(hist&&hist.__fail&&hist.__fail[tk])?false:(hist&&hist[tk]),live[tk],anl?(anl.yErr?false:anl.y[tk]):null,anl?(anl.tErr?false:anl.t[tk]):null,regm?(regm.err?false:(regm.rows[tk]||{})):null,mu?(mu.err?false:mu.rows[tk]):null,cal,
-        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk}:(calErr?{calErr:true}:null),
+        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk||(wPart&&!wdl.rows[tk])}:(calErr?{calErr:true}:null),
         earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,xErr:!!earn.xErr,now:nowE}:false):null,
         wdu?(wdu.err?false:(wdu.rows[tk]||{n:0})):null);});   // v751: the 12-month usual day
     try{window.__ssRows=out;}catch(e3){}
@@ -18574,6 +18613,7 @@ function StockSelectionPage(p){
     if(x==null&&y==null)return a.rank-b.rank;if(x==null)return 1;if(y==null)return -1;
     if(typeof x==='string')return srt.dir==='asc'?x.localeCompare(y):y.localeCompare(x);
     return srt.dir==='asc'?x-y:y-x;});}
+  wdlIn.current.first=view.map(function(r0){return r0.ticker;});   // v759: the whole day so far works out the names on screen first
   var cols=work?work.cols.filter(function(c){return SS_BYK[c.k];}):[];
   var hdr=function(c){return (c.h&&c.h.trim())||SS_BYK[c.k].h;};
   // v728: fold-up groups. Folded by default on a phone, open on a laptop or iPad; a tap is remembered on that device (ss_fold), not in the
