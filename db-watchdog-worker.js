@@ -73,24 +73,30 @@ async function push(fetchFn, topic, title, message, priority, tags) {
 }
 
 // Host counters from the Prometheus text. Counters are stored raw; rates are taken between samples when read.
-const WANT = ['node_memory_MemTotal_bytes', 'node_memory_MemAvailable_bytes', 'node_memory_SwapTotal_bytes', 'node_memory_SwapFree_bytes',
-  'node_memory_Cached_bytes', 'node_vmstat_pswpin', 'node_vmstat_pswpout', 'node_vmstat_pgmajfault', 'node_load1',
+// Dec 2 2026: the scrape labels every series ({service_type=...}), and the first version kept only label-free lines, so it
+// recorded no memory or swap at all ("ok 13": CPU + disk only). Labelled lines of these names are now kept (first series wins).
+const WANT = ['node_memory_MemTotal_bytes', 'node_memory_MemAvailable_bytes', 'node_memory_MemFree_bytes', 'node_memory_SwapTotal_bytes',
+  'node_memory_SwapFree_bytes', 'node_memory_SwapCached_bytes', 'node_memory_Cached_bytes', 'node_memory_Buffers_bytes',
+  'node_memory_Active_file_bytes', 'node_memory_Inactive_file_bytes', 'node_memory_AnonPages_bytes', 'node_memory_Shmem_bytes',
+  'node_memory_Mapped_bytes', 'node_memory_Committed_AS_bytes', 'node_memory_CommitLimit_bytes', 'node_memory_PageTables_bytes',
+  'node_vmstat_pswpin', 'node_vmstat_pswpout', 'node_vmstat_pgmajfault', 'node_vmstat_pgfault', 'node_vmstat_pgpgin',
+  'node_vmstat_pgpgout', 'node_vmstat_oom_kill', 'node_load1',
   'node_pressure_io_stalled_seconds_total', 'node_pressure_io_waiting_seconds_total', 'node_pressure_memory_stalled_seconds_total',
-  'node_pressure_memory_waiting_seconds_total', 'node_pressure_cpu_waiting_seconds_total'];
+  'node_pressure_memory_waiting_seconds_total', 'node_pressure_cpu_waiting_seconds_total', 'pg_stat_database_num_backends'];
 const SUM = { node_disk_read_bytes_total: 'disk_rd', node_disk_written_bytes_total: 'disk_wr', node_disk_reads_completed_total: 'disk_rops',
   node_disk_writes_completed_total: 'disk_wops', node_disk_io_time_seconds_total: 'disk_busy' };
 export function parseMetrics(text) {
-  const out = {}, names = new Set();
+  const out = {}, names = new Set(), heads = {};
   for (const line of text.split('\n')) {
     if (!line || line.charCodeAt(0) === 35) continue;              // '#'
     const sp = line.lastIndexOf(' '); if (sp < 0) continue;
     const head = line.slice(0, sp), val = Number(line.slice(sp + 1)); if (!isFinite(val)) continue;
     const br = head.indexOf('{'), name = br < 0 ? head : head.slice(0, br); names.add(name);
-    if (WANT.includes(name) && br < 0) out[name.replace(/^node_(memory_|vmstat_|pressure_)?/, '')] = val;
+    if (WANT.includes(name)) { const k = name.replace(/^node_(memory_|vmstat_|pressure_)?/, ''); if (!(k in out)) { out[k] = val; if (br >= 0 && !heads[name]) heads[name] = head.slice(br); } }
     else if (SUM[name] && !/device="(loop|ram|sr)/.test(head)) out[SUM[name]] = (out[SUM[name]] || 0) + val;
     else if (name === 'node_cpu_seconds_total') { const m = /mode="(\w+)"/.exec(head); if (m) out['cpu_' + m[1]] = (out['cpu_' + m[1]] || 0) + val; }
   }
-  return { sample: out, names: [...names] };
+  return { sample: out, names: [...names], heads };
 }
 
 // Metrics: the Management API's scrape endpoint (token needs Logs: Read), else the project's own endpoint with the secret key.
@@ -113,6 +119,7 @@ async function recordMetrics(fetchFn, env, tok, k, now) {
   if (!f.text) return 'metrics ' + f.err;
   const p = parseMetrics(f.text);
   if (!(await env.KV.get('metric_names'))) await env.KV.put('metric_names', JSON.stringify(p.names), { expirationTtl: 30 * 86400 });
+  if (!(await env.KV.get('metric_heads'))) await env.KV.put('metric_heads', JSON.stringify(p.heads), { expirationTtl: 30 * 86400 });
   // One key per UTC hour (12 samples), so each run parses and rewrites a few kB, not a whole day.
   const hour = 'm:' + new Date(now).toISOString().slice(0, 13);
   const arr = JSON.parse((await env.KV.get(hour)) || '[]'); arr.push(Object.assign({ t: now }, p.sample));

@@ -47,6 +47,11 @@ const pm = parseMetrics(PROM).sample;
 assert(pm.MemAvailable_bytes === 1.2e8 && pm.SwapFree_bytes === 6e8 && pm.pswpin === 1234, 'memory/vmstat parsed ' + JSON.stringify(pm));
 assert(pm.disk_rd === 1500, 'disk read summed over real devices, loop excluded: ' + pm.disk_rd);
 assert(pm.cpu_iowait === 15 && pm.cpu_steal === 3 && pm.load1 === 0.7, 'cpu modes summed');
+// the real scrape labels every series (Dec 2 2026: the first parser dropped these and stored no memory at all)
+const LAB = `node_memory_MemTotal_bytes{service_type="db",supabase_project_ref="x"} 4.6e8\nnode_memory_SwapFree_bytes{service_type="db",supabase_project_ref="x"} 5e8\nnode_memory_SwapFree_bytes{service_type="other"} 1\nnode_vmstat_pgmajfault{service_type="db"} 777\nnode_memory_Committed_AS_bytes{service_type="db"} 9e8\n`;
+const pl = parseMetrics(LAB);
+assert(pl.sample.MemTotal_bytes === 4.6e8 && pl.sample.SwapFree_bytes === 5e8 && pl.sample.pgmajfault === 777 && pl.sample.Committed_AS_bytes === 9e8, 'labelled memory lines kept, first series wins ' + JSON.stringify(pl.sample));
+assert(/service_type="db"/.test(pl.heads.node_memory_MemTotal_bytes || ''), 'label set recorded');
 
 let T = Date.UTC(2026, 10, 24, 2, 0, 0);
 // 1. healthy first run: topic cached, metrics stored, armed push once, history tried once
