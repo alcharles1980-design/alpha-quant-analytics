@@ -1847,6 +1847,12 @@ move and at put strikes goes with it; G1-G3 add the two and, with call gamma usu
   on today's stored rows (no C / P yet) the C / P cells are "–" with the next-run hover; `reg.js 1280` against deployed v760 on replayed
   Alpaca data: 34,944 cells identical, the only differences the four wall columns (out of Standard by design).
 
+- **Live**, deployed v761 (commit `b6ad097`, live 1 min after the push) and a `gamma.yml` run dispatched by hand at 23:51 ET (request
+  503, 204; run 47038265952, 4 min 52 s; schema v3, "AQA copy of quant-research-lab 9033a494"; C1 field on 331 of 331 rows): `gxpage.js
+  live` 37 checks at 1280 px, 9 at 390 px; `gxcheck.py` 9,744 cells, 0 mismatches. Its C / P strikes equal the 23:50 dry run on 330
+  of 331 names; EXPE's day range fell back to the 20-session average (an Alpaca 429 on its contracts request, said in its W source and
+  the hover), which moved its second-expiry levels. The 9:12 am run recomputes it.
+
 FULL SWEEP: app_v760 → app_v761, banner v761, package.json 7.6.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### OPS — why the database freezes (memory, not data), shared_buffers 224 → 128 MB, 49 MB of old data removed (Dec 3 2026)

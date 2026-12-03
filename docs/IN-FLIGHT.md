@@ -9,6 +9,13 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 3 2026 (v761 call levels 1–3 and put levels 1–3 in GEX & gamma)
+
+v761 (CLAUDE.md §9 v761): `gammalab/` = lab `9033a494` (D-279); Stock Selection shows Call / Put level 1–3 for both expiries, the wall
+columns out of Standard (= level 1). Published by a hand-dispatched `gamma.yml` run at 23:51 ET (dispatch 503, 204). **Watch:** the
+first scheduled run Thu 9:12 ET carries `C1` etc. in `gamma_levels.r`; when the lab changes its gamma code again, copy the three files
+and re-run the comparison (README in `gammalab/`).
+
 ## Status: DONE, watch items — Dec 3 2026 (why the database freezes; shared_buffers 224 → 128 MB; 49 MB removed)
 
 Done the night of 2 Dec (Albert: "Yes"); write-up in CLAUDE.md §9 OPS entry of Dec 3 and §10 top block; SQL and reverts in
