@@ -9,6 +9,43 @@ trust `git log` over it.
 
 ---
 
+## IN PROGRESS — Dec 3 2026 03:40 UTC: why the database freezes, and the clean-up (Albert, 2 Dec 22:15 ET)
+
+**Request:** "see what was causing the problems for the database to freeze and what we can do to reduce this issue and clean up
+things and remove old data."
+
+**Measured (the db-watchdog Worker now records memory: commit 2224dc3; it had stored CPU and disk only, because every series in the
+scrape carries labels and the parser dropped labelled lines):** at 03:25 UTC, 73 min after the 02:12 restart:
+- MemTotal **426 MB**; MemFree 3 MB; swap used **525 MB of 1 GB**; Committed_AS 1.43 GB > CommitLimit 1.29 GB.
+- Since boot: **6.9 GB swapped in, 6.6 GB swapped out, 1.02M major page faults (233/s)**, 46 GB read from disk (10.5 MB/s).
+- Postgres shared memory 270 MB (shared_buffers 224 MB, mmap, huge pages off, so swappable). `pg_buffercache_summary()` (extension
+  added for this): **159 MB of buffers in use, usage count 4.0, while resident Shmem was 8 MB**: Postgres's own buffer cache is
+  almost entirely in swap, so a buffer "hit" is a disk read.
+- Postgres's own reads (pg_stat_io, 18 h since Dec 2 09:17): 660 MB, i.e. **0.1% of the host's reads**; writes ~2 GB of the host's
+  ~84 GB. Host writes ~1.5 MB/s are mostly swap-out.
+- Host reads per 5 min since Nov 25 (KV m:*): 6-15 MB/s every hour of every day, never below the ~5 MB/s disk baseline; ~20-28 MB/s
+  in the 30-60 min before each freeze. A 10-minute pattern: windows :X0:34-:X5:34 read ~10.5 MB/s, :X5:34-:X0:34 ~6.8 MB/s (no
+  pg_cron job matches; a platform daemon waking every 10 min is the likely source).
+- Inside Postgres everything is calm up to the freeze (db_watchdog 01:30-01:57 UTC Dec 3: 20 connections, 1 active, no waits).
+**Cause:** the 0.4 GB machine is over-committed (Postgres 270 MB shared + backends + PostgREST, GoTrue, pgbouncer, exporters...),
+so it swaps and re-reads program pages all day at ~2x the disk's sustained limit; the burst budget drains, and when a busy hour
+(evening jobs, pre-market) hits an empty budget, IO is throttled and everything stalls.
+
+**Planned (not done yet; the first delete asked Albert for confirmation through the connector and got no answer):**
+1. Lower `shared_buffers` 224 MB -> 128 MB (Supabase CLI / Management API `postgres-config update`, restart): needs Albert's yes.
+2. Deactivate job 40 alert-dispatcher (dormant, 288 runs a day); db-watchdog snap */3 -> */5 and count running cron jobs from
+   pg_stat_activity instead of scanning cron.job_run_details.
+3. Remove unread data: universe_adv_snapshots (Oct 26-30, 4.6 MB), universe_members (2.1 MB), signal_chains (Jul, 2.2 MB),
+   nrs_tp_stats (1.7 MB), nrs_grid_stats (Aug, 0.3 MB), chop_scan_debug (Jun). None has a reader (app, jobs, functions, lab).
+4. signal_rth_bars: keep the newest 60 sessions (from 2026-09-08; 66,336 of 119,148 rows), plus a purge job. predictor_outcomes_fill
+   only recomputes 14 days (Oct 31), shortlist_signal needs 20 sessions.
+5. prev_rth_closes retention 14 -> 7 days (get_prev_rth_closes reads one date).
+6. tipranks_cache: drop the JSON keys nothing reads (insiders, notRankedExperts, hedgeFundData, consensusOverTime,
+   bestConsensusOverTime, portfolioHoldingData, corporateInsiderTransactions, topStocksBySector, similarStocks, ...; ~35% of the
+   text) with a trigger on write. Read: experts, prices, consensuses, ptConsensus, tipranksStockScore, momentum, description.
+7. VACUUM FULL the trimmed tables and nrs_bars_daily (48 MB heap).
+8. Later: upsert_aftermarket_actives does 3.1 GB of buffer reads per call (79 calls, 2.5 s each); premarket 175 MB, overnight 1 GB.
+
 ## Status: SHIPPED, watch items — Dec 2 2026 (v760 GEX & gamma and Options implied volatility; v759 live checked)
 
 v760 shipped (CLAUDE.md §9 v760): Stock Selection's GEX & gamma and Options implied volatility groups (the two nearest expiries), from a
