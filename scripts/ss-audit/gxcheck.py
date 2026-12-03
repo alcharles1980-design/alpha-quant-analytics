@@ -60,9 +60,11 @@ GR = {a[0]: a for a in G['rows']}
 hdr = {k: v[len('exp. '):].split(' · ')[0] for k, v in cap['hd'].items()}
 NEAR = {'gxs': 'gxExp', 'gxf': 'gxExp', 'gx1': 'gxExp', 'gx2': 'gxExp', 'gx3': 'gxExp', 'gxp': 'gxExp', 'gxc': 'gxExp', 'gxn': 'gxExp',
         'g2s': 'g2Exp', 'g2f': 'g2Exp', 'g21': 'g2Exp', 'g22': 'g2Exp', 'g23': 'g2Exp', 'g2p': 'g2Exp', 'g2c': 'g2Exp',
+        **{f'gx{s}{i}': 'gxExp' for s in 'cp' for i in (1, 2, 3)}, **{f'g2{s}{i}': 'g2Exp' for s in 'cp' for i in (1, 2, 3)},
         'ivn': 'ivExp', 'ivsd': 'ivExp', 'ivst': 'ivExp', 'iv2': 'iv2Exp', 'iv2sd': 'iv2Exp', 'iv2st': 'iv2Exp'}
 PX = {'gxf': 'flip', 'gx1': 'G1', 'gx2': 'G2', 'gx3': 'G3', 'gxp': 'put_wall', 'gxc': 'call_wall',
-      'g2f': 'second_flip', 'g21': 'second_G1', 'g22': 'second_G2', 'g23': 'second_G3', 'g2p': 'second_put_wall', 'g2c': 'second_call_wall'}
+      'g2f': 'second_flip', 'g21': 'second_G1', 'g22': 'second_G2', 'g23': 'second_G3', 'g2p': 'second_put_wall', 'g2c': 'second_call_wall',
+      **{f'gx{s}{i}': f'{s.upper()}{i}' for s in 'cp' for i in (1, 2, 3)}, **{f'g2{s}{i}': f'second_{s.upper()}{i}' for s in 'cp' for i in (1, 2, 3)}}   # v761
 MV = {'ivsd': ('sd_move_near_pct', 'sd_low_near', 'sd_high_near'), 'ivst': ('straddle_move_near_pct', 'straddle_low_near', 'straddle_high_near'),
       'iv2sd': ('sd_move_second_pct', 'sd_low_second', 'sd_high_second'), 'iv2st': ('straddle_move_second_pct', 'straddle_low_second', 'straddle_high_second')}
 bad, n_cells, n_rows, n_cross, n_old, n_own = [], 0, 0, 0, 0, 0

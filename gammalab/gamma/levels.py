@@ -114,6 +114,11 @@ def _record(sym, out, P, S, W, now, t_quote, live, wsrc, S_time, as_of=None):
                                  share_of_band=round(g['share'], 3) if g.get('share') is not None else None,
                                  call_musd=round(g['call'] / 1e6, 3), put_musd=round(g['put'] / 1e6, 3)) for i, g in enumerate(x.get('G', []))],
                     put_wall=(x.get('put_wall') or {}).get('strike'), call_wall=(x.get('call_wall') or {}).get('strike'),
+                    # D-279: call levels C1-C3 and put levels P1-P3, ranked separately (C1 = call wall, P1 = put wall)
+                    call_levels=[dict(rank=i + 1, strike=c['strike'], pct_from_price=round(100 * (c['strike'] / S - 1), 2), gamma_musd=round(c['gex'] / 1e6, 3),
+                                      share_of_calls=round(c['share'], 3) if c.get('share') is not None else None) for i, c in enumerate(x.get('C', []))],
+                    put_levels=[dict(rank=i + 1, strike=c['strike'], pct_from_price=round(100 * (c['strike'] / S - 1), 2), gamma_musd=round(c['gex'] / 1e6, 3),
+                                     share_of_puts=round(c['share'], 3) if c.get('share') is not None else None) for i, c in enumerate(x.get('P', []))],
                     controls=[c.get('strike') for c in x.get('controls', [])])
     rec = dict(sym=sym, version=VERSION, as_of=str(as_of or now), for_session=str(today), price=round(S, 4), price_time=S_time, W=round(W, 5), W_source=wsrc,
                quotes='live (last 10 minutes)' if live else f'last close ({t_quote:%Y-%m-%d %H:%M} ET)',
@@ -165,6 +170,7 @@ def md(rec):
          + (f"; flip ${f['price']:,.2f} ({f['pct_from_price']:+.1f}%)" if f else '; no flip within 3 x the day range'),
          '- Gamma levels: ' + ', '.join(f"${g['strike']:g} ({g['pct_from_price']:+.1f}%)" for g in n.get('levels', [])),
          f"- Put wall ${n.get('put_wall') or 0:g} · call wall ${n.get('call_wall') or 0:g}",
+         '- ' + cp_line(n)[0].upper() + cp_line(n)[1:],
          f"- All expiries to 60 days: {a.get('gamma_state', '-')}" + (f", flip ${fa['price']:,.2f} ({fa['pct_from_price']:+.1f}%)" if fa else ', no flip near'),
          f"- Net gamma ${n.get('net_gamma_musd_per_1pct', 0):,.1f}m per 1% move (nearest expiry). {rec['assumption']}"]
     s2 = rec.get('second')
@@ -173,11 +179,17 @@ def md(rec):
         L.insert(-2, f"- Second expiry ({_day(rec.get('second_expiry'))}): gamma state **{s2.get('gamma_state', '-')}**"
                  + (f"; flip ${f2['price']:,.2f} ({f2['pct_from_price']:+.1f}%)" if f2 else '; no flip within 3 x the day range')
                  + '; levels ' + (', '.join(f"${g['strike']:g}" for g in s2.get('levels', [])) or 'none')
-                 + f"; put wall ${s2.get('put_wall') or 0:g} · call wall ${s2.get('call_wall') or 0:g}")
+                 + f"; put wall ${s2.get('put_wall') or 0:g} · call wall ${s2.get('call_wall') or 0:g}; " + cp_line(s2))
     for im in rec.get('implied') or []:
         if im:
             L.insert(-2, '- ' + implied_line(im))
     return '\n'.join(L) + '\n'
+
+
+def cp_line(x):
+    """call levels C1-C3 and put levels P1-P3 in one line (D-279)"""
+    f = lambda L: ', '.join(f"${c['strike']:g} ({c['pct_from_price']:+.1f}%)" for c in L) or 'none'
+    return f"call levels C1-C3 {f(x.get('call_levels') or [])} · put levels P1-P3 {f(x.get('put_levels') or [])}"
 
 
 def _day(d):
@@ -205,7 +217,7 @@ def chart(rec, path):
     d = now.date() if (now.date() in cal and now >= pd.Timestamp(f'{now.date()} 09:30', tz=ET)) else max(s for s in cal if s < now.date())
     B = T.minute_bars(rec['sym'], d)
     n = rec['near'] or {}; S = rec['price']; W = rec['W']
-    lv = [g['strike'] for g in n.get('levels', [])] + [x for x in (n.get('put_wall'), n.get('call_wall')) if x]
+    lv = [g['strike'] for g in n.get('levels', []) + n.get('call_levels', []) + n.get('put_levels', [])] + [x for x in (n.get('put_wall'), n.get('call_wall')) if x]
     lo = min([S * (1 - 1.6 * W)] + ([B.l.min()] if len(B) else []) + lv); hi = max([S * (1 + 1.6 * W)] + ([B.h.max()] if len(B) else []) + lv)
     fig = plt.figure(figsize=(11, 6), dpi=200)
     gs = fig.add_gridspec(1, 3, width_ratios=[2.6, 1.1, 1.1], wspace=0.05)
@@ -220,10 +232,10 @@ def chart(rec, path):
     names = {}
     for g in n.get('levels', []):
         names.setdefault(g['strike'], []).append(f"G{g['rank']}")
-    if n.get('put_wall'):
-        names.setdefault(n['put_wall'], []).append('put wall')
-    if n.get('call_wall'):
-        names.setdefault(n['call_wall'], []).append('call wall')
+    for c in n.get('call_levels', []):                          # D-279: C1 = the call wall, P1 = the put wall
+        names.setdefault(c['strike'], []).append(f"C{c['rank']}" + (' call wall' if c['rank'] == 1 else ''))
+    for c in n.get('put_levels', []):
+        names.setdefault(c['strike'], []).append(f"P{c['rank']}" + (' put wall' if c['rank'] == 1 else ''))
     for L, tags in names.items():
         for z in (ax, bx, cx):
             z.axhline(L, color=ORG, lw=1.4 if z is ax else 0.9, alpha=1 if z is ax else 0.6)
@@ -271,7 +283,8 @@ def log_row(rec):
                 state=n.get('gamma_state'), flip=(n.get('flip') or {}).get('price'), net_musd=n.get('net_gamma_musd_per_1pct'),
                 G1=(n.get('levels') or [{}])[0].get('strike') if n.get('levels') else None,
                 G2=n['levels'][1]['strike'] if len(n.get('levels', [])) > 1 else None, G3=n['levels'][2]['strike'] if len(n.get('levels', [])) > 2 else None,
-                put_wall=n.get('put_wall'), call_wall=n.get('call_wall'), state_all=a.get('gamma_state'), flip_all=(a.get('flip') or {}).get('price'))
+                put_wall=n.get('put_wall'), call_wall=n.get('call_wall'), state_all=a.get('gamma_state'), flip_all=(a.get('flip') or {}).get('price'),
+                **{f'{t}{i + 1}': (L[i]['strike'] if i < len(L) else None) for t, L in (('C', n.get('call_levels') or []), ('P', n.get('put_levels') or [])) for i in range(3)})
 
 
 def run(syms, out=None, draw=True, log=True):
@@ -291,7 +304,10 @@ def run(syms, out=None, draw=True, log=True):
     if log and recs:
         f = OUT / 'log.csv'; f.parent.mkdir(parents=True, exist_ok=True)
         D = pd.DataFrame([log_row(r) for r in recs])
-        D.to_csv(f, mode='a', header=not f.exists(), index=False)
+        if f.exists() and list(pd.read_csv(f, nrows=0).columns) != list(D.columns):     # columns added (D-279): rewrite with the union
+            D = pd.concat([pd.read_csv(f), D], ignore_index=True); D.to_csv(f, index=False)
+        else:
+            D.to_csv(f, mode='a', header=not f.exists(), index=False)
     return recs, errs, out
 
 
@@ -323,6 +339,18 @@ def _pct(x, S):
     return round(100 * (x / S - 1), 2) if x else None
 
 
+def _cp(x, S, pre):
+    """C1-C3 and P1-P3 with their % from the price (D-279)"""
+    o = {}
+    for t, L in (('C', x.get('call_levels') or []), ('P', x.get('put_levels') or [])):
+        for i in range(3):
+            k = L[i]['strike'] if i < len(L) else None
+            o[f'{pre}{t}{i + 1}'] = k
+            if not pre:
+                o[f'{t}{i + 1}_pct'] = _pct(k, S)
+    return o
+
+
 def summary_row(rec, lists):
     """one flat row per name, keys as in gamma/schema.json 'fields'."""
     n = rec['near'] or {}; a = rec['all_expiries'] or {}; S = rec['price']
@@ -334,6 +362,7 @@ def summary_row(rec, lists):
                G1=g[0], G1_pct=_pct(g[0], S), G2=g[1], G2_pct=_pct(g[1], S), G3=g[2], G3_pct=_pct(g[2], S),
                put_wall=n.get('put_wall'), put_wall_pct=_pct(n.get('put_wall'), S),
                call_wall=n.get('call_wall'), call_wall_pct=_pct(n.get('call_wall'), S),
+               **_cp(n, S, ''),
                net_gamma_musd=net, net_gamma_pct_adv=round(100 * net / adv, 2) if net is not None and adv else None,
                total_gamma_musd=n.get('total_gamma_musd_per_1pct'),
                nearest_expiry=rec.get('nearest_expiry'), odte=rec.get('odte'),
@@ -342,7 +371,8 @@ def summary_row(rec, lists):
     # D-278: the second nearest expiry on its own, and the implied volatility and expected move of both expiries
     s2 = rec.get('second') or {}; f2 = s2.get('flip') or {}; g2 = [x['strike'] for x in s2.get('levels', [])] + [None] * 3
     row.update(second_expiry=rec.get('second_expiry'), second_state=s2.get('gamma_state'), second_flip=f2.get('price'), second_flip_pct=f2.get('pct_from_price'),
-               second_G1=g2[0], second_G2=g2[1], second_G3=g2[2], second_put_wall=s2.get('put_wall'), second_call_wall=s2.get('call_wall'))
+               second_G1=g2[0], second_G2=g2[1], second_G3=g2[2], second_put_wall=s2.get('put_wall'), second_call_wall=s2.get('call_wall'),
+               **_cp(s2, S, 'second_'))
     ims = (rec.get('implied') or []) + [None, None]
     for tag, im in (('near', ims[0]), ('second', ims[1])):
         im = im or {}; a = im.get('sd1') or {}; b = im.get('straddle') or {}
@@ -372,28 +402,32 @@ def daily_md(D):
     L = [f"## Gamma levels, {pd.Timestamp(D['made']):%a %-d %b %H:%M} ET", '',
          f"*Gamma state = the sign of dealers' net gamma at the price, nearest expiry. Positive = {st['positive']['short'][0].lower()}"
          f"{st['positive']['short'][1:]} Negative = {st['negative']['short'][0].lower()}{st['negative']['short'][1:]} "
-         f"Gamma flip = the price where it changes sign. Gamma levels = the strikes near the price with the most option gamma; "
-         f"put / call wall = the most put / call gamma. Quotes: {D['quotes']}; open interest of {D['oi_date']}. "
+         f"Gamma flip = the price where it changes sign. Gamma levels G1-G3 = the strikes near the price with the most option gamma, "
+         f"calls and puts together; call levels C1-C3 and put levels P1-P3 = the same ranked on calls alone and on puts alone (C1 = call "
+         f"wall, P1 = put wall). Quotes: {D['quotes']}; open interest of {D['oi_date']}. "
          f"Dealers assumed long calls, short puts (if not, every state reverses). Too few sessions to judge (EXP-0238).*", '',
          f"**{len(pos)} positive** ({', '.join(pos) or '–'}); **{len(neg)} negative** ({', '.join(neg) or '–'}).", '',
-         f"| {lab['sym']} | {lab['price']} | {lab['gamma_state']} | {lab['flip']} | Gamma levels | {lab['put_wall']} · {lab['call_wall']} | {lab['nearest_expiry']} |",
-         '|---|---|---|---|---|---|---|']
+         f"| {lab['sym']} | {lab['price']} | {lab['gamma_state']} | {lab['flip']} | Gamma levels G1-G3 | Call levels C1-C3 | Put levels P1-P3 | {lab['nearest_expiry']} |",
+         '|---|---|---|---|---|---|---|---|']
     for r in D['rows']:
         fl = f"${r['flip']:,.2f} ({r['flip_pct']:+.1f}%)" if r['flip'] else 'none near'
         gl = ', '.join(f"${r[k]:g} ({r[k + '_pct']:+.1f}%)" for k in ('G1', 'G2', 'G3') if r[k])
         ex = pd.Timestamp(r['nearest_expiry']).strftime('%a %-d %b') + (' 0DTE' if r['odte'] else '') if r['nearest_expiry'] else '–'
         st = (r['gamma_state'] or '–').capitalize()
-        L.append(f"| {r['sym']} | ${r['price']:,.2f} | **{st}** | {fl} | {gl} | ${r['put_wall'] or 0:g} · ${r['call_wall'] or 0:g} | {ex} |")
+        cl = ', '.join(f"${r[k]:g}" for k in ('C1', 'C2', 'C3') if r.get(k)) or '–'; pl = ', '.join(f"${r[k]:g}" for k in ('P1', 'P2', 'P3') if r.get(k)) or '–'
+        L.append(f"| {r['sym']} | ${r['price']:,.2f} | **{st}** | {fl} | {gl} | {cl} | {pl} | {ex} |")
     # D-278: the second nearest expiry on its own, then the implied move of both expiries (two ranges, equal weight)
     L += ['', '**Second expiry, on its own**', '',
-          f"| {lab['sym']} | {lab['second_expiry']} | {lab['gamma_state']} | {lab['flip']} | Gamma levels | {lab['put_wall']} · {lab['call_wall']} |",
-          '|---|---|---|---|---|---|']
+          f"| {lab['sym']} | {lab['second_expiry']} | {lab['gamma_state']} | {lab['flip']} | Gamma levels G1-G3 | Call levels C1-C3 | Put levels P1-P3 |",
+          '|---|---|---|---|---|---|---|']
     for r in D['rows']:
         if not r.get('second_expiry'):
-            L.append(f"| {r['sym']} | – | – | – | – | – |"); continue
+            L.append(f"| {r['sym']} | – | – | – | – | – | – |"); continue
         fl = f"${r['second_flip']:,.2f} ({r['second_flip_pct']:+.1f}%)" if r.get('second_flip') else 'none near'
         gl = ', '.join(f"${r[k]:g}" for k in ('second_G1', 'second_G2', 'second_G3') if r.get(k))
-        L.append(f"| {r['sym']} | {_day(r['second_expiry'])} | **{(r['second_state'] or '–').capitalize()}** | {fl} | {gl} | ${r['second_put_wall'] or 0:g} · ${r['second_call_wall'] or 0:g} |")
+        cl = ', '.join(f"${r[k]:g}" for k in ('second_C1', 'second_C2', 'second_C3') if r.get(k)) or '–'
+        pl = ', '.join(f"${r[k]:g}" for k in ('second_P1', 'second_P2', 'second_P3') if r.get(k)) or '–'
+        L.append(f"| {r['sym']} | {_day(r['second_expiry'])} | **{(r['second_state'] or '–').capitalize()}** | {fl} | {gl} | {cl} | {pl} |")
     L += ['', f"**Implied move to each expiry** *(implied vol = the at-the-money option's; 1 SD move = price x implied vol x sqrt(time to "
               f"the expiry), about 68% of outcomes inside; straddle = the at-the-money call + put price, about 0.8 x the 1 SD move. Both shown with equal weight.)*", '',
           f"| {lab['sym']} | Expiry | {lab['iv_near']} | {lab['sd_move_near_pct']} (range) | {lab['straddle_move_near_pct']} (range) |", '|---|---|---|---|---|']

@@ -1,13 +1,13 @@
-// v760: the GEX & gamma and Options implied volatility groups on the page. Loads Stock Selection (All tab), keeps the rpc gamma_read reply
+// v760 (v761: call and put levels): the GEX & gamma and Options implied volatility groups on the page. Loads Stock Selection (All tab), keeps the rpc gamma_read reply
 // the page used, then reads every row's cells of the two groups (text, data attributes, hover) in one evaluate together with the row's Last,
-// and checks the page's own wiring: the 21 Standard columns in order after Current regime × usual, their date lines (the expiry, 0DTE on
+// and checks the page's own wiring: the 29 Standard columns in order after Current regime × usual, their date lines (the expiry, 0DTE on
 // the day), the two fold headings, the plain-words boxes, the footer line, the health line's "Options gamma" row, no sideways scroll.
 // Writes the capture for gxcheck.py (an independent recompute of every cell from the reply).   node gxpage.js [dist] [out.json]
-// W=390 for a phone (the groups folded: one column each).
+// W=390 for a phone (the groups folded: one column each). GXREPLY=file serves gamma_read from a file (a dry run not yet published).
 const { chromium, URL, serveDist } = require('./lib'); const fs = require('fs');
 const USE_DIST = process.argv[2] === 'dist', OUT = process.argv[3] || '/tmp/gxpage.json', W = +(process.env.W || 1280), PHONE = W < 600;
 const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fails.push(m); console.log('FAIL', m); } else if (process.env.V) console.log('ok  ', m); };
-const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxp', 'gxc', 'gxn', 'g2s', 'g2f', 'g21', 'g22', 'g23', 'g2p', 'g2c', 'ivn', 'ivsd', 'ivst', 'iv2', 'iv2sd', 'iv2st'];
+const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxc1', 'gxc2', 'gxc3', 'gxp1', 'gxp2', 'gxp3', 'gxn', 'g2s', 'g2f', 'g21', 'g22', 'g23', 'g2c1', 'g2c2', 'g2c3', 'g2p1', 'g2p2', 'g2p3', 'ivn', 'ivsd', 'ivst', 'iv2', 'iv2sd', 'iv2st'];   // v761
 (async () => {
   const br = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const ctx = await br.newContext(PHONE ? { viewport: { width: W, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : { viewport: { width: W, height: 900 } });
@@ -15,7 +15,8 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxp', 'gxc', 'gxn', 'g2s', 'g2f
   if (USE_DIST) await serveDist(page);
   let gamReply = null, writes = 0;
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', async r => { const q = r.request();
-    if (/rpc\/gamma_read\b/.test(q.url())) { const resp = await r.fetch(); const b = await resp.text(); gamReply = b; return r.fulfill({ response: resp, body: b }); }
+    if (/rpc\/gamma_read\b/.test(q.url())) { if (process.env.GXREPLY) { gamReply = fs.readFileSync(process.env.GXREPLY, 'utf8'); return r.fulfill({ status: 200, contentType: 'application/json', body: gamReply }); }
+      const resp = await r.fetch(); const b = await resp.text(); gamReply = b; return r.fulfill({ response: resp, body: b }); }
     if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read)\b/.test(q.url())) return r.continue();
     writes++; return r.abort(); });
   await page.addInitScript(() => { try { ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} });
@@ -47,8 +48,8 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxp', 'gxc', 'gxn', 'g2s', 'g2f
   ok(G && G.meta && G.rows && G.rows.length > 300, 'gamma_read answered: ' + (G ? G.rows.length + ' rows, run ' + (G.meta && G.meta.made) : 'nothing'));
   const shown = cap.hk.filter(k => /^(gx|g2|iv)/.test(k));
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['gxs', 'ivn']), 'phone: folded to Gamma state and Implied vol (' + shown.join(',') + ')');
-  else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: the 21 columns in order (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('gxs'); ok(cap.hk[i0 - 1] === 'wrxl' && cap.hk[i0 + 21] === 'enext', 'between Current regime × usual and Next earnings'); }
+  else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: the ' + STD.length + ' columns in order (' + shown.join(',') + ')');
+    const i0 = cap.hk.indexOf('gxs'); ok(cap.hk[i0 - 1] === 'wrxl' && cap.hk[i0 + STD.length] === 'enext', 'between Current regime × usual and Next earnings'); }
   ok(cap.band.some(b => /^GEX & gamma \(\d+\)|^GEX \(\d+\)/.test(b)) && cap.band.some(b => /^Options implied volatility \(\d+\)|^Opt IV \(\d+\)/.test(b)), 'fold headings: ' + cap.band.filter(b => /GEX|IV/.test(b)).join(' | '));
   for (const k of shown) { const d = cap.hd[k] || ''; ok(/^exp\. (Mon|Tue|Wed|Thu|Fri) \d{1,2} [A-Z][a-z]{2}( · 0DTE)?$/.test(d), 'date line ' + k + ': "' + d + '"'); }
   ok(ex.gx && ex.iv, 'plain-words boxes in the definitions');

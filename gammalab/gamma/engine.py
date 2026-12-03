@@ -305,6 +305,19 @@ def levels(C, S, W, today):
         else:
             ctr.append(dict(strike=None, for_level=p['strike']))
     out['controls'] = ctr
+    # call levels C1-C3 and put levels P1-P3 (Albert, 2 Dec 2026 22:57 ET; D-279): the same band and spacing as G1-G3, ranked on
+    # call gamma alone and on put gamma alone (under the dealer assumption they push opposite ways). C1 = the call wall, P1 = the
+    # put wall. Ties go to the lower strike, as for the walls.
+    for side, col in (('C', 'call_all'), ('P', 'put_all')):
+        tot_ = float(band[col].sum()) if len(band) else 0.0; pk = []
+        for K, r in band.sort_values(col, ascending=False, kind='mergesort').iterrows():
+            if r[col] <= 0:
+                break
+            if all(abs(r.d - p['d']) >= SPACING for p in pk):
+                pk.append(dict(strike=float(K), d=float(r.d), gex=float(r[col]), share=float(r[col] / tot_) if tot_ > 0 else None))
+            if len(pk) == 3:
+                break
+        out[side] = pk
     for side, col in (('call_wall', 'call_all'), ('put_wall', 'put_all')):
         out[side] = dict(strike=float(band[col].idxmax()), d=float(band.loc[band[col].idxmax(), 'd']), gex=float(band[col].max())) if len(band) and band[col].max() > 0 else None
     z = band.call_0dte + band.put_0dte if len(band) else pd.Series(dtype=float)
@@ -369,7 +382,7 @@ def expiry_levels(P, S, W, today, k=0, adv=None):
     if Pn.gex.notna().sum() == 0:
         return dict(expiry=str(ex[k]), error='no priced contracts')
     L, _ = levels(Pn, S, W, today)
-    keep = ('band_strikes', 'G', 'controls', 'call_wall', 'put_wall', 'zero_gamma', 'net_s1', 'total', 'call', 'put')
+    keep = ('band_strikes', 'G', 'C', 'P', 'controls', 'call_wall', 'put_wall', 'zero_gamma', 'net_s1', 'total', 'call', 'put')
     out = dict(expiry=str(ex[k]), odte=bool(ex[k] == today), **{k_: L[k_] for k_ in keep})
     out['net_s1_adv'] = out['net_s1'] / adv if adv and np.isfinite(adv) else None
     return out

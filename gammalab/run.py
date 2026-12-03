@@ -9,7 +9,7 @@ of quant-research-lab at f4e84db5 (D-275, D-276, D-278; docs/GAMMA.md there); th
 code AQA's key and Alpaca's calendar. When the lab changes those files, copy them here again (gammalab/README.md).
 
 Per name: gamma.levels.snapshot (live option quotes inside the session, the last close's otherwise; after the close the levels are
-for the next session) -> gamma.levels.summary_row: one flat row keyed as gamma/schema.json (schema v2). The rows go to
+for the next session) -> gamma.levels.summary_row: one flat row keyed as gamma/schema.json (schema v3). The rows go to
 public.gamma_levels and the run's meta (schema included, so the page shows the lab's wording) to public.gamma_meta, through the
 Edge Function gamma-publish, which accepts only this workflow's GitHub OIDC token (the v725 / v736 pattern; no secret anywhere).
 
@@ -32,7 +32,7 @@ from gamma import engine as G  # noqa: E402
 from gamma import levels as GL  # noqa: E402
 
 FN, AUD = 'gamma-publish', 'aqa-gamma'
-COPY_OF = 'quant-research-lab f4e84db5'
+COPY_OF = 'quant-research-lab 9033a494'
 
 
 def sb():

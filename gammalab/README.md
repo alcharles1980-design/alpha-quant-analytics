@@ -7,13 +7,15 @@ after the close; an AQA job with a copy of the lab's code.
 
 ## What is copied, verbatim
 
-From `alcharles1980-design/quant-research-lab` at commit **`f4e84db5`** (D-275, D-276, D-278; the lab's `docs/GAMMA.md`):
+From `alcharles1980-design/quant-research-lab` at commit **`9033a494`** (D-275, D-276, D-278, D-279; the lab's `docs/GAMMA.md`). v760 copied
+`f4e84db5`; v761 (3 Dec 2026) took `9033a494`: call levels C1-C3 and put levels P1-P3, ranked on call and on put gamma separately, both
+expiries (`gamma/engine.py`, `gamma/levels.py`, `gamma/schema.json`; `engine/implied_range.py` unchanged).
 
 | file | what |
 |---|---|
-| `gamma/engine.py` | the gamma engine: Black-76 implied vols on the parity forward, GEX = gamma x open interest x 100 x S^2 x 1%, net = calls - puts (dealers assumed long calls, short puts), the flip, levels G1-G3, walls, the implied move |
+| `gamma/engine.py` | the gamma engine: Black-76 implied vols on the parity forward, GEX = gamma x open interest x 100 x S^2 x 1%, net = calls - puts (dealers assumed long calls, short puts), the flip, levels G1-G3, call levels C1-C3 and put levels P1-P3 (D-279; C1 = the call wall, P1 = the put wall), walls, the implied move |
 | `gamma/levels.py` | `snapshot(sym)`, the standard record per name, and `summary_row`, the flat row the page shows |
-| `gamma/schema.json` | every field's label, format and explanation (schema v2); the page takes its wording from the copy stored with each run |
+| `gamma/schema.json` | every field's label, format and explanation (schema v3); the page takes its wording from the copy stored with each run |
 | `engine/implied_range.py` + `engine/artifacts/implied_range.json` | the day's forecast range W (EXP-0235) that sets the band and spacing of the levels |
 
 **Do not edit these files here.** When the lab changes them, copy them again from the lab at the new commit, change `COPY_OF` in
