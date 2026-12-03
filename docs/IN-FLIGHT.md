@@ -21,10 +21,11 @@ and re-run the comparison (README in `gammalab/`).
 Done the night of 2 Dec (Albert: "Yes"); write-up in CLAUDE.md §9 OPS entry of Dec 3 and §10 top block; SQL and reverts in
 `docs/sql/2026-12-03-freeze-load-reduction.sql`. Cause: the 426 MB instance swaps all day and Postgres's buffer cache sat in swap.
 **Watch:**
-1. **Did it help?** Host counters in KV `m:YYYY-MM-DDTHH` (Cloudflare connector, namespace 35c8732ac55e441b947c60bec18dfff0): read
-   rate (`disk_rd` differences), swap-in (`pswpin` x 4096), major faults, swap used, `Shmem_bytes` (resident shared memory) against
-   `extensions.pg_buffercache_summary()`. Before (Nov 25-Dec 2): reads 6-15 MB/s every hour, hourly medians 8-12 at 04 UTC. A real
-   improvement shows as lower read and swap-in rates at the same clock hours, and fewer freezes (ten in Sep 24-Dec 2, five in the last week).
+1. **Did it help? Checked 3 Dec 10:30 ET (11½ hours): partly.** Swap-in 1.67 → 1.10 MB/s, major faults 230 → 172/s, swap used
+   501 → 442 MB; host reads unchanged (median 8.8 MB/s vs 6.9-10.2 on each day before at 04-15 UTC); all 16,384 buffers used, resident
+   shared memory 7-18 MB; no freeze, 788 of 788 cron runs ok. Method (Cloudflare connector, KV bulk/get on `m:YYYY-MM-DDTHH`, namespace
+   35c8732ac55e441b947c60bec18dfff0): rates from consecutive samples ≤ 7 min apart, counter resets skipped. Next: count freezes over the
+   coming days (6 VM restarts Nov 25-Dec 3); the reads did not fall, so expect more.
 2. If reads do not fall: next levers are fewer PostgREST connections (Management API `PATCH /v1/projects/{ref}/postgrest`, db_pool) and
    shared_buffers 96 MB; the real fix stays the 1 GB Micro instance.
 3. Revert shared_buffers: KV `pgcfg_req` = {"set":{"shared_buffers":"224MB"},"restart":true}.

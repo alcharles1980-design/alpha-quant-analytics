@@ -1905,8 +1905,16 @@ after-market settle, re-run above). No invalid indexes.
 483-534 MB, commit 1.38-1.47 GB, major faults 151-547/s. After, 04:00-04:20 (5 windows): reads 6.6-13.7 MB/s (mean 10.2), swap-in
 0.74-1.52 MB/s (mean 1.16), major faults 122-242/s (mean 184), swap used 357-380 MB, commit 1.28 GB. Resident shared memory stayed at
 5-16 MB of the new 172 MB, so the smaller buffer pool is also mostly in swap: the change trims swapping (~25% less swap-in so far) but
-the host still reads ~10 MB/s, mostly program and data pages re-read through the page cache. **An hour says little** (the same clock
-hour read 8-12 MB/s on other nights): judge over the next days (KV `m:*`, the freeze count). Check-in scheduled Thu 3 Dec 10:30 ET.
+the host still reads ~10 MB/s, mostly program and data pages re-read through the page cache.
+
+**After 11½ hours** (04:00-15:30 UTC Dec 3, checked 10:30 ET; 139 five-minute windows): **swap traffic down about a third, disk reads
+unchanged.** Swap-in median 1.10 MB/s (1.67 in the 30 minutes before the change), major faults 172/s (230), swap used 442 MB (501),
+commit 1.33 GB (1.40), iowait 5.6% (8.3). Host reads median 8.8 MB/s, against 6.9-10.2 MB/s on each of the 8 days before at the
+same UTC hours; hour by hour the medians moved both ways (07-09 UTC 1-3 MB/s lower, 04 and 10-15 UTC 0.4-2.6 higher). pg_buffercache:
+all 16,384 buffers in use while resident shared memory stays 7-18 MB, so the smaller pool also lives mostly in swap. No freeze, no
+restart, 788 of 788 cron runs succeeded (longest 14.5 s), the open included. Caveat: memory was recorded only from 03:25 UTC, so the
+before figures are 6 samples, taken 70-100 minutes after a reboot. The reads that drain the disk budget did not fall, so the freezes
+are not expected to stop; judge by the freeze count (6 VM restarts Nov 25-Dec 3 in the counter resets).
 
 ### v760 — Stock Selection: GEX & gamma and Options implied volatility, the two nearest expiries, from the lab's gamma code (Dec 2 2026)
 
@@ -7031,8 +7039,9 @@ simulator changes only when the user asks).
 > ~6.8) matches no pg_cron job: a platform daemon, not ours. **Done the same night (Albert: "Yes"):** shared_buffers 224 → **128 MB**
 > (Management API through the watchdog's KV `pgcfg_req`, §10a; Postgres restarted 03:55:46 UTC in seconds), the dormant alert job
 > paused, the db-watchdog snapshot every 5 minutes and cheaper, and 49 MB of unread or old data removed (396 → 347 MB); SQL, numbers and
-> reverts in `docs/sql/2026-12-03-freeze-load-reduction.sql`, the §9 OPS entry of Dec 3. **Effect: see that entry; judge it over the
-> next days by the freeze count and the host's read rate (KV `m:*`), not by one hour.** The real fix is still more memory (Micro, 1 GB).
+> reverts in `docs/sql/2026-12-03-freeze-load-reduction.sql`, the §9 OPS entry of Dec 3. **Effect after 11½ hours: swap-in down about a
+> third (1.67 → 1.10 MB/s), host reads unchanged (median 8.8 MB/s vs 6.9-10.2 the days before), no freeze yet; the pool still lives
+> mostly in swap.** Judge by the freeze count over days. The real fix is still more memory (Micro, 1 GB).
 > **To check:** `select * from extensions.pg_buffercache_summary();` and the KV samples' `Shmem_bytes` (resident shared memory) against
 > `buffers_used`; a custom Postgres config is overwritten by a compute change (Supabase docs), so re-check shared_buffers after any.
 > **Open, not changed:** `upsert_aftermarket_actives` reads 3.1 GB of buffers per call (79 calls a session, 2.5 s each; premarket 175 MB,
