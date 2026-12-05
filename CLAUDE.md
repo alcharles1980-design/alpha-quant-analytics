@@ -1811,6 +1811,20 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
 
+### OPS — one-time key codes for Claude sessions (Dec 5 2026; no app version)
+
+*DB only, migration `key_handoff_one_time_codes`; SQL and revert: `docs/sql/2026-12-05-key-handoff.sql`.* Albert, 5 Dec 2026: every
+resource usable by any session (the research lab's `docs/RESOURCES.md`, D-317 / D-318 there). A fresh workspace had no keys, and reading
+them through the connector puts the values into the transcript (a permission check stopped that).
+- `ops.key_handoff` (sha256 of each code, kind, rows, expiry, used_at; no grants) and `ops.key_handoff_mint(kind, rows, minutes)` (owner
+  only: 192 random bits, single use, 1-30 minutes). **`public.claude_key_handoff(code)`** (anon-executable, SECURITY DEFINER) returns an
+  allow-list of `app_config` / `claude_vault` rows once; **`public.claude_key_deposit(code, values)`** saves lab-only rows into
+  `claude_vault` (only `fintel_api_key`; never `app_config`). Each use pushes to the phone (`ops_push`, "AQA keys handed to a Claude session").
+- Tested through the public key: the restored keys equal the working ones (sha256); wrong, used, expired and wrong-kind codes 403;
+  a row outside the code or a malformed value 400 and nothing changed; anon cannot read `ops.key_handoff`, call the mint or read
+  `claude_vault`. Audit: `select kind, rows, created_at, used_at from ops.key_handoff order by created_at desc`.
+- Note for §10's open item on `get_app_client_keys`: this adds a second public path to keys, gated by a single-use code only the owner can mint.
+
 ### v761 — Stock Selection: call levels 1–3 and put levels 1–3 in GEX & gamma, both expiries (Dec 3 2026)
 
 **User request** (2 Dec, 23:30 ET): "The gamma level skill that we use was updated, and it now separates the G, 1, 2, and 3 levels
