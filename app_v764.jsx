@@ -17248,7 +17248,7 @@ var SS_COLS=[
   {k:'prange',h:'Price range',g:'Trend and position',f:'prange',d:'Lowest and highest close of the last 52 weeks, and the high as % above the low.'},
   {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
   {k:'fromlow',h:'From 52-week low',g:'Trend and position',f:'sp1',d:'Last ÷ the lowest close of the last 52 weeks − 1.'},
-  {k:'mcap',h:'Market cap',g:'Size and liquidity',f:'cap',d:'Shares outstanding × Last, so it moves with the price. Companies: every share class (Polygon’s whole-company count, read each night). Funds: the fund’s shares × Last, i.e. the fund’s size (about its net assets). Greyed when the share count is more than 10 days old; a dash when Polygon has none (SNXX).'},
+  {k:'mcap',h:'Market cap',g:'Size and liquidity',f:'cap',d:'Shares outstanding × Last, so it moves with the price. Companies: every share class (Polygon’s whole-company count, read each night). Funds: the fund’s shares × Last, i.e. the fund’s size (about its net assets). Greyed when the share count is more than 10 days old; a dash when Polygon has none (DRAM, MUU).'},
   {k:'adv20',h:'Avg daily $ volume (20 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 20 finished sessions (a session is finished at 8 pm ET): the lists’ ADV20 rule, current rather than at the snapshot.'},
   {k:'adv5',h:'Avg daily $ volume (5 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 5 finished sessions.'},
   {k:'adv3',h:'Avg daily $ volume (3 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 3 finished sessions.'},
@@ -17801,6 +17801,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
       row.wtrd=wt[iL].tr;row.wtr=row.wtrd/wt[iL].pc*100;row.wtrDate=H.d[iL];row.wtrNote=row.wtrdNote=wdTip(iL);
       if(wt[iL-1]){row.wtrprevd=wt[iL-1].tr;row.wtrprev=row.wtrprevd/wt[iL-1].pc*100;row.wtrprevDate=H.d[iL-1];row.wtrprevNote=row.wtrprevdNote=wdTip(iL-1);}
       if(row.wtr!=null&&row.watr20>0){row.wrtr=row.wtr/row.watr20;row.wrtrDate=row.wtrDate;}
+      else if(row.watr20==null)row.wrtrNote='Needs Whole-day ATR20: 20 finished sessions of whole-day ranges ('+nW+' so far)';   // v764
       // v737: close to next-day high, each day against its own previous close (closeToHighPct's rule), averaged over the same windows
       var chTip=function(j){var e=wt[j],w=e.w,rgH=H.h[j];
         return 'Close '+ssDay(H.d[j-1])+' '+ssPx(e.pc)+' → '+ssDay(H.d[j])+' whole-day high '+ssPx(e.hh)+' ('+(w.hs==='reg'?'regular session':(w.hs==='pre'?'pre-market':'after-hours')+(w.ha?' '+ssEtHm(w.ha)+' ET':''))+'): '+ssSp(e.ch/e.pc*100,2)+
@@ -17810,6 +17811,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
       row.wchd=wt[iL].ch;row.wch=row.wchd/wt[iL].pc*100;row.wchNote=row.wchdNote=chTip(iL);
       if(wt[iL-1]){row.wchprevd=wt[iL-1].ch;row.wchprev=row.wchprevd/wt[iL-1].pc*100;row.wchprevNote=row.wchprevdNote=chTip(iL-1);}
       if(row.wch!=null&&row.wch20!=null&&row.wch20!==0){row.wrch=row.wch/row.wch20;row.wrchDate=row.wtrDate;}
+      else if(row.wch20==null)row.wrchNote='Needs Close → high (20 days): 20 finished sessions of whole-day ranges ('+nW+' so far)';   // v764
       // v747: the current session from its stored row once the night job has added it (it is then the last session too)
       if(WL&&WL.d){var iCS=H.d.lastIndexOf(WL.d);if(iCS>0&&wt[iCS]){row.wcsd=wt[iCS].tr;row.wcs=row.wcsd/wt[iCS].pc*100;row.wcsNote=row.wcsdNote=wdTip(iCS)+' · stored by the night job';}}
       row.wdEnd=H.d[iL];row.wdN=nW;}}
@@ -17846,6 +17848,8 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
     if(last!=null){row.frompeak=(last/hiC-1)*100;row.fromlow=loC>0?(last/loC-1)*100:null;row.rpos=hiC>loC?(last-loC)/(hiC-loC)*100:null;}}
   // liquidity: the last 20 finished sessions (H holds finished sessions only); the Relative columns divide by these (v731)
   if(nH>=20){row.adv20=ssMean(H.dv.slice(nH-20));row.tr20=ssMean(H.n.slice(nH-20));}
+  else{row.adv20Note=row.tr20Note='Needs 20 finished sessions ('+nH+' so far)';   // v764: blank with no reason (ANT)
+    row.rvolNote='Needs Avg daily $ volume (20 days): 20 finished sessions ('+nH+' so far)';row.rtcNote='Needs Avg daily trades (20 days): 20 finished sessions ('+nH+' so far)';}
   // v723: 5- and 3-session averages over the same finished sessions; Previous day $ volume = the session before Today (kP),
   // dated under its header
   if(nH>=5)row.adv5=ssMean(H.dv.slice(nH-5));if(nH>=3)row.adv3=ssMean(H.dv.slice(nH-3));
@@ -17867,7 +17871,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
       row.mcapNote=ssInt(shM)+(fundM?' fund shares':' shares (all classes)')+' as of '+asofM+' × Last'+(fresh?'':' · count more than '+SS_SHARES_DAYS+' days old');}
     else if(!fundM&&+M.market_cap>0){row.mcap=+M.market_cap;row.mcapOld=true;
       row.mcapNote='Polygon’s market cap at a close, stored '+String(M.updated_at||'').slice(0,10)+' (no share count yet)';}
-    else{row.mcap=null;row.mcapNote=fundM?(base.extra?'The nightly run (Monday to Friday evenings) reads the share count of every fund on this page; a fund just added gets its market cap after the next one':'Polygon has no current share count for this fund'):'no share count';}}
+    else{row.mcap=null;row.mcapNote=fundM?(base.extra?'The nightly run (Monday to Friday evenings) reads the share count of every fund on this page; a fund just added gets its market cap after the next one':'No current share count for this fund: the nightly run (Monday to Friday evenings) reads every fund on this page, so a fund new to the lists gets one after the next run; still blank after that = Polygon has none'):'no share count';}}
   // regime
   // v754: G = false when the labels could not be loaded, null while they load, {} when the lab has no row for this name
   row.regMiss=G===false?'The regime labels could not be loaded (↻ Refresh tries again)':(G==null?'Loading the regime labels…':null);
@@ -17917,6 +17921,9 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
     return a.length?src+' has '+a.join(' and ')+' for this name ('+stamp+')':null;},yGap=null,tGap=null;
   if(Y){var yd=String(Y.fetched||'').slice(0,10),yn=Y.n;yGap=gap('Yahoo',yn,'this month',Y.target,'snapshot '+yd);
     row.yr=Y.rating;row.yrn=yn;row.yAt=Y.fetched;row.yan=yn;row.yrMean=Y.mean;
+    // v764: Yahoo's feed sends recommendationKey "none" for about a fifth of the names it has counts for (20 list stocks on 7 Dec:
+    // TSM, COST, CSCO ...); the cell was blank with no reason
+    if(!Y.rating&&yn)row.yrNote='Yahoo gives no consensus label for this name in its snapshot of '+yd+' (its feed says “none”), although it lists '+yn+' ratings this month: see Yahoo buy / hold / sell beside it';
     if(yn){row.yanNote=Y.sb+' strong buy · '+Y.b+' buy · '+Y.h+' hold · '+Y.s+' sell · '+Y.ss+' strong sell (Yahoo, current month)'+(Y.nT!=null?' · price targets from '+Y.nT+' analysts':'')+' · snapshot '+yd;
       vote('ya','b',Y.sb+Y.b,yn,Y.sb+' strong buy + '+Y.b+' buy = '+(Y.sb+Y.b)+' of '+yn+' ratings'+pcS(Y.sb+Y.b,yn));
       vote('ya','h',Y.h,yn,Y.h+' hold of '+yn+' ratings'+pcS(Y.h,yn));
@@ -17976,10 +17983,12 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
         if(!cpDone&&cpT.usual_eff_at_this_point!=null)row.cpcsU='usual by this point of the day: efficiency '+(+cpT.usual_eff_at_this_point).toFixed(2)+', overlap '+(+cpT.usual_ovl_at_this_point).toFixed(2);}
       else row.cpcsNote=cpSt==='half day: left out'?ssDay(cpT.date)+' is a half day (1 pm close): left out, as in the lab':
         (cpSt==='not started'?ssDay(cpT.date)+': the first figures come about 10:35 am ET (two completed half-hours, to 10:30)':ssDay(cpT.date)+' so far: '+cpSt.replace('in progress: ','')+'; the first figures come with two (about 10:35 am ET)');}
+    var U=cpR.usual||{},cpN0=U.sessions!=null?+U.sessions:null;
     var LW=cpR.last||{};[20,10,5,3].forEach(function(w){var o=LW[String(w)];if(!o)return;var ss=String(o.sessions||'').split(' to ');
       var lab='Last '+w+' sessions'+(ss.length===2?', '+ssDay(ss[0])+' to '+ssDay(ss[1]):'');cpPut('cp'+w,o,lab);
+      if(o.eff==null&&cpN0!=null&&cpN0<w)row['cp'+w+'Note']=row['cpa'+w+'Note']='Needs '+w+' completed sessions for this window ('+cpN0+' so far) · '+row.cpCtx;   // v764 (ANT)
       if(o.across_days)cpPut('cpa'+w,o.across_days,lab+', across days');});
-    var U=cpR.usual||{};row.cpu=cpNum(U.eff);row.cpuO=cpNum(U.ovl);row.cpuN=U.sessions!=null?+U.sessions:null;
+    row.cpu=cpNum(U.eff);row.cpuO=cpNum(U.ovl);row.cpuN=U.sessions!=null?+U.sessions:null;
     // v763: the percentiles rest on the stock's previous 250 sessions, or on all it has when it has fewer (a score needs 20)
     row.cpHist=row.cpuN!=null&&row.cpuN<250?'its previous '+row.cpuN+' sessions (all it has)':'its previous 250 sessions';
     // v763: a name whose day spans a cent or two (cash funds: BIL, SGOV) has every half-hour touching the whole day's range (usual overlap
@@ -18925,6 +18934,8 @@ function StockSelectionPage(p){
     var wdG=col.g==='Whole-day ATR'||col.g==='Close to next-day high';   // v737
     if(wdG&&!st.title)st.title=r0[c.k+'Note']||(v==null?r0.wdMiss:null)||undefined;   // v736: where the whole-day high / low traded
     if(col.g==='Returns'&&!st.title)st.title=r0[c.k+'Note']||undefined;   // v739: the two closes and their dates
+    if((c.k==='regd'||c.k==='regs'||c.k==='rego')&&txt==='–'&&!st.title&&!(r0.regRow&&r0.regRow.label))st.title=r0.regMiss||(r0.regRow&&r0.regRow.note)||'The research lab has no label for this name';   // v764
+    if(txt==='–'&&!st.title&&r0[c.k+'Note'])st.title=r0[c.k+'Note'];   // v764: a blank cell with a stored reason (Avg daily $ volume (20 days) on ANT)
     if((c.k==='wrx1'||c.k==='wrxl'||c.k==='wusual')){if(!st.title)st.title=r0[c.k+'Note']||undefined;if(r0.wuShort&&v!=null)st.opacity=0.55;}   // v751
     if((col.g==='GEX & gamma'||col.g==='Options implied volatility')&&!st.title)st.title=(txt==='–'?r0.gxMiss:null)||r0.gxCtx||undefined;   // v760
     if(col.g==='Yahoo analysts'||col.g==='TipRanks analysts'){if(!st.title)st.title=r0[c.k+'Note']||(txt==='–'?(col.g==='Yahoo analysts'?r0.yaMiss:r0.tpMiss):null)||undefined;}   // v738

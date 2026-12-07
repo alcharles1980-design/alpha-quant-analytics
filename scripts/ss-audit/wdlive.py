@@ -36,11 +36,16 @@ if mins_now >= 570:
     else:
         reg = {t: (r['regH'], r['regL']) for t, r in (L.get('rows') or {}).items() if r and r.get('regH') is not None}
         out_fresh = [t for t, (h, l) in reg.items() if t in fresh and (fresh[t][0] < h - 1e-9 or fresh[t][1] > l + 1e-9)]
+        # v764: regular minutes only. After the close the page's minute is in after-hours, and bars up to it widened the bounds with
+        # after-hours prices (54 false "beyond" on 7 Dec at 18:43 ET); cap at the session's close (calendar, early closes included).
+        cal = WD.aget(f'{WD.TRADING}/calendar', dict(start=d, end=d)); cl = (cal[0]['close'] if cal else '16:00')
+        cl_m = int(cl[:2]) * 60 + int(cl[3:5]); cl_at = WD.et_at(d, int(cl[:2]), int(cl[3:5]))
         rb = {}
         for i in range(0, len(tks), 50):
             for s, b in WD.pages(f'{WD.DATA}/bars', dict(symbols=','.join(tks[i:i+50]), timeframe='1Min', start=WD.iso(WD.et_at(d, 9, 30)),
-                                                         end=WD.iso(at.replace(second=0, microsecond=0)), limit=10000, adjustment='raw', feed='sip'), 'bars'):
-                rb.setdefault(s, []).append((WD.et_min(b['t']), b['h'], b['l']))
+                                                         end=WD.iso(min(at.replace(second=0, microsecond=0), cl_at)), limit=10000, adjustment='raw', feed='sip'), 'bars'):
+                m = WD.et_min(b['t'])
+                if 570 <= m < cl_m: rb.setdefault(s, []).append((m, b['h'], b['l']))
         lo_m = (at - dt.timedelta(seconds=30)).hour * 60 + (at - dt.timedelta(seconds=30)).minute - 1   # completed before the page's pull (<=30 s before its run)
         inside = cent = beyond = 0; ex_b = []
         for t, (h, l) in reg.items():
