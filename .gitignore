@@ -16,3 +16,6 @@ cycles_data/
 # gamma job (gammalab): calendar cache and local outputs
 gammalab/data/
 gammalab/out/
+# choppiness job (choplab): bar cache and local outputs
+choplab/out/
+choplab_data/
