@@ -35,6 +35,11 @@ the median whole-day true range of the last 252 sessions, rpc wholeday_usual). E
     alone, right across a split or spin-off: (max(wd_h, pc) - min(wd_l, pc)) / pc. None for a name's first session.
 A stored row without pc (written before v751) counts as missing.
 
+v762 (7 Dec 2026): the path and swings are PAUSED (PATH_ON = False). Stock Selection's Back and forth group was replaced by Choppiness
+(Albert: "pause the old back and forth"), so nothing reads them: no 5-minute bars are fetched, new rows carry none, and a stored row
+without them no longer counts as missing. The code stays; set PATH_ON = True to resume (the next run then fills the last NEED_PATH
+sessions again, as it did when v740 started).
+
 Writes public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub OIDC token
 (permissions: id-token: write; the v725 pattern). Alpaca keys come from the app (rpc get_app_client_keys) into this process only.
 
@@ -53,6 +58,7 @@ MIN_TRADES, MIN_USD = 3, 100_000.0
 FN, AUD = 'wholeday-publish', 'aqa-wholeday'
 NEED = 260                                              # sessions kept complete per list name (v751: the 12-month baseline reads 252)
 NEED_PATH = 25                                          # of those, the last ones with the 5-minute path and swings (Back and forth reads 20)
+PATH_ON = False                                         # v762: paused (nothing reads the path and swings since Back and forth left the page)
 ADJ = 'split,spin-off'                                  # the page's price basis (prices as traded, splits and spin-offs adjusted)
 WORKERS = 8
 SWINGS = (('sw05', 0.005), ('sw10', 0.01), ('sw15', 0.015), ('sw20', 0.02))
@@ -377,7 +383,7 @@ def main():
     tickers = [t.strip().upper() for t in a.tickers.split(',') if t.strip()] or universe()
     fin = finished_sessions(max(a.sessions, 1))
     close_of = dict(fin)
-    recent = [d for d, _ in fin[-NEED_PATH:]]                       # v751: the path and swings only for these
+    recent = [d for d, _ in fin[-NEED_PATH:]] if PATH_ON else []    # v751: the path and swings only for these; v762: none while paused
     days = [d for d in a.day.split(',') if d]
     own = own_history(tickers, min([fin[0][0]] + days))              # v751: only sessions in each name's own history
     if a.day:
@@ -385,11 +391,11 @@ def main():
         for d in todo:
             if d not in close_of: close_of.update(dict(finished_sessions(NEED)))
             if d not in close_of: raise SystemExit(f'{d} is not a finished session in the last {NEED}')
-        if not set(todo) <= set(recent): recent = [d for d, _ in finished_sessions(NEED_PATH)]
+        if PATH_ON and not set(todo) <= set(recent): recent = [d for d, _ in finished_sessions(NEED_PATH)]
     elif a.local:
         todo = {d: [t for t in tickers if d in own.get(t, ())] for d, _ in fin}
     else:
-        have = existing([d for d, _ in fin], recent[0], {t: min(v) for t, v in own.items() if v})
+        have = existing([d for d, _ in fin], recent[0] if recent else '9999-12-31', {t: min(v) for t, v in own.items() if v})
         todo = {d: [t for t in tickers if d in own.get(t, ()) and (t, d) not in have] for d, _ in fin}
         todo = {d: v for d, v in todo.items() if v}
     total = sum(len(v) for v in todo.values())
