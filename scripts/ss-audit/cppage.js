@@ -87,10 +87,16 @@ function expect(r) {
         else { const own = e.d && cap.hd[k] && !cap.hd[k].startsWith(day(e.d)) ? ' ' + day(e.d) : '';
           want = { lines: [(o.chop == null ? '–' : String(Math.round(o.chop))) + own, f2(o.eff) + ' · ' + f2(o.ovl)] };
           const b = band(o.chop); (colByBand[b] = colByBand[b] || {})[c.col] = ((colByBand[b] || {})[c.col] || 0) + 1;
-          if (!c.title.includes('chop score ' + (o.chop == null ? '–' : Math.round(o.chop)) + ' (' + word(o.chop) + ')')) bad.push([t, k, 'hover', c.title.slice(0, 90)]); } }
+          if (!c.title.includes('chop score ' + (o.chop == null ? '–' : Math.round(o.chop)) + ' (' + word(o.chop) + ')')) bad.push([t, k, 'hover', c.title.slice(0, 90)]);
+          // v763: the percentiles' history named (all it has under 250), and why a score is missing
+          const us = r.usual && r.usual.sessions, hist = us != null && us < 250 ? 'its previous ' + us + ' sessions (all it has)' : 'its previous 250 sessions';
+          if (!c.title.includes('percentile of ' + hist + ')')) bad.push([t, k, 'hover history', c.title.slice(0, 160)]);
+          if ((o.chop == null) !== c.title.includes('no chop score: the percentiles need at least 20 earlier sessions')) bad.push([t, k, 'hover no-score reason', c.title.slice(0, 160)]); } }
       const got = want.lines ? c.lines : null;
       if (want.lines ? JSON.stringify(got) !== JSON.stringify(want.lines) : c.text.trim() !== want.text) bad.push([t, k, JSON.stringify(want.lines ? got : c.text), JSON.stringify(want.lines || want.text)]);
-      const shouldGrey = !!(r && (a[3] || (J.meta && Date.parse(a[2]) < Date.parse(J.meta.made) - 60000)));
+      const tick = !!(r && r.usual && r.usual.ovl != null && r.usual.ovl >= 8);   // v763: tick-bound names (BIL, SGOV) greyed with a note
+      const shouldGrey = !!(r && (a[3] || tick || (J.meta && Date.parse(a[2]) < Date.parse(J.meta.made) - 60000)));
+      if (r && c.text.trim() !== '–' && tick !== c.title.includes('measure one-cent ticks')) bad.push([t, k, 'tick note', String(tick)]);
       if (r && c.text.trim() !== '–' && (c.op === '0.55') !== shouldGrey) bad.push([t, k, 'greying ' + c.op, String(shouldGrey)]); } }
   ok(bad.length === 0, n + ' cells against the mapping of the reply: ' + bad.length + ' mismatches' + (bad.length ? ' e.g. ' + JSON.stringify(bad.slice(0, 4)) : ''));
   const bands = Object.keys(colByBand), oneEach = bands.every(b => Object.keys(colByBand[b]).length === 1);
@@ -100,6 +106,11 @@ function expect(r) {
   ok(!/Back and forth/.test(ex.defs) || PHONE, 'definitions do not mention Back and forth');
   ok(/Choppiness: the research lab’s choppiness code \(v1\) run by this app, /.test(cap.foot), 'footer: ' + cap.foot.slice(0, 160));
   ok(cap.sw <= cap.cw + 1, 'no sideways page scroll (' + cap.sw + ' / ' + cap.cw + ')');
+  if (!PHONE) {   // v763: Usual choppiness sorts by the usual overlap, highest first (blanks last); the order read with the values, one evaluate
+    await page.click('th[data-ss-h="cpu"]'); await page.waitForTimeout(600);
+    const ord = await page.evaluate(() => [...document.querySelectorAll('tr[data-ss-row]')].map(tr => { const R = window.__ssRows[tr.getAttribute('data-ss-row')]; return R ? R.cpuO : null; }));
+    const vals = ord.filter(v => v != null), sorted = vals.every((v, i) => i === 0 || vals[i - 1] >= v), blanksLast = ord.indexOf(null) < 0 || ord.slice(ord.indexOf(null)).every(v => v == null);
+    ok(vals.length > 250 && sorted && blanksLast, 'Usual choppiness sorts by the usual overlap, highest first (' + vals.slice(0, 3).join(', ') + ' …; ' + (ord.length - vals.length) + ' blank)'); }
   ok(writes === 0 && errs.length === 0, 'writes blocked ' + writes + ', page errors ' + errs.length + (errs[0] ? ': ' + errs[0] : ''));
   fs.writeFileSync(OUT, JSON.stringify({ cap, chop: J, W }));
   console.log(fails.length ? `\n${fails.length} of ${checks} checks FAILED` : `\nall ${checks} checks passed`, '(' + Object.keys(cap.rows).length + ' rows, ' + n + ' cells)');

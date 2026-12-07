@@ -9,7 +9,11 @@ trust `git log` over it.
 
 ---
 
-## Status: SHIPPED — Dec 7 2026 (v762 Choppiness in place of Back and forth)
+## Status: SHIPPED — Dec 7 2026 (v763 Choppiness check-over; v762 Choppiness in place of Back and forth)
+
+v763: wording, Usual sorted by overlap, short-history hovers, BIL / SGOV greyed, packages pinned; the whole-day back-and-forth part paused
+(`PATH_ON = False`); `ops.tracked_fill` covers list names for the whole-day ranges and usual day. Still to watch: the first scheduled
+choppiness run, Mon 7 Dec 10:33 am ET (check-in scheduled for 10:52).
 
 v762 (CLAUDE.md §9 v762): `choplab/` = lab `657ba0c9` (`engine/choppiness.py` v1, D-360), run by `chop.yml` (pg_cron `chop-dispatch`,
 job 101) every 30 minutes from 10:33 am ET to 33 minutes after the close, stored through `chop-publish` into `chop_levels`. The first run
