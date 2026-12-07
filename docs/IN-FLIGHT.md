@@ -12,13 +12,13 @@ trust `git log` over it.
 ## Status: SHIPPED — Dec 7 2026 (v763 Choppiness check-over; v762 Choppiness in place of Back and forth)
 
 v763: wording, Usual sorted by overlap, short-history hovers, BIL / SGOV greyed, packages pinned; the whole-day back-and-forth part paused
-(`PATH_ON = False`); `ops.tracked_fill` covers list names for the whole-day ranges and usual day. Still to watch: the first scheduled
-choppiness run, Mon 7 Dec 10:33 am ET (check-in scheduled for 10:52).
+(`PATH_ON = False`); `ops.tracked_fill` covers list names for the whole-day ranges and usual day. The first scheduled choppiness run
+(Mon 7 Dec 10:33 am ET) checked at 10:52-11:05: cache restored, read back 0 mismatches, 306 of 306 equal to the lab's engine, page
+checks pass, freshness green (CLAUDE.md §9 v762).
 
 v762 (CLAUDE.md §9 v762): `choplab/` = lab `657ba0c9` (`engine/choppiness.py` v1, D-360), run by `chop.yml` (pg_cron `chop-dispatch`,
 job 101) every 30 minutes from 10:33 am ET to 33 minutes after the close, stored through `chop-publish` into `chop_levels`. The first run
-was dispatched by hand at 01:27 ET Mon 7 Dec (306 names, read back 0 mismatches). **Watch:** the first scheduled run Mon 7 Dec 10:33 ET
-(today so far appears: 2 of 13 half-hours), the 16:03 and 16:33 runs (status complete; Last session becomes today), and that the bar
+was dispatched by hand at 01:27 ET Mon 7 Dec (306 names, read back 0 mismatches). **Watch:** (the 10:33 run: done, all clear) the 16:03 and 16:33 runs (status complete; Last session becomes today), and that the bar
 cache is restored (log line "0 names fetched in full"). When the lab changes its choppiness code (v2 ...), copy the file again and re-run
 the comparison (`choplab/README.md`).
 

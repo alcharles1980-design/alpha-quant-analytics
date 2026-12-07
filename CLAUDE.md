@@ -1931,6 +1931,11 @@ Description, not a forecast (only yesterday's efficiency and overlap were tested
   the recompute gives the lab's 38).
 - First run on GitHub (dispatched by hand 01:27 ET, run 47763850035): cold cache, 4,767 requests in 106 s, compute 5 s, 306 published,
   read back 0 mismatches; the stored rows = the lab's own output on 306 of 306 (as_of aside).
+- **First scheduled run** (Mon 7 Dec 10:33 ET, job 101, dispatch 287 = 204, run 47855429850, 43 s, first with the pinned packages):
+  bar cache restored ("0 names fetched in full, 306 from recent sessions, 61 requests, 3.5 s"; cache unchanged, so not saved), 306
+  published, read back 0 mismatches; every name "in progress: 2 of 13 half-hours"; the stored rows = the lab's own engine at 10:33 on
+  **306 of 306** (control: the 01:27 rows differ on 306); `cppage.js live` 16 checks at 1280 px, 10 at 390 px, 0 failures;
+  `data_freshness` choppiness green.
 - `chop_publish` refuses a wrong session, an old run, a symbol mismatch, r and err together, duplicates, another day's snapshot, a bad
   ticker and a row without its windows (the last found a null loophole: `jsonb_typeof` of a missing key is null; fixed with coalesce);
   anon writes 401 (RLS); `chop-publish` 401 without the workflow's token; the keep rule (same ET day) in a rolled-back transaction.
