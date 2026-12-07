@@ -71,8 +71,17 @@ for t, cr in CELLS.items():
         elif fm == 'sp1': exp = ssSp(v, 1); colours[k]['pos' if (v or 0) > 0 else ('neg' if (v or 0) < 0 else 'zero')][c['col']] += 1
         elif fm == 'chp': exp = ssSp(v, 2); colours[k]['null' if v is None else ('neg' if v < 0 else 'other')][c['col']] += 1
         elif fm == 'x2': exp = '–' if none(v) else jsfixed(v, 2) + 'x'; colours[k]['null' if v is None else ('gold' if v >= 1.5 else ('neg' if v < 0 else 'other'))][c['col']] += 1
-        elif fm == 'n2': exp = '–' if none(v) else jsfixed(v, 2)
-        elif fm == 'sw': exp = '–' if none(v) else jsfixed(v, 1)
+        elif fm == 'cps':   # v762: chop score (with the cell's own date when it differs from the header's) ¶ efficiency · overlap
+            e_, o_ = r.get(k + 'E'), r.get(k + 'O')
+            if none(v) and none(e_): exp = '–'
+            else:
+                od = r.get(f['dk']) if f['dk'] else None
+                exp = ('–' if none(v) else str(jsround(v))) + (' ' + ssDay(od) if od and od != DK.get(f['dk']) else '') + ' ¶ ' + \
+                      ('–' if none(e_) else jsfixed(e_, 2)) + ' · ' + ('–' if none(o_) else jsfixed(o_, 2))
+                band_ = None if none(v) else ('much choppier' if v >= 80 else 'choppier' if v >= 65 else 'cleaner' if v <= 35 else 'usual')
+                colours[k][str(band_)][c['col']] += 1
+                if r.get('cpOld') and c['op'] != '0.55': mis[k + ' greying'] += 1; ex[k + ' greying'].append(t)
+        elif fm == 'cpu': exp = '–' if none(v) else jsfixed(v, 2) + ' · ' + ('–' if none(r.get('cpuO')) else jsfixed(r['cpuO'], 2)) + ' ¶ ' + str(r.get('cpuN')) + ' sessions'
         elif fm in ('reg', 'rating', 'txt', 'toplist'): exp = v or '–'
         elif fm == 'hlp':
             hv, lv, rw = r.get(f['hk']), r.get(f['lk']), r.get(k + 'W')
@@ -100,7 +109,7 @@ for t, cr in CELLS.items():
                 exp = day + (' est.' if isN and r.get('enextEst') else '') + mark + ' ¶ ' + ((es + ' · ') if es else '') + when
         else: mis['unchecked format ' + fm] += 1; continue
         dk = f.get('dk')
-        if dk and exp != '–' and fm not in ('hlp',):
+        if dk and exp != '–' and fm not in ('hlp', 'cps'):
             od = r.get(dk)
             if od and od != DK.get(dk): exp = exp + ' ' + ssDay(od)
         n += 1

@@ -17,7 +17,7 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxc1', 'gxc2', 'gxc3', 'gxp1', 
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', async r => { const q = r.request();
     if (/rpc\/gamma_read\b/.test(q.url())) { if (process.env.GXREPLY) { gamReply = fs.readFileSync(process.env.GXREPLY, 'utf8'); return r.fulfill({ status: 200, contentType: 'application/json', body: gamReply }); }
       const resp = await r.fetch(); const b = await resp.text(); gamReply = b; return r.fulfill({ response: resp, body: b }); }
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue();
     writes++; return r.abort(); });
   await page.addInitScript(() => { try { ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} });
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);

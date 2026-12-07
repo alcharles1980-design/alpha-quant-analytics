@@ -14,7 +14,7 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
   page.on('pageerror', e => errs.push(String(e)));
   if (USE_DIST) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue();
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   const own = { other: (process.env.OWN_OTHER || '').split(',').filter(Boolean), shortlist: (process.env.OWN_SHORT || '').split(',').filter(Boolean) };
   if (own.other.length || own.shortlist.length) await page.route('https://haeqzegdlwryvaecanrn.supabase.co/rest/v1/stock_selector_names**', r => {
@@ -35,7 +35,8 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
   await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : [];
     return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && R.filter(r => r.r252 != null).length > 300 &&
       R.filter(r => r.elastD).length > 200 && R.filter(r => r.yr).length > 200 && R.filter(r => r.reg).length > 200 &&
-      R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 300 && window.__ssWdl && window.__ssWdl.rows; }, null, { timeout: 300000 });
+      R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 300 && window.__ssWdl && window.__ssWdl.rows &&
+      !R.some(r => r.cpMiss === 'Loading choppiness…') && !R.some(r => r.gxMiss === 'Loading the gamma levels…'); }, null, { timeout: 300000 });
   const loadS = (Date.now() - t0) / 1000;
   // wait for the next live pull to land, then dump within ~1.5 s (nothing newer can arrive for ~28 s)
   const la0 = await page.evaluate(() => window.__ssLiveAt);

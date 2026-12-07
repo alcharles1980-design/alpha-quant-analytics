@@ -1,7 +1,7 @@
 """Audit of Stock Selection (v754): an independent recompute of every column from the column definitions, compared field by field
 with the page's own row values (cap.js dump). Python's own reads: segmented_lists, Alpaca daily bars (split,spin-off, fetched here),
 wholeday_ranges (the TABLE, not the rpc), wholeday_usual_cache, cached_regime_labels, market_universe_full, yahoo_ratings,
-tipranks_cache, cached_earnings, earnings_crosscheck. Time-dependent live inputs (snapshot, latest trades / quotes, calendar) are the
+tipranks_cache, cached_earnings, earnings_crosscheck, rpc chop_read (v762: the page's choppiness fields from the lab's stored snapshot). Time-dependent live inputs (snapshot, latest trades / quotes, calendar) are the
 page's own payloads of the pull its rows were built from. Keys in memory only; Alpaca GET only.
 python3 check.py cap.json [--control]   (--control: plant errors in a copy of the page values; each must be reported)"""
 import json, re, sys, math, statistics, collections, datetime as dt, requests
@@ -95,7 +95,7 @@ print('live payloads: snapshots', len(snaps), 'boats trades', len(btr), 'boats q
 
 # ---------------- other tables ----------------
 WR = collections.defaultdict(list)
-for x in rest('wholeday_ranges', {'select': 'ticker,session_date,c,wd_h,wd_l,raw_h,raw_l,wd_h_src,wd_l_src,wd_h_at,wd_l_at,path5,sw05,sw10,sw15,sw20,pc', 'session_date': 'gte.' + add(TODAY, -45), 'order': 'ticker,session_date'}):
+for x in rest('wholeday_ranges', {'select': 'ticker,session_date,c,wd_h,wd_l,raw_h,raw_l,wd_h_src,wd_l_src,wd_h_at,wd_l_at,pc', 'session_date': 'gte.' + add(TODAY, -45), 'order': 'ticker,session_date'}):
     WR[x['ticker']].append(x)
 UC = rest('wholeday_usual_cache', {'select': '*', 'order': 'refreshed_at.desc'})
 U = {}
@@ -126,6 +126,33 @@ print('tables: whole-day rows', sum(len(v) for v in WR.values()), '| usual', len
 FUND = {'ETF', 'ETV', 'ETN', 'ETS'}
 def etclose_ms(d):
     hhmm = CAL.get(d, '16:00'); return dt.datetime.fromisoformat(d + 'T' + hhmm + ':00').replace(tzinfo=ET).timestamp() * 1000
+
+# ---------------- choppiness (v762): rpc chop_read, the lab's snapshot per name ----------------
+CPJ = requests.post(SBU + '/rest/v1/rpc/chop_read', headers={**H_, 'Content-Type': 'application/json'}, json={}, timeout=60).json()
+CPR = {a[0]: a for a in (CPJ.get('rows') or [])}
+def chop_expect(t, R):
+    """Last session = the last finished one (today once complete, else the snapshot's yesterday); Previous day = the one before it;
+    Current session = today (so far or complete), or the latest session when there is no session today; windows and across days as
+    stored; Usual = the medians."""
+    a = CPR.get(t); r = a[5] if a else None
+    if not r: return
+    T, Y, Pv = r['today'], r['yesterday'], r.get('aqa_prev')
+    def put(k, o):
+        if not o: return
+        R[k] = o.get('chop'); R[k + 'E'] = o.get('eff'); R[k + 'O'] = o.get('ovl'); R[k + 'Ep'] = o.get('eff_pct'); R[k + 'Op'] = o.get('ovl_pct')
+    done = T['status'] == 'complete'
+    put('cpls', T if done else Y); R['cpLsDate'] = T['date'] if done else Y['date']
+    pv = Y if done else Pv
+    if pv: put('cpprev', pv); R['cpPrevDate'] = pv['date']
+    if T['status'] == 'no session today': put('cpcs', Y); R['cpCsDate'] = Y['date']
+    else:
+        R['cpCsDate'] = T['date']
+        if T.get('chop') is not None or T.get('eff') is not None: put('cpcs', T)
+    for w in (20, 10, 5, 3):
+        o = r['last'].get(str(w))
+        if o: put(f'cp{w}', o); put(f'cpa{w}', o.get('across_days'))
+    R['cpu'] = r['usual'].get('eff'); R['cpuO'] = r['usual'].get('ovl'); R['cpuN'] = r['usual'].get('sessions')
+print('choppiness rows', len(CPR), 'run', (CPJ.get('meta') or {}).get('made'))
 
 # ---------------- the expected row ----------------
 def expect(t):
@@ -215,8 +242,7 @@ def expect(t):
         tr = max(hh, pc) - min(ll, pc)
         rawpc = float(x['pc']) if x.get('pc') is not None else None
         trr = (max(float(x['wd_h']), rawpc) - min(float(x['wd_l']), rawpc)) / rawpc * 100 if rawpc else None
-        bf = float(x['path5']) / (float(x['wd_h']) - float(x['wd_l'])) if x.get('path5') is not None and float(x['wd_h']) > float(x['wd_l']) else None
-        wt[i] = dict(tr=tr, pc=pc, ch=hh - pc, trp=tr / pc * 100, trr=trr, bf=bf, x=x)
+        wt[i] = dict(tr=tr, pc=pc, ch=hh - pc, trp=tr / pc * 100, trr=trr, x=x)
     if wt and nH > 1:
         iL = max(wt); nW = 0; j = iL
         while j >= 0 and j in wt: nW += 1; j -= 1
@@ -233,16 +259,6 @@ def expect(t):
         R['wchd'] = wt[iL]['ch']; R['wch'] = wt[iL]['ch'] / wt[iL]['pc'] * 100
         if iL - 1 in wt: R['wchprevd'] = wt[iL - 1]['ch']; R['wchprev'] = wt[iL - 1]['ch'] / wt[iL - 1]['pc'] * 100
         R['wrch'] = R['wch'] / R['wch20'] if R.get('wch20') else None
-        nB = 0; j = iL
-        while j >= 0 and j in wt and wt[j]['bf'] is not None: nB += 1; j -= 1
-        for N in (20, 10, 5, 3): R[f'bf{N}'] = mean([wt[j]['bf'] for j in range(iL - N + 1, iL + 1)]) if nB >= N else None
-        R['bfls'] = wt[iL]['bf']; R['bfprev'] = wt[iL - 1]['bf'] if iL - 1 in wt else None
-        R['rbf'] = R['bfls'] / R['bf20'] if R['bfls'] is not None and R.get('bf20') else None
-        for q in ('05', '10', '15', '20'):
-            R['sw' + q] = mean([int(wt[j]['x']['sw' + q]) for j in range(iL - 19, iL + 1)]) if nB >= 20 else None
-            R['sw' + q + 'ls'] = int(wt[iL]['x']['sw' + q]) if wt[iL]['x'].get('sw' + q) is not None else None
-        if nB > 0:
-            nr = min(nB, 20); R['bfTick'] = mean([float(wt[j]['x']['wd_h']) - float(wt[j]['x']['wd_l']) for j in range(iL - nr + 1, iL + 1)]) < 0.08
         # current session: a stored row for it wins
         wcsd = D['wdl']['d'] if D.get('wdl') else None
         if wcsd and wcsd in H['d'] and H['d'].index(wcsd) in wt: R['wcs'] = wt[H['d'].index(wcsd)]['trp']
@@ -361,19 +377,23 @@ def earn(t):
 NUM = ['last', 'close', 'since', 'dayret', 'open', 'hi', 'lo', 'gap', 'drange', 'vol', 'dvol', 'ntr', 'bid', 'ask', 'spread', 'hip', 'lop', 'above',
        'adv20', 'adv5', 'adv3', 'dvprev', 'tr20', 'tc5', 'tc3', 'tcprev', 'rvol', 'rtc', 'mcap', 'peak', 'prange', 'frompeak', 'fromlow', 'rpos', 'adv20l', 'trades20l',
        'watr20', 'watr14', 'watr5', 'watr3', 'watr20d', 'watr14d', 'watr5d', 'watr3d', 'wtr', 'wtrd', 'wtrprev', 'wtrprevd', 'wrtr', 'wch20', 'wch5', 'wch3', 'wch20d', 'wch5d', 'wch3d',
-       'wch', 'wchd', 'wchprev', 'wchprevd', 'wrch', 'bf20', 'bf10', 'bf5', 'bf3', 'bfls', 'bfprev', 'rbf', 'sw05', 'sw10', 'sw15', 'sw20', 'sw05ls', 'sw10ls', 'sw15ls', 'sw20ls',
+       'wch', 'wchd', 'wchprev', 'wchprevd', 'wrch',
        'wusual', 'wrx1', 'wrxl', 'regd', 'rego', 'yan', 'yab', 'yah', 'yas', 'yabW', 'yahW', 'yasW', 'ytg', 'yup', 'yalo', 'yahi',
        'tpn', 'tpb', 'tph', 'tps', 'tpbW', 'tphW', 'tpsW', 'trt', 'trup', 'tplo', 'tphi', 'rgpW', 'rgtW']
 for N in (252, 126, 63, 20, 5, 3): NUM += [f'hi{N}', f'lo{N}', f'hl{N}N', f'rg{N}W']
 for N in (3, 5, 10, 20, 50, 100, 200): NUM += [f'ma{N}', f'vs{N}']
 for N in (252, 126, 84, 63, 21, 20, 10, 5, 3): NUM += [f'r{N}']
 NUM += ['rls', 'rprev', 'wcs']
-TXT = ['toplist', 'toplistO', 'name', 'lastFeed', 'hlDate', 'lsDate', 'hlpDate', 'dvprevDate', 'tcprevDate', 'rlsDate', 'rprevDate', 'peakDate', 'wtrDate', 'wtrprevDate',
-       'reg', 'regs', 'yr', 'trr', 'mcapOld', 'wuShort', 'bfTick'] + [f'{a}{N}D' for N in (252, 126, 63, 20, 5, 3) for a in ('hi', 'lo')]
+for k in ['cpls', 'cpprev', 'cpcs'] + [f'cp{w}' for w in (20, 10, 5, 3)] + [f'cpa{w}' for w in (20, 10, 5, 3)]: NUM += [k, k + 'E', k + 'O', k + 'Ep', k + 'Op']   # v762
+NUM += ['cpu', 'cpuO', 'cpuN']
+TXT = ['toplist', 'toplistO', 'name', 'lastFeed', 'hlDate', 'lsDate', 'hlpDate', 'dvprevDate', 'tcprevDate', 'rlsDate', 'rprevDate', 'peakDate', 'wtrDate', 'wtrprevDate', 'cpLsDate', 'cpPrevDate', 'cpCsDate',
+       'reg', 'regs', 'yr', 'trr', 'mcapOld', 'wuShort'] + [f'{a}{N}D' for N in (252, 126, 63, 20, 5, 3) for a in ('hi', 'lo')]
 PP = json.loads(json.dumps(P))
 if CONTROL:   # planted errors: each must be reported
     PP['NVDA']['watr20'] *= 1.0001; PP['AAPL']['r20'] += 0.01; PP['MSFT']['hi252D'] = '2026-01-02'; PP['SPY']['since'] = -PP['SPY']['since']
     PP['TSLA']['ma200'] *= 1.001; PP['AMD']['yup'] += 0.1; PP['PLTR']['reg'] = 'normal' if PP['PLTR'].get('reg') != 'normal' else 'elevated'; PP['F']['mcap'] *= 1.01
+    for k in ('cp20', 'cplsE'):   # v762
+        if PP['NVDA'].get(k) is not None: PP['NVDA'][k] += 1
 mis = collections.Counter(); ex = collections.defaultdict(list); n = 0
 def same(a, b):
     if a is None or b is None: return a is None and b is None
@@ -383,10 +403,10 @@ def same(a, b):
 EXPECT = {}
 for t in TK:
     if t not in PP: mis['missing row'] += 1; ex['missing row'].append(t); continue
-    R = expect(t); EXPECT[t] = R; p = PP[t]
+    R = expect(t); chop_expect(t, R); EXPECT[t] = R; p = PP[t]
     for k in NUM + TXT:
         a, b = p.get(k), R.get(k)
-        if k in ('mcapOld', 'wuShort', 'bfTick') and a is None and b is False: continue
+        if k in ('mcapOld', 'wuShort') and a is None and b is False: continue
         if k.startswith('hl') and k.endswith('N') and a is None and b is None: continue
         n += 1
         if not same(a, b): mis[k] += 1; ex[k].append((t, a, b))

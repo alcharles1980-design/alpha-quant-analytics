@@ -181,7 +181,6 @@ insert into ops.freshness_rules (src, sort, label, page, mode, kind, wf, inputs,
 values ('choppiness', 16, 'Choppiness', true, null, 'gh', 'chop.yml', '{}'::jsonb, false, 25,
         'trading days every 30 minutes from 10:33 am ET to 33 minutes after the close (half days: once, after the close)');
 
--- data_freshness: the v760 definition (md5 6ab0a7372cf1b3417ead5948ce7cf5f6, checked against the live one before this change) plus the
--- choppiness branch, written into the live text by scripts (see docs/sql/2026-12-07-choppiness-v762-freshness.sql).
+-- data_freshness: the v760 definition plus the choppiness branch: docs/sql/2026-12-07-choppiness-v762-freshness.sql (revert beside it).
 
 select cron.schedule('chop-dispatch', '3,5,33,35 14-21 * * 1-5', $c$select ops.chop_dispatch();$c$);

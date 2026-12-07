@@ -9,6 +9,15 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 7 2026 (v762 Choppiness in place of Back and forth)
+
+v762 (CLAUDE.md §9 v762): `choplab/` = lab `657ba0c9` (`engine/choppiness.py` v1, D-360), run by `chop.yml` (pg_cron `chop-dispatch`,
+job 101) every 30 minutes from 10:33 am ET to 33 minutes after the close, stored through `chop-publish` into `chop_levels`. The first run
+was dispatched by hand at 01:27 ET Mon 7 Dec (306 names, read back 0 mismatches). **Watch:** the first scheduled run Mon 7 Dec 10:33 ET
+(today so far appears: 2 of 13 half-hours), the 16:03 and 16:33 runs (status complete; Last session becomes today), and that the bar
+cache is restored (log line "0 names fetched in full"). When the lab changes its choppiness code (v2 ...), copy the file again and re-run
+the comparison (`choplab/README.md`).
+
 ## Status: SHIPPED — Dec 3 2026 (v761 call levels 1–3 and put levels 1–3 in GEX & gamma)
 
 v761 (CLAUDE.md §9 v761): `gammalab/` = lab `9033a494` (D-279); Stock Selection shows Call / Put level 1–3 for both expiries, the wall

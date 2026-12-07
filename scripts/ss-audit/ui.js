@@ -14,7 +14,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   page.on('request', q => req.push({ u: q.url(), m: q.method(), p: q.headers()['x-alpaca-path'] || '', t: Date.now() }));
   if (USE_DIST) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue();
     if (/\/rest\/v1\/stock_selector_views/.test(q.url())) { viewWrites.push(q.method() + ' ' + q.url().slice(0, 140)); return r.continue(); }
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   await page.addInitScript(() => { try { if (!sessionStorage.getItem('audit_init')) { sessionStorage.setItem('audit_init', '1');
