@@ -1,0 +1,108 @@
+# Rebuilding the page and its backend from nothing
+
+Ordered so each step needs only the steps before it. Every step ends with a check; do not go on until it passes. Steps 0-3 are
+shared with the rest of AQA; on the existing project they are already done (check them, skip them). Research only throughout: Alpaca
+GET only, no orders, the cycles bot never touched. Keys are typed by the user into the database or GitHub secrets, never into chat,
+files or commits; report key lengths, never values.
+
+## 0. Accounts
+
+| what | why | check |
+|---|---|---|
+| Supabase project (free plan works; Micro compute recommended: the free instance freezes under load, `CLAUDE.md` §10) | database, pg_cron, pg_net, Edge Functions | `select version()` |
+| Cloudflare account, **Workers Paid** ($5 a month: the page makes ~25 proxy requests a minute while open) | the app, `alpaca-proxy`, `tipranks-proxy` Workers | `wrangler whoami` in Actions |
+| GitHub repo with Actions (public: free minutes) | jobs, deploy | a test `workflow_dispatch` |
+| Alpaca **Algo Trader Plus** (SIP, Blue Ocean `boats`, OPRA options) | prices, tape, calendar, options, news | `/v2/stocks/AAPL/trades/latest?feed=sip` answers 200 |
+| Polygon (Stocks plan with grouped daily + ticker details) | the lists' universe, share counts | `/v2/aggs/grouped/...` |
+| Finnhub (free) | the earnings cross-check | `/calendar/earnings` 200 |
+| SEC EDGAR (no key; a company User-Agent) | last earnings | `data.sec.gov/submissions/CIK0000320193.json` |
+
+## 1. Repo and secrets
+
+Clone the repo (`CLAUDE.md` §0), `npm install`, `npm run build`, `npm run preflight`. GitHub secrets: `SUPABASE_URL`, `SUPABASE_KEY`
+(the **anon** key, public by design), `POLYGON_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Set `SB_URL` / `SB_KEY` in the
+app source to the new project. Check: `deploy.yml` succeeds and the app opens with access code `BT`.
+
+## 2. Core database (`sql/MANIFEST.md` steps 1-2, 10)
+
+`app_config` + `get_app_client_keys()` / `set_app_client_key()`, key history and validation, `pipeline_status`, the `ops` schema,
+`ops_push` (ntfy), `ops.dispatch_workflow` + `workflow_dispatch_log` / `_status` + `ops.workflow_dispatch_check` (cron every 10 min).
+Then the user saves the keys in **Settings** (Alpaca pair, GitHub token with Actions read/write on this repo; Settings checks each with
+its provider before saving, v742) and, through SQL they type themselves, `finnhub_api_key`, `dispatch_secret` (64 hex), `ops_ntfy_topic`.
+Check: `select count(*) from app_config` shows the keys (lengths only), and
+`select ops.dispatch_workflow('wholeday.yml', '{}')` reaches status 204 in `workflow_dispatch_status` within 10 minutes.
+
+## 3. Calendar (MANIFEST 15-16)
+
+`ops.market_calendar` filled from Alpaca `/v2/calendar` (2024-2029, early closes; the rows file shows the method). Check:
+`select count(*) from ops.market_calendar` ~1,500 and 27 Nov 2026 closes at 13:00.
+
+## 4. Universe and lists (MANIFEST 1, 5-7, 17)
+
+`adv_tier_lists`, `adv_list_exclusions` (SOXS, SQQQ, RWM, PSQ, QID, NVD, SPDN and any Bear / Inverse / Short fund), view
+`segmented_lists` (security_invoker; anon read policy on every table it joins), `adv_lists_publish`, Edge Function
+**`adv-lists-publish`** (`supabase/functions/adv-lists-publish`, verify_jwt off, checks the GitHub OIDC token: audience `aqa-adv-lists`,
+repository, `workflow_ref` = `cycles.yml@refs/heads/main`), the cycles cron jobs. Then `market_universe_full` and a first
+`pipeline.yml` mode `sector-refresh` run. Then `stock_selector_names`, `stock_selector_views`, view `stock_selection_names`.
+Run `cycles.yml` mode `full` once (18 min on an empty cache). Check: `select list, count(*) from segmented_lists group by 1` gives
+four nested lists **with the public key** (no inverse ETF), and `stock_selection_names` has ~306 rows.
+
+## 5. Stored sources, one at a time (each: SQL, then its Edge Function / job, then one run, then its check)
+
+| # | apply | deploy / run | check |
+|---|---|---|---|
+| a | MANIFEST 8, 9, 13, 14 | Edge Function `wholeday-publish` (audience `aqa-wholeday`, workflow `wholeday.yml`); dispatch `wholeday.yml` with `sessions=260` (~35 min the first time); `select ops.wholeday_usual_refresh()` | `wholeday_recent2(22)` returns one row per name; tape check misses 0 in the run log |
+| b | (none) | `pipeline.yml` mode `yahoo-ratings` | `yahoo_ratings` fetched today for every page stock |
+| c | MANIFEST 3, 19 | `tipranks-pipeline.yml` (`tipranks-proxy` Worker deployed by `deploy.yml`) | `tipranks_cache` rows for every page stock (404 = no coverage, ETFs) |
+| d | MANIFEST 11 | `pipeline.yml` mode `earnings-edgar` | `cached_earnings` ~255 rows |
+| e | MANIFEST 12 | Edge Function `earnings-crosscheck` (rebuild `ssearn.js` with `node scripts/build-ssearn.js` first); call once with `{"dry_run":true}` | `earnings_crosscheck` rows after a real call |
+| f | MANIFEST 4 | the research lab's `regime/aqa.py` publish with its token (store only the token's sha256 in `app_config.regime_writer_sha256`) | `cached_regime_meta.asof` = the last session; without the lab, skip: the columns say why they are blank |
+| g | MANIFEST 18 | Edge Function `gamma-publish` (audience `aqa-gamma`); dispatch `gamma.yml` (`dry=yes` first) | `gamma_read()` ~0.6 MB, ~98% of names with figures |
+| h | MANIFEST 20, 21 | Edge Function `chop-publish` (audience `aqa-chop`); dispatch `chop.yml` (`dry=yes` first; the first run fills the bar cache, ~2.5 min) | `chop_read()` 306 rows, 0 errors; equal to the lab's own engine on a sample |
+
+Every writer of a protected table follows one pattern (`CLAUDE.md` §8): the job sends its GitHub OIDC token to an Edge Function that
+verifies it against GitHub's JWKS (audience, repository, workflow_ref, ref) and calls a SECURITY INVOKER, additive writer with the
+service role; the table's RLS allows reads only. No secret in the repo or the workflow. An Edge Function that takes a large upload
+reads the body before any early reply (`CLAUDE.md` §5.4).
+
+## 6. Freshness and catch-up (MANIFEST 16, 17, 21, 22)
+
+`ops.freshness_rules` (a row per source: its job's UTC slot, due offset, re-run workflow / function, budget, `page` flag),
+`data_freshness`, `ops.freshness_check` (cron at :04 :19 :34 :49), `ops.tracked_fill` (cron at :13 :28 :43 :58). Check:
+`select src, state, level from data_freshness() order by sort` all green after the first runs; `ops.freshness_check(now(), false)` and
+`ops.tracked_fill(now(), false)` report nothing to do.
+
+## 7. Schedule (pg_cron, `CLAUDE.md` §8y)
+
+| job | UTC | does |
+|---|---|---|
+| `wholeday-nightly` | 01:23 Tue-Sat | dispatch `wholeday.yml` |
+| `wholeday-usual-refresh` | 01:53, 04:53 | `ops.wholeday_usual_refresh()` |
+| `purge_wholeday_ranges` | 03:53 | keep 270 sessions, raise if more |
+| `pipeline-sector-refresh` | 02:45 Tue-Sat | share counts |
+| `cycles-nightly` / `cycles-weekly` | 02:11 Tue-Sat / 13:11 Sat | reports / lists (weekly publishes the lists) |
+| `pipeline-yahoo-ratings` | 15:40 daily | Yahoo |
+| `pipeline-tipranks` | 16:10 Mon-Fri | TipRanks (~140 min) |
+| `pipeline-earnings-edgar` | 13:17 / 14:17 and 22:17 / 23:17 Mon-Fri, ET-guarded | SEC at 9:17 am and 6:17 pm ET |
+| `earnings-crosscheck` | 16:47 Mon, Wed, Fri | Edge Function |
+| `gamma-dispatch` | :12 :14 :22 :24 :42 :44 of 13-21, Mon-Fri | `ops.gamma_dispatch()` on `ops.gamma_slots` |
+| `chop-dispatch` | :03 :05 :33 :35 of 14-21, Mon-Fri | `ops.chop_dispatch()` on `ops.chop_slots` |
+| `freshness-check` | :04 :19 :34 :49 | `ops.freshness_check()` |
+| `tracked-fill` | :13 :28 :43 :58 | `ops.tracked_fill()` |
+| `workflow-dispatch-check` | every 10 min | alerts on a dispatch GitHub did not accept |
+
+When adding a job, check what else fires in that minute (`:00` is the busiest) and write ET times for both UTC offsets with an
+ET-hour guard (`CLAUDE.md` §5.3).
+
+## 8. The page
+
+In the AQA app the page already exists. Into another React app: `node .claude/skills/stock-selection-page/scripts/extract_page.mjs
+--out stock_selection.jsx` gives the block and every helper it uses (colours `C`, font `F`, the Supabase URL / key, the ET helpers,
+`sbRpcRetry`); provide `React`'s `useState` / `useEffect` / `useRef` as globals or imports, the props `alpKey`, `alpSecret` (from
+`get_app_client_keys`) and `onBack`, a route `#stockselection`, and the `alpaca-proxy` Worker URL (`PROXY` inside the component).
+Then build, preflight, deploy (`CLAUDE.md` §3, §4).
+
+## 9. Verify
+
+`references/verify.md`, all three layers. Done when: doctor all present, every source green, the audit suite passes on the build and
+on the live site, phone and laptop checked.

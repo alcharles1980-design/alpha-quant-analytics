@@ -1,0 +1,67 @@
+# Verifying the page and its backend
+
+A build that compiles proves nothing about what the page shows (`CLAUDE.md` §4a, §5.1a). Verify in three layers, in this order, and
+give every check a positive control (break the input on purpose and watch it fail) before believing it passes.
+
+## 1. Backend present and running
+
+```sql
+-- every object the page needs, present / missing (run with the Supabase connector or psql as the owner)
+\i .claude/skills/stock-selection-page/scripts/doctor.sql
+select src, state, level, as_of, busy, note from data_freshness() order by sort;      -- every source current?
+select * from ops.freshness_check(now(), false);                                       -- what the server check would do now
+select jobname, schedule, active from cron.job where jobname in
+  ('wholeday-nightly','purge_wholeday_ranges','wholeday-usual-refresh','pipeline-earnings-edgar','earnings-crosscheck','freshness-check',
+   'tracked-fill','gamma-dispatch','chop-dispatch','cycles-weekly','cycles-nightly','pipeline-sector-refresh','pipeline-yahoo-ratings',
+   'pipeline-tipranks','workflow-dispatch-check');
+select l.at, l.workflow, s.status_code from workflow_dispatch_log l left join workflow_dispatch_status s on s.log_id = l.id
+ order by l.id desc limit 20;                                                         -- every dispatch should reach 204
+```
+
+Then `./scripts/system-check.sh` and `./scripts/prod-check.sh` (repo root): deployed version, one signature per RPC, cron jobs
+succeeding, the live app file. Test every view a page reads **with the public key**, not only through the connector (a
+`security_invoker` view filters with the reader's rights: `CLAUDE.md` §8).
+
+## 2. The page against independent recomputes: `scripts/ss-audit/`
+
+Run from a scratch folder, one browser script at a time (each page load reads ~3 MB from the database; the free instance has frozen
+under load). Add `dist` to test the local build served at the live origin (real reads, writes blocked) before pushing.
+
+| script | proves | passing |
+|---|---|---|
+| `cap.js 1280 cap.json [dist]` | captures every row value, every rendered cell, headers, payloads of one moment | `errs 0`, `blocked 0` |
+| `check.py cap.json` (`--control`) | every value recomputed from its definition with Python's own reads and Alpaca bars | mismatches only in `wcs` (checked by `wdlive.py`) |
+| `fmtcheck.py cap.json` (`--control`) | every rendered cell from an independent formatter with JS rounding; colours; links | 0 mismatches (gamma formats are `gxcheck.py`'s) |
+| `ZBACK=1 wdlive.py cap.json` (`raw` = control) | the whole day so far against the night job's own code at the page's moment | `mismatches 0`; minute bounds inside except Form T prints |
+| `gxpage.js [dist] gx.json` + `gxcheck.py gx.json` (`CONTROL=1`) | every gamma / implied-vol cell from the `gamma_read` reply the page used | 37 checks; 0 mismatches |
+| `cppage.js [dist] cp.json` (`W=390`; `CONTROL=swap`) | every choppiness cell against its own mapping of `chop_read` | 16 checks (10 on a phone) |
+| `unit.js`, `gamma.js`, `wdmarks.js` | the shipped `ssRow` / `ssWdLive` under a fake clock in every time state | 62 / 34 / 26 checks, 0 fails |
+| `ui.js [dist]` | every control: tabs, sorting every column, folds, chooser, saved views, filter, Refresh, definitions, hidden tab, Back | `fails 0`; ~20 min: background it, read the summary line |
+| `dev.js [dist]` (`ONLY=se320,lap1280`) | nine devices: no sideways scroll, folds, Market cap first, sticky rows, frozen columns | `fails 0` |
+| `fail.js [dist] lists,bars,...` | each source failing on purpose: status lines, Live line, health line, cells | each names what failed, 0 page errors |
+| `forced.js <scenario>` | timed fail-safes with a fake clock (hang, err500, stall, bowin, version, health, newer, ...) | 0 failures |
+| `reg.js 1280` | deployed page vs the build on the same recorded Alpaca replies, every cell | only the intended cells differ |
+| `own.js`, `reopen.js`, `wdlre.js`, `refresh.js`, `phone.js`, `soak.js`, `contrast.js` | Other / Shortlist, device copies, Refresh request counts, phones, left open, contrast | see `scripts/ss-audit/README.md` |
+
+`ui.js`, the views test, writes to `stock_selector_views` and deletes its rows: check the table is empty afterwards.
+
+## 3. Live
+
+After `git push origin main` (Actions deploys in ~1 minute): `prod-check.sh`, then `cap.js` / `check.py` / `fmtcheck.py` and
+`cppage.js live`, `gxpage.js live` on the live site; `dev.js` on a phone and a laptop.
+
+## Traps already paid for (read before trusting a red or a green)
+
+- **The checker can be the defect.** After the close `wdlive.py` used to read after-hours minutes into the regular bounds (54 false
+  flags, v764); a probe that clicked the summary table's header of the same name; a regex on `textContent`, which has no spaces.
+  Explain every failure before dismissing it.
+- **A blocked read passes the format checks**: a failure state renders blanks and a blank formats as a blank. When a page gains a
+  source, add its RPC to every script's allow list and keep one independent check that reads it itself.
+- **Live columns move between captures**: read rows and DOM order in one `evaluate`; freeze the payload capture when rows are read;
+  compare two builds on recorded and replayed proxy replies (`reg.js`).
+- **Expected orders must follow the page's sort key** (Usual choppiness sorts by the usual overlap since v763).
+- **A harness under `timeout` can be killed silently**; `cmd; tail` reports exit 0. Read the summary line.
+- **The snapshot's daily bar is the previous session before 9:30 am**, its high / low come from completed minutes only, and it
+  leaves out Form T prints at 09:30:00 that minute bars include (`CLAUDE.md` §5.9).
+- **One page load = ~3 MB of database reads** (wholeday_recent2 ~0.9 MB, gamma_read ~0.65 MB, chop_read ~0.45 MB, TipRanks JSON).
+  Several loads in a few minutes have coincided with freezes of the free instance; space them out and stop when a read times out.

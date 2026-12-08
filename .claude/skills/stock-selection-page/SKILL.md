@@ -1,0 +1,124 @@
+---
+name: stock-selection-page
+description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportunities page (#stockselection) and its whole backend; the tables, functions, jobs, Edge Functions and checks it needs.
+---
+
+# Stock Selection & Opportunities: the page and everything behind it
+
+Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
+change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
+It describes the page as of **v764 (7 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+working in the AQA repo, and check `git log` for versions newer than this skill.
+
+## What the page is
+
+One table of ~306 US stocks and ETFs: the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
+$1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
+**★ Shortlist** (any names). 189 columns in 16 chooser groups (14 of them fold up on the table); the built-in **Standard** view shows 113 of them, the user picks, orders,
+renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover and in
+"What the columns on screen mean"). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
+again by itself when a newer copy is stored.
+
+| group (fold id) | columns in Standard | source |
+|---|---|---|
+| Market cap | Market cap (always first after Stock: the user's standing rule) | `market_universe_full` share counts × live Last |
+| Whole-day ATR (`wd`) | ATR20/5/3, previous day, last session, current session so far, relative | `wholeday_ranges` (night job, 4 am-8 pm, 3 trades or $100k rule) + the page's own tape read for the session in progress |
+| $ volume (`vol`), Trades (`tc`) | 20/5/3-day averages, previous day, last session, relative | Alpaca daily bars (`split,spin-off`) + the live snapshot |
+| Close → next-day high (`ch`) | 20/5/3 days, previous day, last session, relative | `wholeday_ranges` |
+| Choppiness (`cp`) | 20/10/5/3 days, previous day, last session, current session, usual | `chop_levels` via rpc `chop_read` (lab code `choplab/`, job `chop.yml`) |
+| Price range (`px`) | Last, From peak, 52w/6m/3m/20d/5d/3d/previous day/today high-low | daily bars + live |
+| Moving averages (`ma`) | 200/100/50/20/10/5/3-day | daily bars + live Last |
+| Returns (`ret`) | 12m/6m/3m/20d/10d/5d/3d, previous day, last session | daily bars + live |
+| Volatility regime (`rg`) | Regime, Days in regime, Last session × usual, Current regime × usual | `cached_regime_labels` (written by the research lab) + `wholeday_usual_cache` |
+| GEX & gamma (`gx`), Options implied volatility (`iv`) | state, flip, gamma/call/put levels 1-3, net gamma, IV, 1 SD and straddle moves, two expiries | `gamma_levels` via rpc `gamma_read` (lab code `gammalab/`, job `gamma.yml`) |
+| Earnings dates (`ed`) | Next, Last (with ✓n / ≠ cross-check marks) | `cached_earnings` (SEC EDGAR job), `yahoo_ratings` dates, `earnings_crosscheck` (Finnhub + company announcements) |
+| Yahoo analysts (`ya`), TipRanks analysts (`tpa`) | consensus, ratings, buy/hold/sell, avg/low/high target, upside | `yahoo_ratings`, `tipranks_cache` (the app's own daily jobs) |
+
+The full catalogue (every key, header, format, fold group and definition) is **`references/columns.md`**, generated from the code by
+`scripts/catalog.mjs`.
+
+## Where everything lives
+
+| piece | where |
+|---|---|
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; ~2,400 lines |
+| shared app helpers it uses | `C` (colours), `F` (font), `sbAll`, `sbPage`, `sbRpcRetry`, `SB_URL`, `SB_KEY`, `getETOffset`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `etIso`, the Alpaca proxy URL; `scripts/extract_page.mjs` lists and slices them |
+| database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
+| jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database |
+| lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
+| night job | `wholeday/wholeday.py` |
+| audit suite | `scripts/ss-audit/` (README there) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v764, §5 (failure modes), §8y (schedule), §10 (open items) |
+
+## Rebuilding from scratch
+
+Follow **`references/rebuild.md`** step by step: it is ordered so that every step only needs what the steps before it built, and each
+step ends with a check. In short:
+
+1. **Accounts and keys**: Supabase project, Cloudflare account (Workers Paid), GitHub repo with Actions, Alpaca **Algo Trader Plus**
+   (SIP + Blue Ocean + OPRA; GET only), Polygon, Finnhub (free plan). Keys go into `app_config` (never the repo); GitHub secrets
+   `SUPABASE_URL`, `SUPABASE_KEY` (the public anon key), `POLYGON_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+2. **Core database**: `app_config` + `get_app_client_keys`, `pipeline_status`, the `ops` schema (`ops.dispatch_workflow`,
+   `workflow_dispatch_log/_status`, `ops.workflow_dispatch_check`, `ops_push`), `ops.market_calendar` (Alpaca calendar rows).
+3. **Universe**: `adv_tier_lists`, `adv_list_exclusions`, view `segmented_lists`, `market_universe_full`; the weekly list build
+   (`cycles.yml` mode full → Edge Function `adv-lists-publish`); `stock_selector_names` + view `stock_selection_names`;
+   `stock_selector_views`.
+4. **Each stored source** with its table, writer, Edge Function (GitHub OIDC for the protected tables), job and cron schedule, in the
+   order of `references/data-sources.md`.
+5. **Freshness and catch-up**: `ops.freshness_rules`, `ops.last_slot`, `public.data_freshness`, `ops.freshness_check` (cron every 15
+   min), `ops.tracked_fill` (cron every 15 min).
+6. **The proxy**: Cloudflare Worker `alpaca-proxy` (`alpaca-proxy-worker.js`, `wrangler-alpaca.toml`). The browser cannot call
+   Alpaca directly (CORS), so it sends the request path in `X-Alpaca-Path`, `X-Alpaca-Base: data` for market data (none = the trading
+   API, e.g. `/v2/calendar`, `/v2/assets`), and the keys it read from `get_app_client_keys` in the `APCA-API-*` headers; the Worker
+   forwards and adds CORS headers. It refuses clients without a browser User-Agent (Cloudflare 1010), so server jobs call Alpaca
+   directly, never through it.
+7. **The page**: copy the block (`scripts/extract_page.mjs`), wire the route and menu, build, deploy.
+8. **Verify** with `references/verify.md`: `scripts/doctor.sql` (every object present, grants right, jobs succeeding), then the
+   audit suite on the build before pushing, then on the live site.
+
+## Changing the page (the rules that keep it right)
+
+- **Full sweep on every app change** (`CLAUDE.md` §4): copy `app_vN.jsx` to `app_vN+1.jsx`, bump `build.js`'s banner,
+  `package.json` and both versions in `package-lock.json`, build, `npm run preflight`, verify, push with a full commit message, write
+  the §9 entry in the same pass.
+- **Market cap is always the first column after Stock.** Anything asked to go "first" goes right after it.
+- **Phone** (screen's shortest side under 600 px): every group folded to its lead column; laptop and iPad open. Header rows sticky,
+  `#` and Stock frozen; no sideways page scroll.
+- A new column: add it to `SS_COLS` (key, header, group, format, **definition**), to `ssRow` (value, plus a `k+'Note'` hover for a
+  blank cell: loading / could not be loaded / not there / needs N sessions), to `ssSortVal` if it does not sort by its own value, to
+  `SS_STD` and `SS_FOLD` if it belongs there, then run `scripts/catalog.mjs` and the audit suite. A blank cell must always say why.
+- A new data source: a read with a time limit (`ssFetchJson` / `sbRpcRetry`), a status line on failure, a row in
+  `ops.freshness_rules` so the health line and the server check cover it, the read added to every audit script's allow list
+  (`grep -l 'chop_read' scripts/ss-audit/*`), and its reload on a newer stored copy (`data_freshness` `ver`).
+- Writers of protected tables: GitHub OIDC → Edge Function → SECURITY INVOKER writer, additive (no DELETE), RLS read-only
+  (`CLAUDE.md` §8). Writer RPCs never anon-executable. Reads the page cannot lose get their own `statement_timeout` and a retry.
+- Times: never a fixed UTC offset; ET from `Intl` (`cxEt`, `etIso`); trading days and early closes from the calendar
+  (`ops.market_calendar` server side, Alpaca `/v2/calendar` on the page); every pg_cron job written for both UTC offsets.
+- Inverse ETFs never appear (`SS_INV_T`, `SS_INV`, `adv_list_exclusions`). Prices as traded (`adjustment=split,spin-off`).
+- Research figures (gamma, choppiness, regime) come from the research lab's code copied verbatim; their definitions change only
+  when Albert asks, with a new lab version recorded in both repos.
+
+## Auditing
+
+`references/verify.md` lists every check, what passing looks like and the known traps. The core loop, run from a scratch folder:
+
+```bash
+R=/home/claude/alpha-quant-analytics/scripts/ss-audit
+node $R/cap.js 1280 cap.json [dist] && python3 $R/check.py cap.json && python3 $R/fmtcheck.py cap.json && ZBACK=1 python3 $R/wdlive.py cap.json
+node $R/gxpage.js [dist] gx.json && python3 $R/gxcheck.py gx.json;  node $R/cppage.js [dist] cp.json
+node $R/unit.js; node $R/gamma.js; node $R/wdmarks.js;  node $R/reg.js 1280   # build vs deployed on the same data
+```
+
+One browser run at a time (each page load reads ~3 MB from the database; the free instance freezes under load, `CLAUDE.md` §10).
+
+## Reference files
+
+- `references/architecture.md`: how the page works inside (state, loaders, row builder, rendering, views, own lists, live and
+  health lines, device copies, time rules).
+- `references/columns.md`: every column (generated).
+- `references/data-sources.md`: every source: table or RPC, writer, schedule, freshness rule, what the page selects, failure text.
+- `references/backend.md`: every database object, Edge Function, workflow, Worker and key, with the file that creates it.
+- `references/rebuild.md`: the ordered runbook from empty accounts to the live page.
+- `references/verify.md`: the checks, the audit suite and the traps.
+- `sql/MANIFEST.md`: which `docs/sql/` files to apply, in order; `sql/tables.sql`: the table definitions not covered by a change file;
+  `scripts/doctor.sql`: one query that reports every object as present / missing.

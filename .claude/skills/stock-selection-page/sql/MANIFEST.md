@@ -1,0 +1,38 @@
+# Database setup: which SQL to apply, in order
+
+Apply with the Supabase connector (`apply_migration` for DDL) or `psql` as the owner. The `docs/sql/` files are the change records
+written when each piece shipped; each holds complete `create or replace` bodies, so applying them in this order reproduces the live
+definitions. `base.sql` (this folder) holds the objects that predate the change files (dumped from the live database on 7 Dec 2026:
+tables, views and functions with no change file). Revert files (`*.revert.sql`) are never part of a rebuild.
+
+**Before applying**: read each file; several were written against data that existed then (for example the market calendar rows file
+is data, the freeze file deletes old rows); skip the parts marked as one-off data operations. Never paste secrets into SQL files:
+keys are set afterwards with `set_app_client_key` or an `update app_config` typed by the user.
+
+| # | file | creates (for the page) |
+|---|---|---|
+| 1 | `sql/base.sql` | `app_config` (structure only) + `get_app_client_keys` / `set_app_client_key`, `pipeline_status`, `ops` schema, `ops_push`, `workflow_dispatch_log` / `_status`, `adv_tier_lists`, `adv_list_exclusions`, view `segmented_lists`, `market_universe_full`, `yahoo_ratings`, `tipranks_cache`, the cycles cron jobs |
+| 2 | `docs/sql/2026-10-29-dispatch-and-schedule.sql` | `ops.dispatch_workflow`, `ops.workflow_dispatch_check`, the dispatch cron jobs (sector-refresh, yahoo-ratings, tipranks, screener ...) |
+| 3 | `docs/sql/2026-10-30-glance-tipranks-nocoverage.sql` | `mark_glance_tipranks_nocoverage` |
+| 4 | `docs/sql/2026-11-22-cached-regime-labels.sql` | `cached_regime_labels`, `cached_regime_meta`, `regime_labels_publish` |
+| 5 | `docs/sql/2026-11-25-adv-lists-publish.sql` | `adv_lists_publish`, `adv_lists_rows` |
+| 6 | `docs/sql/2026-11-25-market-universe-shares-as-of.sql` | `market_universe_full.shares_as_of` |
+| 7 | `docs/sql/2026-11-25-stock-selector-views.sql` | `stock_selector_views` + policy; `adv_list_exclusions_read` |
+| 8 | `docs/sql/2026-11-27-wholeday-ranges.sql` | `wholeday_ranges`, `wholeday_publish`, `wholeday_recent`, the wholeday cron jobs |
+| 9 | `docs/sql/2026-11-28-wholeday-path-swings.sql` | path / swing columns, `wholeday_recent2` |
+| 10 | `docs/sql/2026-11-29-app-config-history.sql`, `2026-11-29-app-config-validate.sql` | key history and validation on `app_config` |
+| 11 | `docs/sql/2026-11-30-earnings-dates-v748.sql` | `cached_earnings` + policies, cron `pipeline-earnings-edgar` |
+| 12 | `docs/sql/2026-11-30-earnings-crosscheck-v749.sql` | `earnings_crosscheck`, cron `earnings-crosscheck` |
+| 13 | `docs/sql/2026-11-30-wholeday-usual-v751.sql` | `wholeday_usual_cache`, `ops.wholeday_usual_compute` / `_refresh`, `wholeday_usual`, `pc` column |
+| 14 | `docs/sql/2026-12-01-wholeday-reads-timeout.sql` | 15 s `statement_timeout` on the two whole-day reads |
+| 15 | `docs/sql/2026-12-02-market-calendar-rows.sql` (data) after 16 creates the table | `ops.market_calendar` rows |
+| 16 | `docs/sql/2026-12-02-data-freshness-v756.sql` | `ops.market_calendar`, `ops.freshness_rules` / `_state`, `ops.last_slot`, `ops.last_session`, `data_freshness`, `ops.freshness_check`, cron `freshness-check` |
+| 17 | `docs/sql/2026-12-02-stock-selection-own-lists-v757.sql` | `stock_selector_names`, `ops.stock_selector_names_check`, view `stock_selection_names`, `ops.tracked_fill` (+ log), cron `tracked-fill`, `data_freshness` v757 |
+| 18 | `docs/sql/2026-12-02-gamma-levels-v760.sql` | `gamma_levels` / `_meta` / `_runs`, `gamma_publish`, `gamma_read`, `ops.gamma_slots`, `ops.gamma_dispatch`, cron `gamma-dispatch`, `data_freshness` v760 |
+| 19 | `docs/sql/2026-12-03-freeze-load-reduction.sql` (the trigger part only) | `ops.tipranks_strip_unread` |
+| 20 | `docs/sql/2026-12-07-choppiness-v762.sql` | `chop_levels` / `_meta` / `_runs`, `chop_publish`, `chop_read`, `ops.chop_slots`, `ops.chop_dispatch`, cron `chop-dispatch` |
+| 21 | `docs/sql/2026-12-07-choppiness-v762-freshness.sql` | `data_freshness` with the choppiness rule (the live version) |
+| 22 | `docs/sql/2026-12-07-tracked-fill-list-names.sql` | `ops.tracked_fill` (the live version) |
+
+After applying: `scripts/doctor.sql` must report every object present, and the md5 checks in it compare the live function bodies with
+the files (a mismatch means a later change was made without a file: dump the live body with `pg_get_functiondef` and add a file).
