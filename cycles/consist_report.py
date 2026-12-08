@@ -85,6 +85,13 @@ def ensure_minutes(syms, days):
         print('minutes', d, len(need), 'pulled', flush=True)
 
 
+# Nasdaq 23/5 (AQA, 8 Dec 2026): from the session of Mon 7 Dec the night is Blue Ocean 20:00-20:59 ET and the consolidated tape
+# 21:00-04:00 (pull_boats.py). The notes name the source only for reports that reach that session, so older reports render as before.
+SIP_NIGHT_FROM = '2026-12-07'
+def ovn_note(last):
+    return '' if str(last)[:10] < SIP_NIGHT_FROM else ': Blue Ocean 8-9 pm, the consolidated tape (every venue) 9 pm-4 am from the night of Sun 6 Dec 2026'
+def ovn_src(last):
+    return 'overnight BOATS bars' if str(last)[:10] < SIP_NIGHT_FROM else 'overnight bars: Blue Ocean 8-9 pm, consolidated tape 9 pm-4 am from 6 Dec 2026'
 BOATS_REQ = f'{BOATS}/_requested.json'       # session -> names already requested for that night (AQA, 1 Nov 2026)
 
 
@@ -381,19 +388,19 @@ def write_outputs(OUT, tag, weeks, W, cnt, R, ST, last_date, cont, members, mode
     who = (f'the four ADV lists as of the {snap} snapshot (all members)' if mode == 'official'
            else f'names on each list in all {W} weeks of the look-back')
     md = ([f'## Average Daily Volume Segmented Stocks List: rolling {NS}-session ranking, {s0:%a %d %b} - {e0:%a %d %b %Y} (bot period 8:00 pm the evening before {s0:%a %d %b} - 8:00 pm {e0:%a %d %b}); {who}; look-back {W} weeks Mon {pd.Timestamp(weeks[0]):%d %b %Y} - Fri {end_fri}, price check at the {last_date} close', '',
-           f'_{DN} columns: each stock starts fresh at 8:00 pm the evening before the first session and runs all {NS} sessions with lots carried day to day (1-minute bars incl. overnight), list base settings (whole-cent step max(1 cent, 0.1%), '
+           f'_{DN} columns: each stock starts fresh at 8:00 pm the evening before the first session and runs all {NS} sessions with lots carried day to day (1-minute bars incl. overnight{ovn_note(e0 if day is not None and (RL or WK) else day["date"] if day is not None else last_date)}), list base settings (whole-cent step max(1 cent, 0.1%), '
            f'profit taker 5 steps = 0.5%, levels follow the price, ${LOT:g} per level), plus a profit-taker sweep from 0.1% to 2% for the best one (best = highest return after fees). '
            f'Return (cycles) = the period\'s profit from completed cycles / average daily capital exposed (needs at least ${LOT / 2:.2f} exposed; rank at 0.5% in brackets). '
            f'Period\'s range = (high - low) / low over the period; true range includes the gap from the prior session\'s 8:00 pm close. Ranked by the period\'s return at the best profit taker._', '']
           if day is not None and RL else
           [f'## Average Daily Volume Segmented Stocks List: weekly ranking, Mon {s0:%d %b} - Fri {e0:%d %b %Y} (bot week 8:00 pm Sun - 8:00 pm Fri); {who}; look-back {W} weeks Mon {pd.Timestamp(weeks[0]):%d %b %Y} - Fri {end_fri}, price check at the {last_date} close', '',
-           f'_{DN} columns: each stock starts fresh at 8:00 pm Sunday and runs the whole week with lots carried day to day (1-minute bars incl. overnight), list base settings (whole-cent step max(1 cent, 0.1%), '
+           f'_{DN} columns: each stock starts fresh at 8:00 pm Sunday and runs the whole week with lots carried day to day (1-minute bars incl. overnight{ovn_note(e0 if day is not None and (RL or WK) else day["date"] if day is not None else last_date)}), list base settings (whole-cent step max(1 cent, 0.1%), '
            f'profit taker 5 steps = 0.5%, levels follow the price, ${LOT:g} per level), plus a profit-taker sweep from 0.1% to 2% for the best one (best = highest return after fees). '
            f'Return (cycles) = the week\'s profit from completed cycles / average daily capital exposed (the same run as the weekly figures below; needs at least ${LOT / 2:.2f} exposed; rank at 0.5% in brackets). '
            f'Week\'s range = (high - low) / low over the week; true range includes the gap from the prior Friday 8:00 pm close. Ranked by the week\'s return at the best profit taker._', '']
           if day is not None and WK else
           [f'## Average Daily Volume Segmented Stocks List: one-day ranking, {DNL} (bot day 8:00 pm {PN} - 8:00 pm {DN[:3]}); {who}; look-back {W} weeks Mon {pd.Timestamp(weeks[0]):%d %b %Y} - Fri {end_fri}, price check at the {last_date} close', '',
-           f'_{DN} columns: each stock starts fresh at 8:00 pm the evening before (1-minute bars incl. overnight), list base settings (whole-cent step max(1 cent, 0.1%), '
+           f'_{DN} columns: each stock starts fresh at 8:00 pm the evening before (1-minute bars incl. overnight{ovn_note(e0 if day is not None and (RL or WK) else day["date"] if day is not None else last_date)}), list base settings (whole-cent step max(1 cent, 0.1%), '
            f'profit taker 5 steps = 0.5%, levels follow the price, ${LOT:g} per level), plus a profit-taker sweep from 0.1% to 2% for the best one (best = highest return after fees). '
            f'Return (cycles) = profit from completed cycles / average capital exposed during the day (needs at least ${LOT / 2:.2f} exposed; rank at 0.5% in brackets). '
            f'Day\'s range = (high - low) / low; true range includes the gap from the prior 8:00 pm close. Ranked by the day\'s return at the best profit taker._', '']
@@ -458,7 +465,7 @@ def write_outputs(OUT, tag, weeks, W, cnt, R, ST, last_date, cont, members, mode
              'Point-in-time weekly lists (for "weeks on list"): rebuilt every Monday from 20-session average daily $ volume (Alpaca SIP daily volume x VWAP,',
              'incl. extended hours) to the prior session, over $500m / $1bn / $5bn / $10bn, from all US-listed stocks and ETFs.',
              f'Weekly simulation (fresh each week): whole-cent ladder, step max(1 cent, 0.1% of the week\'s first price), profit taker 5 steps (~0.5%), ${LOT:g}/level,',
-             '1-minute SIP 04:00-20:00 ET (raw) + overnight (Alpaca BOATS); fees $0.005/share sold. Weekly return = profit / average daily capital exposed.',
+             ('1-minute SIP 04:00-20:00 ET (raw) + overnight (Alpaca BOATS)' if not ovn_note(last_date) else '1-minute SIP 04:00-20:00 ET (raw) + overnight (Blue Ocean 8-9 pm; the consolidated tape 9 pm-4 am from 6 Dec 2026)') + '; fees $0.005/share sold. Weekly return = profit / average daily capital exposed.',
              'Price check (daily closes as traded: adjusted for splits and spin-offs, not dividends): Peak = highest close from the look-back\'s first Monday to the latest close; From peak = price / peak - 1;',
              '100-day / 200-day moving average price = simple average of the last 100 / 200 closes; price difference vs the moving average = price / average - 1 (negative = below it).',
              '4-mo return (momentum, Strategy A\'s selection score) = latest close / close 84 sessions earlier - 1 (closes adjusted for splits and spin-offs).',
@@ -477,7 +484,7 @@ def write_outputs(OUT, tag, weeks, W, cnt, R, ST, last_date, cont, members, mode
              'Re-run: python3 consist_report.py --weeks N [--end-week YYYY-MM-DD] [--lists official|consistent] | --render-only OUT_DIR.']
     if day is not None:
         notes = [f'Average Daily Volume Segmented Stocks List: one-day ranking, {DNL}; {who}; look-back {W} weeks Mon {weeks[0]} - Fri {end_fri}, price check at the {last_date} close',
-                 f'{DN} columns (one-day ranking): bot day = 8:00 pm ET {day["prev"]} to 8:00 pm ET {day["date"]} (1-minute SIP 04:00-20:00 + overnight BOATS bars), fresh start at the first bar.',
+                 f'{DN} columns (one-day ranking): bot day = 8:00 pm ET {day["prev"]} to 8:00 pm ET {day["date"]} (1-minute SIP 04:00-20:00 + {ovn_src(day["date"])}), fresh start at the first bar.',
                  f'Grid: list base settings (whole cents, step max(1 cent, 0.1% of the first price), profit taker 5 steps = 0.5%, levels follow the price, ${LOT:g}/level), plus a profit-taker',
                  f'sweep 0.1%-2%; best = highest return after fees for that stock. Return (cycles) = realized profit / time-weighted capital exposed that day; needs >= ${LOT / 2:.2f} exposed.',
                  "Day's range = (high - low) / low over the bot day. True range = (max(high, prior close) - min(low, prior close)) / prior close (prior close = 8 pm the evening before);",
@@ -485,7 +492,7 @@ def write_outputs(OUT, tag, weeks, W, cnt, R, ST, last_date, cont, members, mode
                  f'Sheets "Over $X" are ranked by the {DN} return at the best profit taker (then at 0.5%); every other column is the 52-week segmented list, as below.', ''] + notes[1:]
         if WK:
             notes = [f'Average Daily Volume Segmented Stocks List: weekly ranking, Mon {day["start"]} - Fri {day["date"]}; {who}; look-back {W} weeks Mon {weeks[0]} - Fri {end_fri}, price check at the {last_date} close',
-                     f'{DN} columns (weekly ranking): bot week = 8:00 pm ET Sunday to 8:00 pm ET {day["date"]} (1-minute SIP 04:00-20:00 + overnight BOATS bars), fresh start at the first bar,',
+                     f'{DN} columns (weekly ranking): bot week = 8:00 pm ET Sunday to 8:00 pm ET {day["date"]} (1-minute SIP 04:00-20:00 + {ovn_src(day["date"])}), fresh start at the first bar,',
                      'lots carried day to day: the same run as the list\'s weekly figures (its return at 0.5% equals that week\'s column in the "Weekly returns" sheet).',
                      f'Grid: list base settings (whole cents, step max(1 cent, 0.1% of the first price), profit taker 5 steps = 0.5%, levels follow the price, ${LOT:g}/level), plus a profit-taker',
                      f'sweep 0.1%-2%; best = highest return after fees for that stock. Return (cycles) = week profit / average daily capital exposed; needs >= ${LOT / 2:.2f} exposed.',
@@ -494,7 +501,7 @@ def write_outputs(OUT, tag, weeks, W, cnt, R, ST, last_date, cont, members, mode
                      f'Sheets "Over $X" are ranked by the {DN} return at the best profit taker (then at 0.5%); every other column is the 52-week segmented list, as below.', ''] + notes[8:]
         if RL:
             notes = [f'Average Daily Volume Segmented Stocks List: rolling {NS}-session ranking, {day["start"]} - {day["date"]}; {who}; look-back {W} weeks Mon {weeks[0]} - Fri {end_fri}, price check at the {last_date} close',
-                     f'{DN} columns (rolling {NS}-session ranking): bot period = 8:00 pm ET the evening before {day["start"]} to 8:00 pm ET {day["date"]} (1-minute SIP 04:00-20:00 + overnight BOATS bars),',
+                     f'{DN} columns (rolling {NS}-session ranking): bot period = 8:00 pm ET the evening before {day["start"]} to 8:00 pm ET {day["date"]} (1-minute SIP 04:00-20:00 + {ovn_src(day["date"])}),',
                      f'fresh start at the first bar, lots carried day to day across all {NS} sessions.',
                      f'Grid: list base settings (whole cents, step max(1 cent, 0.1% of the first price), profit taker 5 steps = 0.5%, levels follow the price, ${LOT:g}/level), plus a profit-taker',
                      f'sweep 0.1%-2%; best = highest return after fees for that stock. Return (cycles) = period profit / average daily capital exposed; needs >= ${LOT / 2:.2f} exposed.',

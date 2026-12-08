@@ -80,7 +80,7 @@ open(f'{OUT}/day_rank_{DAY}.md', 'w').write('\n'.join(md))
 wb = Workbook(); Bf = Font(name='Arial', bold=True); Nf = Font(name='Arial'); HF = PatternFill('solid', fgColor='DDEBF7')
 ws = wb.active; ws.title = 'Notes'
 notes = [f'One-day cycles ranking, {dn}: Average Daily Volume Segmented Stocks Lists (snapshot {SNAP})',
-         f'Bot day = 8:00 pm ET {PREV} to 8:00 pm ET {DAY} (1-minute SIP 04:00-20:00 + overnight BOATS bars), fresh start at the first bar.',
+         f'Bot day = 8:00 pm ET {PREV} to 8:00 pm ET {DAY} (1-minute SIP 04:00-20:00 + {CR.ovn_src(DAY)}), fresh start at the first bar.',
          f'Grid: botsim.py, whole cents, step = max(1 cent, 0.1% of the first price), profit taker 5 steps (0.5%), levels follow the price both ways, ${LOT:g} per level.',
          'Profit-taker sweep 0.1%-2%; best = highest return after fees for that stock. Return (cycles) = realized profit / time-weighted capital exposed that day.',
          f'Returns need >= ${MINCAP:.2f} exposed. Fees $0.005 per share sold. Dollar figures are per ${LOT:g} per level (multiply by your amount; returns stay the same).',
