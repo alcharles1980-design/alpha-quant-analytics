@@ -11,8 +11,8 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 
 | # | file | creates (for the page) |
 |---|---|---|
-| 1 | `sql/base.sql` | `app_config` (structure only) + `get_app_client_keys` / `set_app_client_key`, `pipeline_status`, `ops` schema, `ops_push`, `workflow_dispatch_log` / `_status`, `adv_tier_lists`, `adv_list_exclusions`, view `segmented_lists`, `market_universe_full`, `yahoo_ratings`, `tipranks_cache`, the cycles cron jobs |
-| 2 | `docs/sql/2026-10-29-dispatch-and-schedule.sql` | `ops.dispatch_workflow`, `ops.workflow_dispatch_check`, the dispatch cron jobs (sector-refresh, yahoo-ratings, tipranks, screener ...) |
+| 1 | `sql/base.sql` | extensions pg_cron, pg_net; `app_config` (structure only) + `get_app_client_keys` / `set_app_client_key`, `ops_push`, `pipeline_status`, `adv_tier_lists`, `adv_list_exclusions` (+ its 7 rows), view `segmented_lists`, `market_universe_full`, `yahoo_ratings`, `tipranks_cache`, the cycles cron jobs |
+| 2 | `docs/sql/2026-10-29-dispatch-and-schedule.sql` | the `ops` schema, `workflow_dispatch_log` / `_status`, `ops.dispatch_workflow`, `ops.workflow_dispatch_check`, the dispatch cron jobs (sector-refresh, yahoo-ratings, tipranks, screener ...). **Not** `2026-11-29-github-app-dispatch.sql`: staged, never applied (§10) |
 | 3 | `docs/sql/2026-10-30-glance-tipranks-nocoverage.sql` | `mark_glance_tipranks_nocoverage` |
 | 4 | `docs/sql/2026-11-22-cached-regime-labels.sql` | `cached_regime_labels`, `cached_regime_meta`, `regime_labels_publish` |
 | 5 | `docs/sql/2026-11-25-adv-lists-publish.sql` | `adv_lists_publish`, `adv_lists_rows` |
@@ -34,5 +34,7 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 | 21 | `docs/sql/2026-12-07-choppiness-v762-freshness.sql` | `data_freshness` with the choppiness rule (the live version) |
 | 22 | `docs/sql/2026-12-07-tracked-fill-list-names.sql` | `ops.tracked_fill` (the live version) |
 
-After applying: `scripts/doctor.sql` must report every object present, and the md5 checks in it compare the live function bodies with
-the files (a mismatch means a later change was made without a file: dump the live body with `pg_get_functiondef` and add a file).
+After applying: `scripts/doctor.sql` must report every row `ok`. Its detail column carries each function's md5; `sql/live_md5.txt` holds
+the md5s of the live functions on 7 Dec 2026. On the original project a different md5 means the function changed since (find its file
+in `docs/sql/`, or dump the live body with `pg_get_functiondef` and add one); on a rebuilt project it means a file was skipped or
+edited.

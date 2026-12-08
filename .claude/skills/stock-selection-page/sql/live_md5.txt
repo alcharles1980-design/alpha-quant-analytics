@@ -1,0 +1,32 @@
+# md5(pg_get_functiondef(oid)) of the live functions on 7 Dec 2026 (v764), as scripts/doctor.sql prints them in its detail column.
+# A different md5 later means the function changed: find the change file in docs/sql/ (or write one from pg_get_functiondef).
+ops.app_config_validate          e82e858f4ffe3632c8a68c90034fad36
+ops.chop_dispatch                9fc2e12ba0007f14c53608e35119e989
+ops.chop_slots                   70410dbe436a5df76851ced3cd83ecd9
+ops.dispatch_workflow            c58f65d059a4277ccde1b2249775d6cd
+ops.freshness_check              b433f5765b7043cc599a8afec1b193f1
+ops.gamma_dispatch               1f961a45692cea0316dc5ad203c374c5
+ops.gamma_slots                  b7b68645ab4f0d5e6d14d2869551c6eb
+ops.last_session                 4ce94242e40301f40834d65ca4e9090e
+ops.last_slot                    939537b43235879fa293d4670c5c5d87
+ops.stock_selector_names_check   5a9cb1ba321c82abf1001577878aff97
+ops.tipranks_strip_unread        a33c249f34320c5c1afe78a88fefc91f
+ops.tracked_fill                 5857349e60d0e16b59c82eb96181bb6f
+ops.wholeday_usual_compute       f4811887318eaa2847957f34958cb111
+ops.wholeday_usual_refresh       484edf7c95da8f876e243a9e00de3659
+ops.workflow_dispatch_check      2b98fbc5962593aa1b6513570cc39cd1
+public.adv_lists_publish         ef94a60ee577c7b72987d383271f7e2b
+public.adv_lists_rows            85709fba7d89a21f1d27ce8341db39b1
+public.chop_publish              3e49a2a836de1a8af5db163dd00a87c5
+public.chop_read                 5c347199cc7a79c7fc30a165f0baee91
+public.data_freshness            e916a85d85d01863dc1f6532a78ddc04
+public.gamma_publish             bdb04f519fb07061d808e290d59f57a5
+public.gamma_read                2ac3c439b3b79cd867278554585b73d7
+public.get_app_client_keys       9c8743fef904f4a698f840b711e7e1fa
+public.mark_glance_tipranks_nocoverage  baef86142914cab6f6f513e578a156a9
+public.ops_push                  daa6aa770610be989008b29473c3721d
+public.regime_labels_publish     97508b387a9c5db0218a38d3f98e2458
+public.set_app_client_key        8c0e4786a8c8c905116d37bd2b54ede3
+public.wholeday_publish          ad644ebff11edfad6f1835bf560fdb36
+public.wholeday_recent2          a6d551369a51ca89f139c5e128ab1679
+public.wholeday_usual            d7c65218f52e0884f281d916e8d5c9dd

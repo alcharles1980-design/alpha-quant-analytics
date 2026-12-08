@@ -41,8 +41,8 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 
 | piece | where |
 |---|---|
-| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; ~2,400 lines |
-| shared app helpers it uses | `C` (colours), `F` (font), `sbAll`, `sbPage`, `sbRpcRetry`, `SB_URL`, `SB_KEY`, `getETOffset`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `etIso`, the Alpaca proxy URL; `scripts/extract_page.mjs` lists and slices them |
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; ~2,150 lines; props `alpKey`, `alpSecret`, `onBack` |
+| shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*` (at v764); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
 | database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
 | jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database |
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
@@ -58,8 +58,9 @@ step ends with a check. In short:
 1. **Accounts and keys**: Supabase project, Cloudflare account (Workers Paid), GitHub repo with Actions, Alpaca **Algo Trader Plus**
    (SIP + Blue Ocean + OPRA; GET only), Polygon, Finnhub (free plan). Keys go into `app_config` (never the repo); GitHub secrets
    `SUPABASE_URL`, `SUPABASE_KEY` (the public anon key), `POLYGON_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
-2. **Core database**: `app_config` + `get_app_client_keys`, `pipeline_status`, the `ops` schema (`ops.dispatch_workflow`,
-   `workflow_dispatch_log/_status`, `ops.workflow_dispatch_check`, `ops_push`), `ops.market_calendar` (Alpaca calendar rows).
+2. **Core database** (`sql/MANIFEST.md`: `sql/base.sql` first, then the `docs/sql/` files in order): `app_config` +
+   `get_app_client_keys`, `ops_push`, `pipeline_status`, the `ops` schema (`ops.dispatch_workflow`, `workflow_dispatch_log/_status`,
+   `ops.workflow_dispatch_check`), `ops.market_calendar` (Alpaca calendar rows).
 3. **Universe**: `adv_tier_lists`, `adv_list_exclusions`, view `segmented_lists`, `market_universe_full`; the weekly list build
    (`cycles.yml` mode full → Edge Function `adv-lists-publish`); `stock_selector_names` + view `stock_selection_names`;
    `stock_selector_views`.

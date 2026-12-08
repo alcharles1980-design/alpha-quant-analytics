@@ -1,6 +1,7 @@
 # Stock Selection audit suite
 
-Scripts that check the **Stock Selection & Opportunities** page (`#stockselection`) end to end. Built for the v754 audit (1 Dec 2026,
+Scripts that check the **Stock Selection & Opportunities** page (`#stockselection`) end to end. The page as a whole (rebuild, change,
+backend inventory) is described by the skill `.claude/skills/stock-selection-page/`; its `references/verify.md` says when to run what. Built for the v754 audit (1 Dec 2026,
 CLAUDE.md §9 v754); kept so the next audit is a re-run, not a rewrite. Every check has a positive control: a check that has only
 ever passed proves nothing (§4a, §5.6a).
 
