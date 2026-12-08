@@ -8,7 +8,7 @@ const L = (a, b) => SRC.slice(a - 1, b).join('\n');
 const find = re => SRC.findIndex(l => re.test(l)) + 1;
 // v756: the block now holds two JSX components (SsLiveLine, SsHealthLine) before the page: the slice stops at the first of them
 const ssStart = find(/^\/\/ ===== Stock Selection & Opportunities/), ssEnd = (find(/^function SsLiveLine\(p\)/) || find(/^function StockSelectionPage\(p\)/)) - 1;
-const code = [L(14, 34), L(find(/^var CX_MON=/), find(/^var CX_HR=/)), L(find(/^function cxEt\(ms\)/), find(/^function cxEt\(ms\)/) + 8),
+const code = [L(find(/^function getETOffset\(/), find(/^function verifyFetchIntegrity\(/) - 1), L(find(/^var CX_MON=/), find(/^var CX_HR=/)), L(find(/^function cxEt\(ms\)/), find(/^function cxEt\(ms\)/) + 8),
   SRC[find(/^function cxDm\(/) - 1], SRC[find(/^var CX_WD=/) - 1], L(find(/^function cxCandleWhen\(/), find(/^function cxCandleWhen\(/) + 4), L(ssStart, ssEnd)].join('\n');
 let NOW = 0; const RD = Date; class FD extends RD { constructor(...a) { if (a.length === 0) super(NOW); else super(...a); } static now() { return NOW; } }
 const lib = new Function('Date', code + '\nreturn {ssRow:ssRow,cxEt:cxEt,etIso:etIso,ssMkt:typeof ssMkt!=="undefined"?ssMkt:null,ssBoWanted:typeof ssBoWanted!=="undefined"?ssBoWanted:null,' +

@@ -32,6 +32,81 @@ function etIso(dateStr,h,m,s){
   var off=getETOffset(dateStr);
   return new Date(Date.UTC(+dateStr.slice(0,4),+dateStr.slice(5,7)-1,+dateStr.slice(8,10),h+off,m||0,s||0)).toISOString();
 }
+// ── NASDAQ 23/5 (v765, 8 Dec 2026) ───────────────────────────────────────────────────────────────────────────────────────
+// From Sun 6 Dec 2026 the exchanges trade 21:00-04:00 ET and the consolidated tape (SIP) carries every overnight trade, Blue
+// Ocean's included (measured: research/nasdaq-23-5/README.md). Two rules for every reader:
+//  1. Polygon and Alpaca intraday bars for a date now include the night before it (from 21:00 ET the previous evening). Code
+//     written for 4 am-8 pm keeps that scope with aqaDayBars (ET hours 4-19). Before 7 Dec no bar existed outside those hours
+//     (checked on Polygon NVDA 3-4 Dec), so results for earlier dates are unchanged.
+//  2. Blue Ocean (feed=boats) and the SIP are never added together. Every Blue Ocean trade from 21:00 is also a SIP TRF print
+//     (~0.4 s later), and its 20:00-21:00 trades are reported to the SIP in one burst at 21:00:00-21:00:14 ET. So: Blue Ocean only
+//     20:00-20:59 (aqaLiveFeed), the SIP from 21:00; where trades of both are merged, aqaMergeNightTrades drops the copies.
+var AQA_235_MS=Date.parse('2026-12-07T02:00:00Z');   // Sun 6 Dec 2026 21:00 ET: the first night session on the SIP
+function aqaTms(t){if(typeof t==='number')return t>1e15?t/1e6:t;return Date.parse(t);}
+function aqaDayBars(arr,key){
+  if(!arr||!arr.length)return arr||[];key=key||'t';
+  return arr.filter(function(b){var h=getETHourFromMs(aqaTms(b[key]));return h>=4&&h<20;});
+}
+// The feed whose book and tape are live at this moment: Blue Ocean 20:00-20:59 ET (the SIP is dark), the SIP otherwise.
+// Before the 23/5 start Blue Ocean was the whole 20:00-04:00 session.
+function aqaLiveFeed(ms){
+  ms=ms==null?Date.now():ms;var h=getETHourFromMs(ms);
+  if(h===20)return 'boats';
+  if(h>=21||h<4)return ms>=AQA_235_MS?'sip':'boats';
+  return 'sip';
+}
+// Alpaca trades (t ISO, p, s, x) of the SIP and of Blue Ocean for the same symbol, merged without double counting: Blue Ocean
+// trades from 21:00 to 04:00 are dropped (each is on the SIP), and the SIP's 21:00 burst loses the TRF prints that match a Blue
+// Ocean 20:00-20:59 trade of that evening by price and size (all 4,508 of NVDA's on 7 Dec matched). Other dark venues' 20-21
+// trades stay in the burst (they have no other copy). Returns {sip, boats, dropped}.
+function aqaMergeNightTrades(sip,boats){
+  sip=sip||[];boats=boats||[];
+  var keepB=[],burst={},dropped=0;
+  var dayFmt=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'});
+  boats.forEach(function(t){
+    var ms=aqaTms(t.t),h=getETHourFromMs(ms);
+    if((h>=21||h<4)&&ms>=AQA_235_MS){dropped++;return;}
+    keepB.push(t);
+    if(h===20&&ms+3600000>=AQA_235_MS){var k=dayFmt.format(new Date(ms))+'|'+t.p+'|'+t.s;burst[k]=(burst[k]||0)+1;}
+  });
+  var keepS=sip.filter(function(t){
+    if(t.x!=='D')return true;
+    var ms=aqaTms(t.t);if(ms<AQA_235_MS||getETHourFromMs(ms)!==21)return true;
+    var d=new Date(ms);if(d.getUTCMinutes()!==0)return true;   // the burst lands in the 21:00 minute
+    var k=dayFmt.format(d)+'|'+t.p+'|'+t.s;
+    if(burst[k]>0){burst[k]--;dropped++;return false;}
+    return true;
+  });
+  return {sip:keepS,boats:keepB,dropped:dropped};
+}
+// Polygon's intraday aggregates (second / minute / hour) for a day now also hold the night session from 21:00 ET the evening
+// before. Every page that reads them was written for 04:00-19:59 (the only hours they had), and a minute range that fitted in
+// one 50,000-bar page may no longer. So the app keeps them to ET hours 4-19 in one place, here, for every caller (23 call sites
+// on 8 Dec 2026). Not filtered: requests with limit <= 10 (latest-price lookups, the night's last bar is a real price) and URLs
+// carrying aqaNight=1 (a page that wants the night; the flag is removed before the request). Multi-hour bars that Polygon starts
+// at 19:00 ET (UTC-aligned, EST) still hold 21:00-23:00; no page asks for those intraday.
+(function(){
+  if(typeof window==='undefined'||!window.fetch||window.__aqaPolyShim)return;
+  var orig=window.fetch.bind(window);window.__aqaPolyShim=true;window.__aqaNightDropped=0;
+  var RX=/^https:\/\/api\.polygon\.io\/v2\/aggs\/ticker\/[^\/]+\/range\/\d+\/(second|minute|hour)\//;
+  window.fetch=function(input,init){
+    var url=typeof input==='string'?input:(input&&input.url)||'';
+    if(!RX.test(url))return orig(input,init);
+    if(/[?&]aqaNight=1/.test(url))return orig(url.replace(/([?&])aqaNight=1(&|$)/,'$1').replace(/[?&]$/,''),init);
+    var lm=/[?&]limit=(\d+)/.exec(url);
+    if(lm&&+lm[1]<=10)return orig(input,init);
+    return orig(input,init).then(function(r){
+      if(!r||!r.ok)return r;
+      return r.clone().json().then(function(j){
+        if(!j||!Array.isArray(j.results))return r;
+        var n0=j.results.length;j.results=aqaDayBars(j.results);
+        if(j.results.length===n0)return r;
+        j.resultsCount=j.results.length;j.aqaNightDropped=n0-j.results.length;window.__aqaNightDropped+=j.aqaNightDropped;
+        return new Response(JSON.stringify(j),{status:r.status,statusText:r.statusText,headers:{'Content-Type':'application/json'}});
+      }).catch(function(){return r;});
+    });
+  };
+})();
 function verifyFetchIntegrity(trades,dateStr,etOff){
   var warnings=[];
   if(!trades||trades.length===0)return{ok:false,warnings:['No trades fetched'],hourMap:{},hoursWithData:0};
@@ -16119,6 +16194,9 @@ function HiddenLevelsPage(p){
       <div style={{color:C.txtBright,fontSize:16,fontFamily:F,fontWeight:700,letterSpacing:0.5}}>Hidden Liquidity Levels</div>
       {auto&&<RefreshCountdown nextAt={nextAt} font={F} dim={C.txtDim} hot={C.gold}/>}
     </div>
+    <div data-testid="hl-paused" style={{color:C.warn,fontSize:10,fontFamily:F,marginBottom:10,lineHeight:1.6,maxWidth:900,padding:'6px 10px',border:'1px solid '+C.warn+'66',borderRadius:6,background:C.warn+'12'}}>
+      <b>Scanner paused (8 Dec 2026).</b> Since Nasdaq 23/5 (Sun 6 Dec) the exchanges trade 9 pm{'–'}4 am, Blue Ocean carries about 13% of the night and its own spread has widened, so a print inside Blue Ocean{'’'}s spread is mostly a print at the exchanges{'’'} midpoint, and the edge figures overstate. The rule will be rebuilt against the consolidated best bid / ask; levels registered from 7 Dec on are shown as recorded.
+    </div>
     <div style={{color:C.txtDim,fontSize:9,fontFamily:F,marginBottom:12,lineHeight:1.6,maxWidth:900}}>
       Price levels on the overnight tape where many prints executed at one exact price, one side, <b>inside the spread</b> while the displayed book did not move {'\u2014'} the signature of a resting hidden order being consumed. Prints sitting <i>at</i> the bid or ask are excluded: that is a visible order being taken, not hidden liquidity.
     </div>
@@ -17070,8 +17148,8 @@ var SS_COLS=[
   {k:'typeL',h:'Type',g:'List',f:'txt',d:'Security type from the lists: Stock, ADR, ETF or ETV (exchange-traded vehicle, e.g. a commodity trust); for a name off the lists, from the app’s market table (also ETN, FUND for a closed-end fund, and others).'},
   {k:'adv20l',h:'ADV20 (list snapshot)',g:'List',f:'big',d:'20-day average daily $ volume at the lists’ snapshot (its date and window are in the line under the tabs): the figure the lists are built on. Blank for a name off the lists: Avg daily $ volume (20 days) is the same figure, current.'},
   {k:'trades20l',h:'Avg daily trades (list snapshot)',g:'List',f:'int',d:'20-day average number of trades a day at the lists’ snapshot. Blank for a name off the lists.'},
-  {k:'last',h:'Last',g:'Live price and day move',f:'last',d:'The latest trade: the newer of the consolidated tape (4 am–8 pm ET) and Blue Ocean (overnight, 8 pm–4 am). Greyed when older than 5 minutes. Refreshed every 30 s.'},
-  {k:'lastt',h:'Last trade time',g:'Live price and day move',f:'lastt',d:'When the latest trade printed (ET), with "overnight" for a Blue Ocean print.'},
+  {k:'last',h:'Last',g:'Live price and day move',f:'last',d:'The latest trade: the newer of the consolidated tape (every venue; since 6 Dec 2026 also overnight from 9 pm ET) and Blue Ocean (the only venue trading 8–9 pm ET). Greyed when older than 5 minutes. Refreshed every 30 s.'},
+  {k:'lastt',h:'Last trade time',g:'Live price and day move',f:'lastt',d:'When the latest trade printed (ET), with "overnight" for a Blue Ocean print (8–9 pm ET, while the consolidated tape is dark).'},
   {k:'close',h:'Close',g:'Live price and day move',f:'px',d:'The latest official close before the last trade (4 pm, or 1 pm on an early-close day such as the day after Thanksgiving): today’s once the market has closed, otherwise the previous session’s.'},
   {k:'since',h:'Change since close',g:'Live price and day move',f:'sp1',d:'Last vs Close, in %. During regular hours this is the day’s move; after the close it is the after-hours and overnight move.'},
   {k:'sinced',h:'Change since close $',g:'Live price and day move',f:'susd',d:'Last minus Close, in dollars.'},
@@ -17079,7 +17157,7 @@ var SS_COLS=[
   {k:'open',h:'Open',g:'Live price and day move',f:'px',d:'Opening price of the latest regular session.'},
   {k:'gap',h:'Gap',g:'Live price and day move',f:'sp1',d:'The latest session’s open vs the previous close.'},
   {k:'drange',h:'Day’s range',g:'Live price and day move',f:'p2',d:'(Today’s high − Today’s low) ÷ the previous close. Unlike true range it leaves out a gap from the previous close.'},
-  {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid: the newer of the consolidated and Blue Ocean quotes. Greyed when older than 5 minutes.'},
+  {k:'bid',h:'Bid',g:'Live price and day move',f:'quote',d:'Best bid. 4 am–8 pm: the consolidated quote; 8–9 pm: Blue Ocean (the only venue open); 9 pm–4 am: the higher of the exchanges\' best bid and Blue Ocean\'s (two separate books). Greyed when older than 5 minutes.'},
   {k:'ask',h:'Ask',g:'Live price and day move',f:'quote',d:'Best ask, from the same quote as Bid.'},
   {k:'spread',h:'Spread',g:'Live price and day move',f:'spread',d:'(Ask − Bid) ÷ the midpoint, in %.'},
   // v734: From peak moved here, right after Last (it was in Trend and position, after vs 200-day)
@@ -17249,19 +17327,19 @@ var SS_COLS=[
   {k:'rpos',h:'52-week range position',g:'Trend and position',f:'p0',d:'Where Last sits between the 52-week low close (0%) and high close (100%).'},
   {k:'fromlow',h:'From 52-week low',g:'Trend and position',f:'sp1',d:'Last ÷ the lowest close of the last 52 weeks − 1.'},
   {k:'mcap',h:'Market cap',g:'Size and liquidity',f:'cap',d:'Shares outstanding × Last, so it moves with the price. Companies: every share class (Polygon’s whole-company count, read each night). Funds: the fund’s shares × Last, i.e. the fund’s size (about its net assets). Greyed when the share count is more than 10 days old; a dash when Polygon has none (DRAM, MUU).'},
-  {k:'adv20',h:'Avg daily $ volume (20 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 20 finished sessions (a session is finished at 8 pm ET): the lists’ ADV20 rule, current rather than at the snapshot.'},
-  {k:'adv5',h:'Avg daily $ volume (5 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 5 finished sessions.'},
-  {k:'adv3',h:'Avg daily $ volume (3 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day) over the last 3 finished sessions.'},
-  {k:'dvprev',h:'Previous day $ volume',g:'Size and liquidity',f:'big',dk:'dvprevDate',d:'$ traded (shares × VWAP, 4 am–8 pm ET) in the session before today’s (its day and date are under the header): the same day as Previous day trades and Previous day high / low.'},
+  {k:'adv20',h:'Avg daily $ volume (20 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP of each day’s consolidated bar: 4 am–8 pm ET, since Mon 7 Dec 2026 also the night before it, from 9 pm ET (Nasdaq 23/5; the 8–9 pm dark-venue trades are reported at 9 pm), so these figures run a few % higher than before) over the last 20 finished sessions (a session is finished at 8 pm ET): the lists’ ADV20 rule, current rather than at the snapshot.'},
+  {k:'adv5',h:'Avg daily $ volume (5 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day; since Mon 7 Dec 2026 also the night before it, from 9 pm ET) over the last 5 finished sessions.'},
+  {k:'adv3',h:'Avg daily $ volume (3 days)',g:'Size and liquidity',f:'big',d:'Average daily $ traded (shares × VWAP, 4 am–8 pm ET each day; since Mon 7 Dec 2026 also the night before it, from 9 pm ET) over the last 3 finished sessions.'},
+  {k:'dvprev',h:'Previous day $ volume',g:'Size and liquidity',f:'big',dk:'dvprevDate',d:'$ traded (shares × VWAP, 4 am–8 pm ET; since Mon 7 Dec 2026 also the night before it, from 9 pm ET (Nasdaq 23/5; the 8–9 pm dark-venue trades are reported at 9 pm), so these figures run a few % higher than before) in the session before today’s (its day and date are under the header): the same day as Previous day trades and Previous day high / low.'},
   // v730: the trade-count set, the $ volume set by number of trades: 20 / 5 / 3 sessions, the previous day, relative
-  {k:'tr20',h:'Avg daily trades (20 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 20 finished sessions (the same sessions as Avg daily $ volume (20 days); a session is finished at 8 pm ET). Called 20-day avg trades until v730.'},
-  {k:'tc5',h:'Avg daily trades (5 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 5 finished sessions.'},
-  {k:'tc3',h:'Avg daily trades (3 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET) over the last 3 finished sessions.'},
-  {k:'tcprev',h:'Previous day trades',g:'Size and liquidity',f:'int',dk:'tcprevDate',d:'Number of trades (4 am–8 pm ET) in the session before today’s (its day and date are under the header): the same day as Previous day $ volume.'},
+  {k:'tr20',h:'Avg daily trades (20 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET; since Mon 7 Dec 2026 also the night before it, from 9 pm ET (Nasdaq 23/5; the 8–9 pm dark-venue trades are reported at 9 pm), so these figures run a few % higher than before) over the last 20 finished sessions (the same sessions as Avg daily $ volume (20 days); a session is finished at 8 pm ET). Called 20-day avg trades until v730.'},
+  {k:'tc5',h:'Avg daily trades (5 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET; since Mon 7 Dec 2026 also the night before it, from 9 pm ET) over the last 5 finished sessions.'},
+  {k:'tc3',h:'Avg daily trades (3 days)',g:'Size and liquidity',f:'int',d:'Average number of trades a day (4 am–8 pm ET; since Mon 7 Dec 2026 also the night before it, from 9 pm ET) over the last 3 finished sessions.'},
+  {k:'tcprev',h:'Previous day trades',g:'Size and liquidity',f:'int',dk:'tcprevDate',d:'Number of trades (4 am–8 pm ET; since Mon 7 Dec 2026 also the night before it, from 9 pm ET) in the session before today’s (its day and date are under the header): the same day as Previous day $ volume.'},
   {k:'rtc',h:'Relative trades',g:'Size and liquidity',f:'x2',dk:'rtcDate',d:'Last session trades ÷ Avg daily trades (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
-  {k:'vol',h:'Last session volume',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Shares traded in the latest session (its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Volume (latest session) until v731), 4 am–8 pm ET: pre-market, regular hours and after-hours (so far, while it trades). The overnight session is not included.'},
-  {k:'dvol',h:'Last session $ volume',g:'Size and liquidity',f:'big',dk:'lsDate',d:'$ traded in the latest session (shares × VWAP, 4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called $ volume (latest session) until v731): the figure Relative $ volume divides by Avg daily $ volume (20 days). Live while the session trades.'},
-  {k:'ntr',h:'Last session trades',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Number of trades in the latest session (4 am–8 pm ET; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Trades (latest session) until v731): the figure Relative trades divides by Avg daily trades (20 days). Live while the session trades.'},
+  {k:'vol',h:'Last session volume',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Shares traded in the latest session (its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Volume (latest session) until v731), 4 am–8 pm ET: pre-market, regular hours and after-hours (so far, while it trades); since Mon 7 Dec 2026 also the night before it, from 9 pm ET (Nasdaq 23/5; the 8–9 pm dark-venue trades are reported at 9 pm), so these figures run a few % higher than before.'},
+  {k:'dvol',h:'Last session $ volume',g:'Size and liquidity',f:'big',dk:'lsDate',d:'$ traded in the latest session (shares × VWAP, 4 am–8 pm ET, since Mon 7 Dec 2026 also the night before it, from 9 pm ET (Nasdaq 23/5; the 8–9 pm dark-venue trades are reported at 9 pm), so these figures run a few % higher than before; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called $ volume (latest session) until v731): the figure Relative $ volume divides by Avg daily $ volume (20 days). Live while the session trades.'},
+  {k:'ntr',h:'Last session trades',g:'Size and liquidity',f:'int',dk:'lsDate',d:'Number of trades in the latest session (4 am–8 pm ET, since Mon 7 Dec 2026 also the night before it, from 9 pm ET (Nasdaq 23/5; the 8–9 pm dark-venue trades are reported at 9 pm), so these figures run a few % higher than before; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Trades (latest session) until v731): the figure Relative trades divides by Avg daily trades (20 days). Live while the session trades.'},
   {k:'rvol',h:'Relative $ volume',g:'Size and liquidity',f:'x2',dk:'rvolDate',d:'Last session $ volume ÷ Avg daily $ volume (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far.'},
   // v748: earnings dates. Last = SEC EDGAR (the newest 8-K with Item 2.02, Results of Operations), checked against Yahoo; foreign
   // filers (6-K reports carry no item numbers) from Yahoo. Next = Yahoo's earnings calendar with its estimate flag. ssEarn() picks.
@@ -18068,7 +18146,7 @@ function ssLiveView(L,S,mk,now,keys,n){var nw=0;Object.keys(L||{}).forEach(funct
     return {lvl:'red',nw:nw,txt:'No fresh prices for '+ssAgo(age)+' · newest trade '+ssEtHms(nw)+' ET · the feed answers, but no name has traded since'};
   if(failing)return {lvl:'amber',nw:nw,txt:'Live'+(nw?' · '+ssEtHms(nw)+' ET':'')+' · the update at '+ssEtHms(S.failAt)+' ET failed ('+S.msg+')'+retry};
   if(!pulling)return {lvl:'wait',txt:'Live prices: updating…'+(nw?' (newest trade '+ssEtHms(nw)+' ET)':''),nw:nw};
-  var stName={overnight:'Overnight session (Blue Ocean)',pre:'Pre-market',regular:'Market',after:'After-hours'}[mk.st]||'Market',since=mk.st==='overnight'?'8 pm':'4 am';
+  var stName={overnight:(aqaLiveFeed(now)==='boats'?'Overnight session (Blue Ocean)':'Overnight session (all venues)'),pre:'Pre-market',regular:'Market',after:'After-hours'}[mk.st]||'Market',since=mk.st==='overnight'?'8 pm':'4 am';
   if(!flowed&&now-mk.start>(mk.st==='regular'?SS_STALL_MS:600000))
     return {lvl:'red',nw:nw,txt:'No trade since '+since+' ET among the '+(n||'')+' names ('+stName+' open for '+ssAgo(now-mk.start)+'): the feed answers but shows nothing new'+
       (nw?' · newest trade '+when(nw):'')+(failing?' · the updates are failing ('+S.msg+')':'')+retry};
@@ -18079,7 +18157,7 @@ function SsLiveLine(p){var tk=useState(0),setTk=tk[1];
   var now=Date.now(),mk=ssMkt(now,p.cal||{},p.cs||{}),v=ssLiveView(p.live,p.st,mk,now,p.keys,p.n);
   var col=v.lvl==='green'?C.accent:(v.lvl==='amber'?C.gold:(v.lvl==='red'?C.red:C.txtDim));
   var tip='The time is the newest trade across the '+(p.n||'')+' names (Last shows each name’s own latest trade). Prices are read every 30 s while '+
-    'the page is open; a failed read is tried again after 5 s and 15 s. Blue Ocean (the overnight venue) is asked from 8 pm to 4 am ET.'+
+    'the page is open; a failed read is tried again after 5 s and 15 s. Blue Ocean is asked from 8 pm to 4 am ET: it is the only venue 8–9 pm, and from 9 pm its book is set beside the exchanges\' (its trades are already on the consolidated tape).'+
     (p.st&&p.st.okAt?' Last successful update '+ssEtHms(p.st.okAt)+' ET.':'');
   return <div data-testid="ss-live" data-ss-live={v.lvl} title={tip} style={{fontSize:10,fontFamily:F,color:v.lvl==='red'?C.red:(v.lvl==='amber'?C.gold:C.txt),marginBottom:5,lineHeight:1.45}}>
     <span style={{color:col,fontSize:11}}>{'●'}</span>{' '+v.txt}</div>;}
@@ -18331,6 +18409,12 @@ function StockSelectionPage(p){
         if(bq[tk])qc.push({bp:+bq[tk].bp,ap:+bq[tk].ap,t:Date.parse(bq[tk].t),feed:'boats'});
         if(o.quote)qc.push(o.quote);   // v754: the same for the quote
         var qt=null;qc.forEach(function(c){if(isFinite(c.t)&&(c.bp>0||c.ap>0)&&(!qt||c.t>qt.t))qt=c;});
+        // v765 (Nasdaq 23/5): 21:00-04:00 ET the SIP quote is the exchanges' best bid / ask and Blue Ocean's is its own book;
+        // neither contains the other, so when both are fresh (under 2 min) the shown quote is the best of the two.
+        var qs=qc.filter(function(c){return c.feed==='sip';})[0],qb=qc.filter(function(c){return c.feed==='boats';})[0];
+        if(qs&&qb&&aqaLiveFeed(t0)==='sip'&&t0-qs.t<120000&&t0-qb.t<120000){
+          var bb=Math.max(qs.bp>0?qs.bp:0,qb.bp>0?qb.bp:0),ba=Math.min(qs.ap>0?qs.ap:Infinity,qb.ap>0?qb.ap:Infinity);
+          qt={bp:bb,ap:isFinite(ba)?ba:0,t:Math.max(qs.t,qb.t),feed:'sip+boats',bFeed:bb===qs.bp?'sip':'boats',aFeed:ba===qs.ap?'sip':'boats'};}
         out[tk]={snap:sn||o.snap||null,trade:trd,quote:qt};});
         return out;});
       var t1=Date.now(),R=liveRetry.current,wait=30000;
@@ -19531,7 +19615,7 @@ function MostActivesPage(p){
               }).catch(function(){setPaceMap({});});
           }else{setPaceMap({});}
           var partialNote=(ovnRows.length&&ovnRows[0].is_partial)?' \u2014 session in progress':'';
-          setLastUpdated((amMode?'After-Market (4:00-8:00 PM ET) ':pmMode?'Pre-Market (4:00-9:30 AM ET) ':'Overnight (BOATS) ')+(ovnDate||'')+partialNote+' \u2014 '+overnightActives.length+' names \u2014 refreshed '+new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hour12:false})+' ET');
+          setLastUpdated((amMode?'After-Market (4:00-8:00 PM ET) ':pmMode?'Pre-Market (4:00-9:30 AM ET) ':(ovnDate&&ovnDate>='2026-12-07'?'Overnight (all venues, 9 PM-4 AM ET; 8-9 PM Blue Ocean) ':'Overnight (Blue Ocean only) '))+(ovnDate||'')+partialNote+' \u2014 '+overnightActives.length+' names \u2014 refreshed '+new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hour12:false})+' ET');
         }catch(eOvn){
           setActives([]);
           setLastUpdated((amMode?'After-market':pmMode?'Pre-market':'Overnight')+' scan unavailable: '+(eOvn&&eOvn.message?eOvn.message:'error'));
@@ -19737,10 +19821,10 @@ function MostActivesPage(p){
   // whichever venue is actually open: BOATS runs 20:00-04:00, the consolidated tape the rest.
   // Verified the hard way — a first scan at 23:53 ET returned ZERO bars on sip because the SIP
   // sessions had all closed hours earlier.
-  var liveNowFeed=function(){
-    var h=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false}).format(new Date()));
-    return (h>=20||h<4)?'boats':'sip';
-  };
+  // v765 (Nasdaq 23/5, 6 Dec 2026): the consolidated tape now runs 21:00-04:00 too and carries every venue's trades, Blue
+  // Ocean's included, so Blue Ocean is read only 20:00-20:59 ET while the tape is dark (aqaLiveFeed). From 21:00 the windows
+  // count the tape alone (adding Blue Ocean would count its trades twice); the dark venues' 20-21 trades arrive at 21:00.
+  var liveNowFeed=function(){return aqaLiveFeed(Date.now());};
   // Which session table holds the right candidate pool for the venue that is open now.
   var liveNowTable=function(){
     var h=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false}).format(new Date()));
@@ -19803,6 +19887,13 @@ function MostActivesPage(p){
       // SUMMED cannot straddle a minute boundary and disagree.
       var nowMinAtStart=Math.floor(Date.now()/60000);
       if(!rows||!rows.length)return;
+      // v765 (Nasdaq 23/5): the Overnight tab's venue follows the clock: Blue Ocean 20:00-20:59 ET (the consolidated tape is dark),
+      // the consolidated tape (every venue, Blue Ocean's trades included) from 21:00. Never both added: each Blue Ocean trade is
+      // also on the tape. Trade counts: Blue Ocean's tape (bars miss its odd lots) or SIP 1-minute bars (odd lots included, exact).
+      var feedNow=(session==='overnight')?aqaLiveFeed(Date.now()):liveFeed;
+      var tapeNow=(feedNow==='boats');
+      if(minBufRef.current.feed!==feedNow)minBufRef.current={minutes:{},counts:{},feed:feedNow};
+      var qmB={};   // Overnight tab 21:00-04:00: Blue Ocean's own book, set beside the exchanges' (best of the two, no adding)
       var qSyms=rows.map(function(r){return r.symbol;}).filter(Boolean);
       if(!qSyms.length)return;
       var qChunks=[];
@@ -19813,13 +19904,13 @@ function MostActivesPage(p){
       // One retry per chunk: a full-universe trades/latest call was observed returning a transient
       // 503 that succeeded immediately on retry, so a single failure must not blank a sweep.
       var pull=function(kind,ch,sink,key){
-        var path='/v2/stocks/'+kind+'/latest?feed='+liveFeed+'&symbols='+encodeURIComponent(ch.join(','));
+        var path='/v2/stocks/'+kind+'/latest?feed='+(key==='quotesB'?'boats':feedNow)+'&symbols='+encodeURIComponent(ch.join(','));
         var once=function(){
           return fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,
             'X-Alpaca-Path':path,'X-Alpaca-Base':'data'}}).then(function(r){return r.ok?r.json():null;});
         };
         return once().then(function(d){return d||once();})
-          .then(function(d){if(d&&d[key])Object.assign(sink,d[key]);})
+          .then(function(d){var kk=key==='quotesB'?'quotes':key;if(d&&d[kk])Object.assign(sink,d[kk]);})
           .catch(function(){});
       };
       var jobs=[];
@@ -19842,7 +19933,7 @@ function MostActivesPage(p){
       var missing=[];
       for(var mi=wantFrom;mi<=wantTo;mi++)if(!buf.minutes[mi])missing.push(mi);
       var tradeJobs=[];
-      if(countsFromTape&&missing.length){
+      if(tapeNow&&missing.length){
         var fromMin=Math.min.apply(null,missing), toMin=Math.max.apply(null,missing)+1;
         var isoOf=function(m){return new Date(m*60000).toISOString().slice(0,17)+'00Z';};
         var pullTape=function(ch){
@@ -19887,10 +19978,10 @@ function MostActivesPage(p){
       // and ~25x cheaper than the tape here. barSeen records which symbols a SUCCESSFUL request
       // covered, so "covered but no bars" renders 0 while a failed request stays unknown.
       var bm={},barSeen={};
-      if(!countsFromTape){
+      if(!tapeNow){
         var barStart=new Date((nowMinAtStart-16)*60000).toISOString().slice(0,17)+'00Z';
         qChunks.forEach(function(ch){
-          var bpath='/v2/stocks/bars?timeframe=1Min&feed='+liveFeed+'&limit=10000&start='+barStart
+          var bpath='/v2/stocks/bars?timeframe=1Min&feed='+feedNow+'&limit=10000&start='+barStart
                    +'&symbols='+encodeURIComponent(ch.join(','));
           var stepB=function(path,guard){
             return fetch(PROXY,{headers:{'APCA-API-KEY-ID':p.alpKey,'APCA-API-SECRET-KEY':p.alpSecret,
@@ -19910,6 +20001,7 @@ function MostActivesPage(p){
       }
       qChunks.forEach(function(ch){
         jobs.push(pull('quotes',ch,qm,'quotes'));
+        if(session==='overnight'&&feedNow==='sip')jobs.push(pull('quotes',ch,qmB,'quotesB'));
         // Last trade on the SAME cadence. Without it the PRICE column only moves on the 180s table
         // reload while the book moves every 20s, which was measured putting PRICE outside [BID, ASK]
         // on 34% of rows (worst 56 bps, AMAT 551.51 against a 554.60/556.00 book).
@@ -19926,8 +20018,8 @@ function MostActivesPage(p){
         var nowMin=nowMinAtStart;
         // Counts render only when EVERY minute in the window is covered; a partially covered window
         // would understate without any visible sign.
-        var countsReady=countsFromTape;
-        if(countsFromTape)for(var cm=nowMin-15;cm<=nowMin-1;cm++)if(!minBufRef.current.minutes[cm]){countsReady=false;break;}
+        var countsReady=tapeNow;
+        if(tapeNow)for(var cm=nowMin-15;cm<=nowMin-1;cm++)if(!minBufRef.current.minutes[cm]){countsReady=false;break;}
         // Prune anything older than the window so the buffer cannot grow without bound over a
         // multi-hour session.
         var bufP=minBufRef.current, cutoff=nowMin-20;
@@ -19940,21 +20032,28 @@ function MostActivesPage(p){
         setActives(function(prev){
           if(!prev)return prev;
           return prev.map(function(row){
-            var q=qm[row.symbol],tr=tm[row.symbol];
-            var barsFor=countsFromTape?null:bm[row.symbol];
-            var seenBars=countsFromTape?false:!!barSeen[row.symbol];
+            var q=qm[row.symbol],tr=tm[row.symbol],qB=qmB[row.symbol];
+            // 21:00-04:00 on the Overnight tab: best bid / ask of the exchanges (SIP) and Blue Ocean when both are under 2 min old
+            if(q&&qB&&qNow-Date.parse(q.t)<120000&&qNow-Date.parse(qB.t)<120000){
+              var mb=Math.max(q.bp>0?q.bp:0,qB.bp>0?qB.bp:0),ma=Math.min(q.ap>0?q.ap:Infinity,qB.ap>0?qB.ap:Infinity);
+              q={bp:mb,bs:mb===q.bp?q.bs:qB.bs,ap:isFinite(ma)?ma:0,as:ma===q.ap?q.as:qB.as,t:Date.parse(q.t)>Date.parse(qB.t)?q.t:qB.t};}
+            var barsFor=tapeNow?null:bm[row.symbol];
+            var seenBars=tapeNow?false:!!barSeen[row.symbol];
             if(!q&&!tr&&!countsReady&&!seenBars)return row;   // nothing for this symbol this sweep — keep what it had
             var patch={};
             if(seenBars){
               // SIP bars path. Same window semantics as the tape path: COMPLETE minutes only, the
               // in-progress bucket excluded, so the two sessions' columns mean the same thing.
               var blist=barsFor||[];   // covered by a successful request but no bars = traded zero times
-              var b1=0,b5=0,b15=0;
+              var b1=0,b5=0,b15=0;patch.burst21=0;
               for(var bx=0;bx<blist.length;bx++){
                 var bt2=Date.parse(blist[bx].t);
                 if(!isFinite(bt2))continue;
                 var ago2=nowMin-Math.floor(bt2/60000);
                 if(ago2<1||ago2>15)continue;
+                // v765 (23/5): the tape's 21:00 ET minute holds every dark-venue trade of 20:00-20:59 (reported in one burst at
+                // 21:00), so it is no measure of that minute's trading: left out of the trailing counts from 21:01 to 21:15.
+                if(bt2>=AQA_235_MS&&getETHourFromMs(bt2)===21&&new Date(bt2).getUTCMinutes()===0){patch.burst21=1;continue;}
                 var cn=(typeof blist[bx].n==='number')?blist[bx].n:0;
                 if(ago2===1)b1+=cn;
                 if(ago2<=5)b5+=cn;
@@ -20440,8 +20539,11 @@ function MostActivesPage(p){
   // this point in the session (see the pace fetch for the derivation). Bands calibrated against the
   // live curves rather than guessed: RTH peaks at 1.7x, after-market reaches 3.5x mid-session and
   // returns to 1.0x by the close.
+  // v765 (Nasdaq 23/5): the pre-market curve was built when the night's trades were reported at 4:00 am (it reads 25% done at
+  // minute 0) and the overnight curve on Blue Ocean alone, so both are greyed as low confidence until rebuilt on new sessions.
+  var paceOld235=(session==='premarket'||session==='overnight');
   var paceCell=function(v,conf){
-    var shaky=conf&&isFinite(conf.fac)&&conf.fac>=2.5;
+    var shaky=paceOld235||(conf&&isFinite(conf.fac)&&conf.fac>=2.5);
     var soft=conf&&isFinite(conf.fac)&&conf.fac>=1.8&&conf.fac<2.5;
     var col=(v>200?C.warn:v>120?C.gold:C.txtDim);
     var tip;
@@ -20451,8 +20553,11 @@ function MostActivesPage(p){
         +(isFinite(conf.mins)?conf.mins+' min elapsed':'')+'). Across tickers that figure varies by '
         +conf.spread.toFixed(0)+' points right now, so the projection could reasonably land anywhere '
         +'in a '+conf.fac.toFixed(1)+'x band.';
-      if(shaky)tip='LOW CONFIDENCE. '+tip+' Treat the ordering as indicative only.';
-      else if(soft)tip='Moderate confidence. '+tip;
+      if(shaky&&!paceOld235)tip='LOW CONFIDENCE. '+tip+' Treat the ordering as indicative only.';
+      else if(soft&&!paceOld235)tip='Moderate confidence. '+tip;
+    }
+    if(paceOld235){
+      tip='LOW CONFIDENCE: this session\'s pace curve predates Nasdaq 23/5 (6 Dec 2026). '+(session==='premarket'?'It assumes 25% of the pre-market is done at 4:00 am, when the night\'s trades used to be reported; they now print through the night, so early projections read far too low.':'It was built on Blue Ocean alone; the overnight rows now count every venue.')+' Indicative only until the curve is rebuilt on new sessions. '+(tip||'');
     }
     return <td title={tip} style={{padding:'4px 3px',textAlign:'right',color:shaky?C.txtDim:col,
         fontWeight:(!shaky&&v>150)?700:400,fontStyle:'italic',opacity:shaky?0.5:(soft?0.8:1)}}>
@@ -20487,7 +20592,7 @@ function MostActivesPage(p){
     <div style={card}>
       {/* Session toggle */}
       <div style={{display:'flex',gap:4,marginBottom:8}}>
-        {[['premarket','Pre-Market'],['rth','RTH'],['aftermarket','After-Market'],['overnight','Overnight (BOATS)'],['livetrade','\u26A1 Most Traded Now'],['shortlist','\u2605 AI Predictor']].map(function(s){
+        {[['premarket','Pre-Market'],['rth','RTH'],['aftermarket','After-Market'],['overnight','Overnight'],['livetrade','\u26A1 Most Traded Now'],['shortlist','\u2605 AI Predictor']].map(function(s){
           // Clicking the tab you are ALREADY on must be a no-op. It used to run
           // setActives(null) unconditionally, which blanked the table — and because
           // `session` was unchanged, the loader effect's dependency array never fired,
@@ -21062,7 +21167,7 @@ function MostActivesPage(p){
 
     {!isPanelTab&&filteredCapped&&filteredCapped.length>0&&<div style={card}>
       <div style={{color:C.txtBright,fontSize:10,fontWeight:700,fontFamily:F,marginBottom:8}}>
-        {session==='premarket'?'Pre-Market Activity (4:00-9:30 AM ET)':session==='aftermarket'?'After-Market Activity (4:00-8:00 PM ET)':isOvernightView?'Overnight Activity (BOATS 8PM-4AM)':session==='aftermarket'?'After-Market Activity (4:00-8:00 PM ET)':'Most Active Stocks'} ({filteredCapped.length}{filtered.length>filteredCapped.length?' of '+filtered.length+' matching':(actives&&filtered.length<actives.length?' of '+actives.length:'')})</div>
+        {session==='premarket'?'Pre-Market Activity (4:00-9:30 AM ET)':session==='aftermarket'?'After-Market Activity (4:00-8:00 PM ET)':isOvernightView?'Overnight Activity (8 PM-4 AM ET: every venue on the consolidated tape from 9 PM, Blue Ocean alone 8-9 PM; Blue Ocean only before 7 Dec 2026)':session==='aftermarket'?'After-Market Activity (4:00-8:00 PM ET)':'Most Active Stocks'} ({filteredCapped.length}{filtered.length>filteredCapped.length?' of '+filtered.length+' matching':(actives&&filtered.length<actives.length?' of '+actives.length:'')})</div>
       <div style={{overflowX:'auto'}}>
         <table style={Object.assign({width:'100%',borderCollapse:'collapse',fontFamily:F,fontSize:8,whiteSpace:'nowrap'},freeze?{minWidth:900}:{})}>
           <thead><tr style={{borderBottom:'2px solid '+C.border}}>
@@ -21071,11 +21176,11 @@ function MostActivesPage(p){
             <th style={Object.assign({padding:"4px 3px",textAlign:"center",color:C.txtDim,fontSize:6},fzTh(2))}></th>
             <th style={Object.assign({padding:"4px 3px",textAlign:"left",color:C.txtDim},fzTh(3))}>TYPE</th>
             {tblTh("price","PRICE",null,4,isOvernightView?"IN SESSION":"LATEST",isOvernightView?"Latest traded price within this session (the most recent print in the session window).":"Latest traded price.")}
-            {isBoatsView&&tblTh("bidPx","BID",null,null,"PRICE \u00D7 SIZE","Live BOATS top-of-book BID \u2014 the best resting buy price on the overnight ATS and the size displayed at it. This is what you would hit selling right now. Dimmed when the quote is more than 5 minutes old: illiquid names often have not quoted overnight at all, and their latest quote can be days stale. Hover a cell for its exact age.")}
+            {isBoatsView&&tblTh("bidPx","BID",null,null,"PRICE \u00D7 SIZE","Live top-of-book BID \u2014 the best resting buy price and the size displayed at it. Venue: the consolidated quote (SIP) in pre-market, regular hours and after-hours; on the Overnight tab Blue Ocean 8–9 pm ET (the only venue open) and from 9 pm the better of the exchanges’ and Blue Ocean’s quotes (since Nasdaq 23/5, 6 Dec 2026). This is what you would hit selling right now. Dimmed when the quote is more than 5 minutes old: illiquid names often have not quoted overnight at all, and their latest quote can be days stale. Hover a cell for its exact age.")}
             {isBoatsView&&tblTh("spreadPct","SPREAD",null,null,"% OF MID \u00B7 $","ASK minus BID: the round-trip cost of entering and exiting immediately at the touch. Quoted as a percentage of the MID \u2014 the standard convention, and the only one comparable across names, since quoting against bid or ask changes the number depending on which side you pick. Measured across a full overnight universe the MEDIAN was about 1.71% with a 90th percentile past 10%, far wider than regular hours, so this is a material cost for any overnight grid. Coloured by cost, not by size. A negative value means a CROSSED book (ask below bid) and is shown rather than hidden. Dimmed when the quote is stale.")}
-            {isBoatsView&&tblTh("askPx","ASK",null,null,"PRICE \u00D7 SIZE","Live BOATS top-of-book ASK \u2014 the best resting sell price and the size displayed at it. This is what you would pay lifting right now. The gap between BID and ASK is the round-trip cost of entering and exiting immediately; measured across a full overnight universe the MEDIAN was about 171 bps, far wider than regular hours. Dimmed when stale.")}
-            {isBoatsView&&tblTh("lastPx","LAST TRADE",null,null,"PRICE \u00D7 SIZE \u00B7 AGE","The most recent PRINT on the overnight ATS \u2014 an actual execution, not a quote \u2014 with the size that traded and how long ago. Unlike the PRICE column this is never suppressed by age: on a name that has not traded tonight, \"last print 9h ago\" is the useful fact, and it is what tells you the two columns have diverged. Dimmed past 5 minutes.")}
-            {isBoatsView&&tblTh("trd1","TRADES",null,null,"LAST 1M","Number of TRADES in the last complete minute on the overnight ATS. Counted from 1-minute bars, so it lags by up to 60 seconds — the minute currently in progress is excluded because a partial bucket would make this ratchet up and reset between refreshes. Zero means the name genuinely did not trade in that minute, not that the figure is missing.")}
+            {isBoatsView&&tblTh("askPx","ASK",null,null,"PRICE \u00D7 SIZE","Live top-of-book ASK \u2014 the best resting sell price and the size displayed at it. Venue: the consolidated quote (SIP) in pre-market, regular hours and after-hours; on the Overnight tab Blue Ocean 8–9 pm ET (the only venue open) and from 9 pm the better of the exchanges’ and Blue Ocean’s quotes (since Nasdaq 23/5, 6 Dec 2026). This is what you would pay lifting right now. The gap between BID and ASK is the round-trip cost of entering and exiting immediately; measured across a full overnight universe the MEDIAN was about 171 bps, far wider than regular hours. Dimmed when stale.")}
+            {isBoatsView&&tblTh("lastPx","LAST TRADE",null,null,"PRICE \u00D7 SIZE \u00B7 AGE","The most recent PRINT (consolidated tape; on the Overnight tab Blue Ocean 8\u20139 pm ET, every venue from 9 pm) \u2014 an actual execution, not a quote \u2014 with the size that traded and how long ago. Unlike the PRICE column this is never suppressed by age: on a name that has not traded tonight, \"last print 9h ago\" is the useful fact, and it is what tells you the two columns have diverged. Dimmed past 5 minutes.")}
+            {isBoatsView&&tblTh("trd1","TRADES",null,null,"LAST 1M","Number of TRADES in the last complete minute (consolidated tape; on the Overnight tab Blue Ocean\u2019s own tape 8\u20139 pm ET, then every venue: the tape reports the dark venues\u2019 8\u20139 pm trades in the 9:00 pm minute, so that minute is left out of all three windows until 9:15). Counted from 1-minute bars, so it lags by up to 60 seconds — the minute currently in progress is excluded because a partial bucket would make this ratchet up and reset between refreshes. Zero means the name genuinely did not trade in that minute, not that the figure is missing.")}
             {isBoatsView&&tblTh("trd5","TRADES",null,null,"LAST 5M","Number of TRADES in the last 5 complete minutes. Compare against the 1-minute figure to see whether activity is accelerating: if 1m is materially more than a fifth of this, the name is picking up right now.")}
             {isBoatsView&&tblTh("trd15","TRADES",null,null,"LAST 15M","Number of TRADES in the last 15 complete minutes. The widest of the three, and the steadiest — use it as the baseline the shorter windows are read against. Most names in the overnight universe trade in only a handful of minutes out of any fifteen.")}
             {tblTh("changePct","MOVE %",null,null,isOvernightView?"IN SESSION":"VS PREV CLOSE",isOvernightView?"Move WITHIN this session: from the session's first print to the latest print. Shows how the price has drifted during the session, not how far it has gapped.":"Change versus the previous close.")}
@@ -22169,7 +22274,7 @@ function OvernightHourlyPage(p){
                 var bars=d2.bars||{};
                 for(var sym in bars){
                   if(!allBars[sym])allBars[sym]=[];
-                  allBars[sym]=allBars[sym].concat(bars[sym]);
+                  allBars[sym]=allBars[sym].concat(bars[sym].map(function(bb){bb._f=feedName;return bb;}));
                 }
                 pageToken=d2.next_page_token||null;
               }else{
@@ -22213,6 +22318,13 @@ function OvernightHourlyPage(p){
             var prev=new Date(dt);prev.setDate(prev.getDate()-1);
             sessionDate=prev.toLocaleDateString('en-CA',{timeZone:'America/New_York'});
           }else{continue;} // skip RTH hours (9-19)
+          // v765 (Nasdaq 23/5): never add Blue Ocean to the SIP. Nights before Sun 6 Dec 20:00 ET: Blue Ocean was the night
+          // (the SIP had nothing 20:00-04:00). From then: the SIP only, which carries every venue from 21:00, Blue Ocean's
+          // trades included, and its 21:00 bar holds the dark venues' 20:00-21:00 trades (reported at 21:00), so the 8 PM column
+          // stays empty for those nights and their 8-9 pm trades count under 9 PM.
+          var bms=dt.getTime(),night=(etHour>=20||etHour<4);
+          if(bar._f==='boats'&&bms>=Date.parse('2026-12-07T01:00:00Z'))continue;
+          if(bar._f==='sip'&&night&&bms<AQA_235_MS)continue;
           if(!nightMap[sessionDate])nightMap[sessionDate]={};
           nightMap[sessionDate][etHour]=(nightMap[sessionDate][etHour]||0)+(bar.n||0);
         }
@@ -22284,6 +22396,7 @@ function OvernightHourlyPage(p){
 
     <div style={card}>
       <div style={{color:C.txtDim,fontSize:8,fontWeight:700,letterSpacing:1,fontFamily:F,marginBottom:6,textTransform:'uppercase'}}>Overnight + Pre-Market (8PM {'\u2013'} 9AM ET)</div>
+      <div style={{color:C.txtDim,fontSize:8,fontFamily:F,marginBottom:8,lineHeight:1.5}}>Trades per hour. Nights before Sun 6 Dec 2026: Blue Ocean (the only overnight venue). From then (Nasdaq 23/5): the consolidated tape, every venue from 9 PM with Blue Ocean{'\u2019'}s trades included; the dark venues{'\u2019'} 8{'\u2013'}9 PM trades are reported at 9 PM, so they count under 9 PM and the 8 PM column stays empty for those nights (adding Blue Ocean would count its trades twice).</div>
 
       {/* List selector */}
       <div style={{display:'flex',gap:4,marginBottom:8,flexWrap:'wrap'}}>
@@ -36777,7 +36890,9 @@ function HourlyDataPage(p){
     if(h>=4&&h<9)return {label:'pre',color:C.blue};
     if(h>=9&&h<16)return {label:'reg',color:C.accent};
     if(h>=16&&h<20)return {label:'post',color:C.gold};
-    return {label:'closed',color:C.txtDim};
+    // v765 (Nasdaq 23/5, from Sun 6 Dec 2026): 20:00-20:59 the overnight ATSs only, 21:00-03:59 the exchanges too
+    if(h===20)return {label:'ats',color:C.txtDim};
+    return {label:'night',color:C.txtDim};
   };
 
   var fmtMoney=function(v){
@@ -36843,6 +36958,9 @@ function HourlyDataPage(p){
       var d=await r.json();
       var bars=d.results||[];
       if(bars.length===0){setErr('No data returned for '+tk+' over '+fromStr+' \u2192 '+toStr);setLoading(false);return;}
+      // v765 (Nasdaq 23/5): since 7 Dec 2026 Polygon's hourly aggregates also hold the night session (21:00-03:59 ET). Hours 20-3
+      // come from the /v3/trades fill below, so keep the aggregates to 04:00-19:59 or those hours would be counted twice.
+      bars=aqaDayBars(bars);
 
       // Filter to most recent trading day for 'previous'. Group bars by ET day,
       // keep only the latest day's bars.
@@ -36934,6 +37052,9 @@ function HourlyDataPage(p){
 
       var dayList=Object.keys(dayCounts).sort();
 
+      // v765 (Nasdaq 23/5, from Sun 6 Dec 2026): the /v3/trades window below now returns every overnight trade on the SIP: the
+      // exchanges from 21:00 and every ATS (Blue Ocean, Bruce, Moon) through the FINRA TRF; their 20:00-20:59 trades arrive in one
+      // burst at 21:00, and bucketing by participant_timestamp (execution time) puts them back in hour 20. Not Blue Ocean only.
       // OVERNIGHT (BOATS) FILL — Polygon's /v2/aggs/hour endpoint covers
       // pre-market (04:00-09:30), regular (09:30-16:00), and after-hours
       // (16:00-20:00) but does NOT include the overnight session (20:00-04:00
@@ -37175,7 +37296,9 @@ function HourlyDataPage(p){
         }
       }
 
-      dayList=Object.keys(dayCounts).sort();
+      // v765: per-day figures divide by the trading days of the range (the days whose 4 am-8 pm bars were read). The night after
+      // the last day files its 00:00-03:59 trades under the next date, which used to count as one more day: with 23/5 nights on
+      // the tape, Previous Day read 2 trading days and halved every hour's per-day figure.
       setRows(buckets);
       setMeta({
         ticker:tk,
@@ -37210,7 +37333,7 @@ function HourlyDataPage(p){
       <div style={{color:C.txtBright,fontSize:13,fontWeight:700,letterSpacing:1.2,textTransform:'uppercase',fontFamily:F}}>Hourly Data</div>
     </div>
     <div style={{color:C.txt,fontSize:9,fontFamily:F,lineHeight:1.6,marginBottom:14,fontStyle:'italic'}}>
-      Per-ticker breakdown of trades, volume, and dollar notional bucketed into 24 ET hours over the selected date range. Daytime hours (04:00–19:59) source Polygon hourly aggregates; overnight hours (20:00–03:59) source individual trades from the BOATS / NYSE TRF session and aggregate to 1-hour bars. Dollar notional = vwap × volume (daytime) or sum(price × size) (overnight).
+      Per-ticker breakdown of trades, volume, and dollar notional bucketed into 24 ET hours over the selected date range. Daytime hours (04:00–19:59) source Polygon hourly aggregates; overnight hours (20:00–03:59) source individual trades on the consolidated tape and aggregate to 1-hour bars. Since Sun 6 Dec 2026 (Nasdaq 23/5) that is every venue: the exchanges from 9 PM, the overnight ATSs (Blue Ocean, Bruce, Moon) through the FINRA TRF, their 8–9 PM trades reported at 9 PM and put back in the 8 PM hour by execution time. Before that the tape held little overnight. Dollar notional = vwap × volume (daytime) or sum(price × size) (overnight).
     </div>
 
     {/* Inputs */}
@@ -37258,7 +37381,7 @@ function HourlyDataPage(p){
         var planGated=hasErr&&(d.firstError.status===401||d.firstError.status===403);
         var notFound=hasErr&&d.firstError.status===404;
         var rateLimit=hasErr&&d.firstError.status===429;
-        var bg=C.accent+'14',bd=C.accent,col=C.accent,label='OVERNIGHT (BOATS)';
+        var bg=C.accent+'14',bd=C.accent,col=C.accent,label='OVERNIGHT (ALL VENUES ON THE SIP)';
         if(hasErr){bg=C.warn+'1a';bd=C.warn;col=C.warn;label='OVERNIGHT FETCH BLOCKED';}
         else if(d.trades===0){bg=C.gold+'14';bd=C.gold;col=C.gold;label='OVERNIGHT — NO ACTIVITY';}
         return <div style={{padding:'8px 10px',marginBottom:10,background:bg,border:'1px solid '+bd,borderRadius:5}}>
@@ -40631,7 +40754,9 @@ function AlpacaTradeFinderPage(p){
     setEtH(Math.floor(totalSec/3600));setEtM(Math.floor((totalSec%3600)/60));setEtS(totalSec%60);
   };
 
-  var exchMap={A:'AMEX',B:'BZX',C:'NSX',D:'FINRA/ADF',E:'EDGA',H:'MIAX',J:'EDGX',K:'IEXG',L:'LTSE',M:'NYSE CHI',N:'NYSE',O:'BOATS',P:'ARCA',Q:'NASDAQ',S:'MEMX',T:'NASDAQ BX',U:'CTA',V:'IEX',W:'CBOE',X:'NASDAQ PSX',Y:'BYX',Z:'BATS'};
+  // v765: Alpaca's own codes (/v2/stocks/meta/exchanges, 8 Dec 2026). D = FINRA's trade reporting facility: every off-exchange
+  // trade, Blue Ocean's included from 21:00 ET (23/5). On feed=boats the code is B, which there means Blue Ocean, not BX.
+  var exchMap={A:'AMEX',B:'NASDAQ BX',C:'NSX',D:'FINRA TRF',E:'MKT IND',F:'TXSE',G:'24X',H:'MIAX',I:'ISE',J:'EDGA',K:'EDGX',L:'LTSE',M:'NYSE CHI',N:'NYSE',P:'ARCA',Q:'NASDAQ',S:'NASDAQ SC',T:'NASDAQ INT',U:'MEMX',V:'IEX',W:'CBOE',X:'NASDAQ PSX',Y:'BYX',Z:'BZX'};
   var condMap={'@':'Regular',T:'Form T (Ext Hrs)',I:'Odd Lot',X:'Intermarket Sweep',F:'Intermarket Sweep',W:'Avg Price',C:'Cash Sale',E:'Auto Exec',H:'Price Variation',L:'Sold Last',N:'Next Day',O:'Opening',R:'Seller',S:'Split',Z:'Out of Seq',4:'Derivatively Priced',5:'Reopen',6:'Closing',7:'Qualified Contingent',8:'Placeholder',9:'Corrected Consolidated'};
 
   // Session presets (ET)
@@ -40639,7 +40764,7 @@ function AlpacaTradeFinderPage(p){
     {label:'RTH',desc:'Regular 9:30-4',sh:9,sm:30,ss:0,eh:16,em:0,es:0},
     {label:'Pre',desc:'Pre 4-9:30',sh:4,sm:0,ss:0,eh:9,em:30,es:0},
     {label:'Post',desc:'Post 4-8PM',sh:16,sm:0,ss:0,eh:20,em:0,es:0},
-    {label:'BOATS',desc:'Overnight 8PM-4AM',sh:20,sm:0,ss:0,eh:4,em:0,es:0,overnight:true},
+    {label:'OVERNIGHT',desc:'Overnight 8PM-4AM (all venues on SIP from 9PM since 7 Dec 2026)',sh:20,sm:0,ss:0,eh:4,em:0,es:0,overnight:true},
     {label:'Full',desc:'All hours 4AM-8PM',sh:4,sm:0,ss:0,eh:20,em:0,es:0},
     {label:'24hr',desc:'Full 24hr',sh:0,sm:0,ss:0,eh:23,em:59,es:59}
   ];
@@ -40691,23 +40816,38 @@ function AlpacaTradeFinderPage(p){
       var feeds=['sip','iex','boats'].filter(function(f){return feedFilter[f];});
       var seen2={};
       var results2={};
+      // v765 (Nasdaq 23/5): Blue Ocean and the SIP carry the same trades from 21:00 ET (a BOATS trade is a SIP TRF print ~0.4 s
+      // later, with a different time stamp, so the time|price|size key below cannot see it), and the SIP's 21:00 burst repeats
+      // Blue Ocean's 20:00-20:59 trades. Fetch every feed first, then let aqaMergeNightTrades drop the copies.
+      var fetched={},nightDropped=0;
+      for(var fi0=0;fi0<feeds.length;fi0++){
+        var f0=feeds[fi0];
+        setProg('Scanning '+f0.toUpperCase()+'...');
+        try{fetched[f0]=await fetchFeed(f0,tsStart,tsEnd);}catch(e){results2[f0]={count:0,added:0,ok:false,err:(e.message||'').substring(0,100)};}
+      }
+      if(fetched.boats){var mg=aqaMergeNightTrades(fetched.sip||[],fetched.boats);
+        if(fetched.sip)fetched.sip=mg.sip;
+        fetched._boatsAll=fetched.boats.length;fetched.boats=mg.boats;nightDropped=mg.dropped;}
 
       for(var fi=0;fi<feeds.length;fi++){
         var f=feeds[fi];
-        setProg('Scanning '+f.toUpperCase()+'... ('+allTrades.length.toLocaleString()+' trades so far)');
+        if(!fetched[f])continue;
         try{
-          var feedTrades=await fetchFeed(f,tsStart,tsEnd);
+          var feedTrades=fetched[f];
           var added=0;
           for(var fti=0;fti<feedTrades.length;fti++){
             var ft2=feedTrades[fti];
             var key2=ft2.t+'|'+ft2.p+'|'+(ft2.s||0);
-            if(!seen2[key2]){seen2[key2]=true;ft2._feed=f;allTrades.push(ft2);added++;}
+            // v765: a key only removes a copy from ANOTHER feed (an IEX trade on the SIP). Two trades of one feed with the same time,
+            // price and size are two trades (221 of NVDA's 4,508 Blue Ocean trades of Mon 7 Dec 20:00-21:00 were collapsed before).
+            if(!seen2[key2]||seen2[key2]===f){seen2[key2]=f;ft2._feed=f;allTrades.push(ft2);added++;}
           }
-          results2[f]={count:feedTrades.length,added:added,ok:true};
+          results2[f]={count:(f==='boats'&&fetched._boatsAll!=null)?fetched._boatsAll:feedTrades.length,added:added,ok:true};
         }catch(e){
           results2[f]={count:0,added:0,ok:false,err:(e.message||'').substring(0,100)};
         }
       }
+      if(nightDropped)results2._night={dropped:nightDropped};
       setFeedResults(results2);
       if(!allTrades.length){setErr('No trades found across any feed for '+ticker.toUpperCase()+' on '+date+' '+fmtStart+'-'+fmtEnd+' ET');setLoading(false);return;}
       allTrades.sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:0;});
@@ -40715,7 +40855,7 @@ function AlpacaTradeFinderPage(p){
       for(var j=0;j<allTrades.length;j++){
         var t=allTrades[j];
         t._etTime=new Date(t.t).toLocaleString('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hour12:false});
-        t._exchName=exchMap[t.x]||t.x||'';
+        t._exchName=t._feed==='boats'?'BLUE OCEAN':(exchMap[t.x]||t.x||'');
         t._condStr=Array.isArray(t.c)?(t.c.map(function(cd){return condMap[cd]||cd;}).join(', ')):(t.c!=null?String(t.c):'');
         t._price=t.p;
         t._size=t.s||0;
@@ -40752,7 +40892,7 @@ function AlpacaTradeFinderPage(p){
         <div style={{display:'flex',flexWrap:'wrap',gap:4}}>
           {sessions.map(function(s){
             var isActive=stH===s.sh&&stM===s.sm&&etH===s.eh&&etM===s.em;
-            var clr=s.label==='BOATS'?C.blue:s.label==='RTH'?C.accent:C.gold;
+            var clr=s.label==='OVERNIGHT'?C.blue:s.label==='RTH'?C.accent:C.gold;
             return <button key={s.label} onClick={function(){setSessionPreset(s);}}
               style={{padding:'5px 10px',borderRadius:4,border:'1px solid '+(isActive?clr:C.border),
                 background:isActive?clr+'15':'transparent',color:isActive?clr:C.txtDim,
@@ -40814,6 +40954,7 @@ function AlpacaTradeFinderPage(p){
               <span style={{color:C.txtDim,fontSize:6,marginLeft:3}}>{r.ok?(r.added+' unique'):(r.err||'failed')}</span>
             </div>;
           })}
+          {feedResults._night&&<div title="Nasdaq 23/5 (from Sun 6 Dec 2026): every Blue Ocean trade from 9 pm ET is also on the SIP (a FINRA TRF print, D), and the SIP reports Blue Ocean's 8-9 pm trades in one burst at 9 pm. Those copies are counted once." style={{padding:'4px 8px',background:C.bgDeep,borderRadius:4,border:'1px solid '+C.border,fontSize:8,fontFamily:F,color:C.txtDim}}>{feedResults._night.dropped.toLocaleString()+' Blue Ocean / SIP copies counted once'}</div>}
         </div>}
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8,marginTop:4}}>
           <Mt label="Total Trades" value={trades.length.toLocaleString()} color={C.accent} size="lg"/>
@@ -40828,7 +40969,7 @@ function AlpacaTradeFinderPage(p){
         {(function(){
           var boatsCount=0;var extCount=0;
           for(var i=0;i<trades.length;i++){
-            if(trades[i]._feed==='boats'||trades[i].x==='O')boatsCount++;
+            if(trades[i]._feed==='boats')boatsCount++;
             if(trades[i].c&&String(trades[i].c).indexOf('T')>=0)extCount++;
           }
           if(boatsCount===0&&extCount===0)return null;
@@ -40916,7 +41057,7 @@ function AlpacaTradeFinderPage(p){
           <div style={{display:'flex',flexDirection:'column',gap:3,fontSize:9,fontFamily:F}}>
             <div><span style={{color:C.accent,fontWeight:700}}>SIP</span><span style={{color:C.txtDim}}> {'\u2014'} Consolidated tape from all US exchanges. Regular + pre/post market (4AM-8PM ET).</span></div>
             <div><span style={{color:C.accent,fontWeight:700}}>IEX</span><span style={{color:C.txtDim}}> {'\u2014'} IEX Exchange only. Free tier. Subset of SIP.</span></div>
-            <div><span style={{color:C.accent,fontWeight:700}}>BOATS</span><span style={{color:C.txtDim}}> {'\u2014'} Blue Ocean ATS overnight 8PM-4AM ET. Requires Algo Trader Plus ($99/mo).</span></div>
+            <div><span style={{color:C.accent,fontWeight:700}}>BOATS</span><span style={{color:C.txtDim}}> {'\u2014'} Blue Ocean ATS overnight 8PM-4AM ET. Requires Algo Trader Plus ($99/mo). Since Sun 6 Dec 2026 (Nasdaq 23/5) the exchanges trade 9PM-4AM and the SIP carries every overnight trade, Blue Ocean's included (its 8-9PM trades in one burst at 9PM); Blue Ocean alone is the only feed 8-9PM. Copies are counted once.</span></div>
           </div>
         </div>
         <div style={{marginBottom:12}}>
@@ -40957,7 +41098,7 @@ function AlpacaTradeFinderPage(p){
             <div><span style={{color:C.blue,fontWeight:700}}>Pre-Market</span><span style={{color:C.txtDim}}> {'\u2014'} 4:00-9:30 AM. Lower volume, wider spreads. Form T condition.</span></div>
             <div><span style={{color:C.accent,fontWeight:700}}>Regular (RTH)</span><span style={{color:C.txtDim}}> {'\u2014'} 9:30 AM-4:00 PM. Highest volume and liquidity. Regular (@) condition.</span></div>
             <div><span style={{color:C.purple,fontWeight:700}}>Post-Market</span><span style={{color:C.txtDim}}> {'\u2014'} 4:00-8:00 PM. Moderate volume. Form T. Earnings reactions.</span></div>
-            <div><span style={{color:C.blue,fontWeight:700}}>BOATS</span><span style={{color:C.txtDim}}> {'\u2014'} 8:00 PM-4:00 AM. Blue Ocean ATS overnight. Lowest liquidity. Global news.</span></div>
+            <div><span style={{color:C.blue,fontWeight:700}}>BOATS</span><span style={{color:C.txtDim}}> {'\u2014'} 8:00 PM-4:00 AM. 8-9 PM: Blue Ocean and the other overnight ATSs only. From 9 PM (since 7 Dec 2026): the exchanges too, all on the SIP. Lowest liquidity. Global news.</span></div>
           </div>
         </div>
         <div>
@@ -41044,7 +41185,9 @@ function Alpaca24AtrPage(p){
 
     try{
       // For each trading day, scan all feeds, merge trades into hourly OHLCV
-      var feeds=['sip','iex','boats'];
+      // v765 (Nasdaq 23/5): Blue Ocean first, so the SIP's copies of its trades can be dropped (aqaMergeNightTrades): from
+      // 21:00 ET every Blue Ocean trade is also a SIP print, and its 20:00-21:00 trades reach the SIP in a burst at 21:00.
+      var feeds=['boats','iex','sip'];
       var todayStr2=new Date().toISOString().slice(0,10);
       var fStatus={sip:{ok:true,count:0,added:0},iex:{ok:true,count:0,added:0},boats:{ok:true,count:0,added:0}};
       var hourlyAgg={}; // key: "date|hour" → {high, low, volume, tradeCount, boats}
@@ -41057,8 +41200,10 @@ function Alpaca24AtrPage(p){
         var dayStart=dayStr+'T00:00:00Z';
         var dayEnd=dayStr+'T23:59:59Z';
         var seenTrades={}; // dedup across feeds WITHIN same day only (reset per day to save memory)
-        // Skip SIP for today — Basic plan returns 403 for recent SIP data
-        var dayFeeds=(dayStr===todayStr2)?['iex','boats']:feeds;
+        var boatsDay=null; // this day's Blue Ocean trades, kept to drop their copies from the SIP
+        // v765: SIP for today too (the account is Algo Trader Plus; the old Basic-plan 403 no longer applies), and it is needed:
+        // from 21:00 ET the night is on the SIP, and Blue Ocean's copies are dropped from it below.
+        var dayFeeds=feeds;
 
         for(var fi=0;fi<dayFeeds.length;fi++){
           var f=dayFeeds[fi];
@@ -41069,14 +41214,17 @@ function Alpaca24AtrPage(p){
               else setProg('Day '+(dayIdx+1)+'/'+tradingDays.length+' '+dayStr+' '+f.toUpperCase()+' '+n.toLocaleString()+' trades');
             });
             fStatus[f].count+=trades.length;
+            if(f==='boats'){trades=aqaMergeNightTrades([],trades).boats;boatsDay=trades;}
+            else if(f==='sip'&&boatsDay)trades=aqaMergeNightTrades(trades,boatsDay).sip;
             var feedAdded=0;
             // Aggregate trades into hourly buckets with dedup
             for(var ti=0;ti<trades.length;ti++){
               var tr=trades[ti];
               // Dedup across feeds by timestamp+price+size
               var dedupKey=tr.t+'|'+tr.p+'|'+(tr.s||0);
-              if(seenTrades[dedupKey])continue;
-              seenTrades[dedupKey]=true;
+              // v765: only a copy from ANOTHER feed is skipped; two trades of one feed with the same time, price and size are two trades
+              if(seenTrades[dedupKey]&&seenTrades[dedupKey]!==f)continue;
+              seenTrades[dedupKey]=f;
               feedAdded++;
               var dt=new Date(tr.t);
               var etParts=etHourFmt.formatToParts(dt);
