@@ -121,5 +121,7 @@ One browser run at a time (each page load reads ~3 MB from the database; the fre
 - `references/backend.md`: every database object, Edge Function, workflow, Worker and key, with the file that creates it.
 - `references/rebuild.md`: the ordered runbook from empty accounts to the live page.
 - `references/verify.md`: the checks, the audit suite and the traps.
-- `sql/MANIFEST.md`: which `docs/sql/` files to apply, in order; `sql/tables.sql`: the table definitions not covered by a change file;
-  `scripts/doctor.sql`: one query that reports every object as present / missing.
+- `sql/MANIFEST.md`: which SQL to apply, in order; `sql/base.sql`: the objects older than the `docs/sql/` change files (dumped from
+  the live database); `sql/live_md5.txt`: the live function bodies' md5 at v764.
+- `scripts/doctor.sql`: one read-only query, every object present / missing, access rules, cron jobs (all `ok` on 7 Dec 2026);
+  `scripts/catalog.mjs`: regenerates `references/columns.md`; `scripts/extract_page.mjs`: the page block and its helpers for a port.

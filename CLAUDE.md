@@ -1845,8 +1845,12 @@ flaws with all the various different respective data and so on." Done after the 
 - **Every rendered cell** (`fmtcheck.py`): 25,704 cells, colours 0, links 306 ok (the 8,874 gamma cells are `gxcheck.py`'s).
 - **GEX & gamma and Options implied volatility** (`gxpage.js` 37 checks; `gxcheck.py` 8,874 cells, 0 mismatches; control 10,829).
 - **Choppiness** (`cppage.js` 16 checks at 1280 px, 10 at 390 px, 2,448 cells; the day complete since the 16:03 / 16:33 runs).
-- Unit tests of the shipped code (`unit.js` 62, `gamma.js` 34, `wdmarks.js` 26), controls (`ui.js` …), devices (`dev.js` …), failures
-  (`fail.js` …).
+- Unit tests of the shipped code (`unit.js` 62, `gamma.js` 34, `wdmarks.js` 26, on v763 and on v764). **Controls** (`ui.js` on the v764
+  build, 215 checks): every one of 114 columns sorts right (desc, asc, back to list order), folds, chooser, saved views (the table empty
+  after), filter, definitions, hidden tab, Back; two checks failed on outdated expectations, not the page (fixed in the script): the
+  plain-words list still named Back and forth's box (gone since v762), and Usual choppiness was expected to sort by efficiency (it sorts
+  by overlap since v763). **Regression** (`reg.js 1280`, deployed v763 vs the v764 build on the same Alpaca replies): 34,540 cells identical,
+  38 different, all intended (the hovers below).
 - Every scheduled job behind the page today: chop runs 306 / 306 with 0 errors; `data_freshness` 16 of 16 green; prod-check all green.
 
 **Found and fixed (page):**
@@ -1854,7 +1858,8 @@ flaws with all the various different respective data and so on." Done after the 
    ROST, TRV, CVNA, PGR, BMNR, CSX): Yahoo's feed sends recommendationKey "none" for them although it lists their ratings (374 of 1,766
    rows of `yahoo_ratings` on 7 Dec). The cell now says so; the counts beside it were always right.
 2. **Blank cells with no reason** on a young listing (ANT, 10 sessions): Avg daily $ volume / trades (20 days), Relative $ volume /
-   trades, Whole-day relative true range, Relative close → high, Choppiness (20 days) now say "Needs 20 finished sessions (10 so far)";
+   trades, Whole-day relative true range, Relative close → high, Choppiness (20 days) now say how many sessions they need and have (11 finished
+   sessions of daily bars, 10 of whole-day ranges and choppiness);
    Days in regime on the 8 names without a label now gives the label's reason.
 3. **Market cap of a fund new to the lists** (IAU, added Saturday) said "Polygon has no current share count"; it has one, read at the
    next nightly run. The note now says that. The definition's example (SNXX) is off the lists: DRAM, MUU.
