@@ -57,7 +57,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const REG = { compression: 0, normal: 1, elevated: 2, extreme: 3 }, RATE = { 'Strong Buy': 5, 'Buy': 4, 'Moderate Buy': 4, 'Hold': 3, 'Underperform': 2, 'Moderate Sell': 2, 'Sell': 1, 'Strong Sell': 0 };
     const HK = { rg252: 'hi252', rg126: 'hi126', rg63: 'hi63', rg20: 'hi20', rg5: 'hi5', rg3: 'hi3', rgp: 'hip', rgt: 'hi' };
     const sv = (r, k) => { if (k === 'reg') return r.reg in REG ? REG[r.reg] : null; if (k === 'regs') return r.regs === 'up' ? 2 : r.regs === 'steady' ? 1 : r.regs === 'down' ? 0 : null;
-      if (k === 'yr' || k === 'trr') return r[k] in RATE ? RATE[r[k]] * 1000 + (+r[k + 'n'] || 0) : null; if (HK[k]) return r[HK[k]] == null ? null : r[HK[k]]; const v = r[k]; return v === undefined ? null : v; };
+      if (k === 'yr' || k === 'trr') return r[k] in RATE ? RATE[r[k]] * 1000 + (+r[k + 'n'] || 0) : null; if (HK[k]) return r[HK[k]] == null ? null : r[HK[k]]; if (k === 'cpu') return r.cpuO == null ? null : r.cpuO; /* v763: Usual choppiness sorts by the usual overlap */ const v = r[k]; return v === undefined ? null : v; };
     const rank = {}; base.forEach((t, i) => rank[t] = i);
     const exp = (k, dir) => base.slice().sort((a, b) => { const x = sv(rows[a], k), y = sv(rows[b], k);
       if (x == null && y == null) return rank[a] - rank[b]; if (x == null) return 1; if (y == null) return -1;
