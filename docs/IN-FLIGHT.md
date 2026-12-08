@@ -9,6 +9,13 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 7 2026 (v764 audit fixes; the stock-selection-page skill)
+
+v764 (CLAUDE.md §9 v764): blank cells say why (Yahoo consensus where Yahoo sends no label, a young listing's 20-session columns, Days in
+regime without a label), a list fund's market-cap note; live at 19:54 ET (app file `62d778737305` = the tested build). The skill
+`.claude/skills/stock-selection-page/` describes the page and its whole backend for a rebuild. **Open, needs Albert:** take Yahoo's
+label from the v7 quote's `averageAnalystRating` when `financialData` says "none" (CLAUDE.md §10). Nothing else in flight.
+
 ## Status: SHIPPED — Dec 7 2026 (v763 Choppiness check-over; v762 Choppiness in place of Back and forth)
 
 v763: wording, Usual sorted by overlap, short-history hovers, BIL / SGOV greyed, packages pinned; the whole-day back-and-forth part paused
@@ -18,7 +25,7 @@ checks pass, freshness green (CLAUDE.md §9 v762).
 
 v762 (CLAUDE.md §9 v762): `choplab/` = lab `657ba0c9` (`engine/choppiness.py` v1, D-360), run by `chop.yml` (pg_cron `chop-dispatch`,
 job 101) every 30 minutes from 10:33 am ET to 33 minutes after the close, stored through `chop-publish` into `chop_levels`. The first run
-was dispatched by hand at 01:27 ET Mon 7 Dec (306 names, read back 0 mismatches). **Watch:** (the 10:33 run: done, all clear) the 16:03 and 16:33 runs (status complete; Last session becomes today), and that the bar
+was dispatched by hand at 01:27 ET Mon 7 Dec (306 names, read back 0 mismatches). **Watch:** (the 10:33 run: done, all clear; the 16:03 / 16:33 runs: complete on 306 of 306, checked 18:4x ET) and that the bar
 cache is restored (log line "0 names fetched in full"). When the lab changes its choppiness code (v2 ...), copy the file again and re-run
 the comparison (`choplab/README.md`).
 

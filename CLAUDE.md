@@ -1837,7 +1837,7 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 ### v764 — Stock Selection audit (7 Dec): blank cells say why; the after-close checker fixed (Dec 7 2026)
 
 **User request** (Mon 7 Dec, 18:40 ET): "go over everything on this page and make sure everything is correct. Look for bugs, errors, or
-flaws with all the various different respective data and so on." Done after the close (18:43–19:xx ET), live v763 first.
+flaws with all the various different respective data and so on." Done after the close (18:43–19:55 ET), live v763 first.
 
 **Checked and found right (no change):**
 - **Every value recomputed** (`check.py`): 71,812 values on 306 names; only the whole day so far differs by design (checked on its own:
@@ -1872,6 +1872,23 @@ flaws with all the various different respective data and so on." Done after the 
 - **The checker, not the page:** `wdlive.py`'s minute bounds read 1-minute bars up to the page's minute, so after the close they took
   in after-hours prices and flagged 54 names. Capped at the session's close: 301 inside, 2 a cent off, 3 beyond (REGN, HLT, AXON:
   Form T prints at 09:30:00 that minute bars count and the daily bar leaves out, §5.9).
+
+- **The database froze again at ~19:32 ET** (cron "job startup timeout" from 19:32, two minutes after the screener's dispatch at 19:30, with
+  the audit's page loads running); the watchdog restarted it at 19:40:34 and it answered at 19:48 (§10). The audit waited.
+
+**Checked after the fixes:** `refresh.js` on the build (after the restart): one Refresh reads every source once (TipRanks 16 requests, the
+cross-check 4): the `ui.js` Refresh failure was the database slowing before the freeze. **Live**, deployed v764 (pushed 19:53 ET, live
+19:54, the live app file = the tested build `62d778737305`): every blank cell has a reason (0 without, 34 before), 25,704 cells formatted
+right, 306 links ok, `dev.js` phone 320 px 10 checks 0 fails, prod-check all green (a first run had one transient failure, the second
+none).
+
+**The page as a skill** (Albert, 19:34 ET: "turn this whole page into a skill that can be picked up and implemented by any other agent and
+save in the repo ... including all the backend setup required"): `.claude/skills/stock-selection-page/`: `SKILL.md` (what the page is,
+where everything lives, the rebuild in order, the rules for changing it, the audit loop), `references/` (architecture, the column
+catalogue generated from `SS_COLS` by `scripts/catalog.mjs`, data sources, backend inventory, the rebuild runbook, verification),
+`sql/` (MANIFEST: which SQL in which order; `base.sql`: the objects older than `docs/sql/`, dumped from the live database;
+`live_md5.txt`), `scripts/doctor.sql` (every object, access rule and cron job: all ok on the live project at 19:5x ET) and
+`scripts/extract_page.mjs` (the page block plus its 17 outside helpers, for a port; the extracted file parses).
 
 FULL SWEEP: app_v763 → app_v764, banner v764, package.json 7.6.4 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
