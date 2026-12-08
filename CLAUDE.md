@@ -36,6 +36,7 @@ verification block below before writing any code.
 | 10 | Known open items | What is still broken or unfinished. |
 | 10a | **Production inventory** | Everything running unattended: 69 cron jobs, the register, storage headroom. |
 | 11 | How the user works | Terse, empirical, root-cause. |
+| 9s | **Stock Selection skill** | `.claude/skills/stock-selection-page/`: how to rebuild, change, audit or explain the Stock Selection page and every backend object behind it (Albert, 7 Dec 2026). Read its SKILL.md before touching the page. |
 | 9b | **Most Actives — current state** | The page under active development: tabs, feeds, what is exact vs approximate. |
 | 9c | **Overnight hidden liquidity** | The subsystem: what it is, the at-touch rule, components, what is not built. |
 | 9d | **Cycles returns lists** | The cycles-bot simulator kit (`cycles/`), its nightly/weekly jobs and the page. Read before touching `cycles/`. |
@@ -7300,6 +7301,10 @@ simulator changes only when the user asks).
 > baseline and Postgres's own ~0.5 GB a day of reads**: cumulative `disk_rd` was 2.1 TB since the Nov 28 restart. Something
 > outside Postgres reads the disk continuously (swap is the prime suspect; the Worker records no memory or swap series, only
 > 8 CPU and 5 disk counters, `metrics: "ok 13 via mgmt"`), which drains the burst budget until it stalls.
+>
+> **Freeze: Mon 7 Dec 2026 ~19:34 ET, the second that day** (00:34 UTC Tue), during the v764 audit's page loads (a full `ui.js` run, two shorter ones and a
+> `refresh.js` load within an hour; each load reads ~3 MB): the watchdog's 19:35:34 and 19:40:34 probes failed and it restarted the
+> database at 19:40:34 ET by itself. Space browser audit runs out on this instance.
 >
 > **Freeze: Mon 7 Dec 2026 ~15:12 ET, in regular hours** (20:12 UTC). Cron jobs failed with "job startup timeout" from 15:12 ET; the
 > db-watchdog Worker restarted the database at 15:20:34 ET by itself; jobs ran normally again from ~15:45 ET. Missed: the 3:12 and 3:42 pm
