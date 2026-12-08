@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { overnightPlan } from "./et.ts";
+import { overnightPlan, etToUtc, addDays, isoZ } from "./et.ts";
 
 // overnight-actives: scans the FULL universe against the Alpaca BOATS (Blue Ocean ATS) overnight
 // feed and ranks by trade count / volume, with relative-volume and relative-trades computed from
@@ -30,7 +30,19 @@ import { overnightPlan } from "./et.ts";
 // outside 20:00-04:00 ET returns {skipped}. Testing: {"plan_only": true, "now": "<ISO>"} returns the
 // plan for that moment and touches nothing; {"force": true} runs outside the hours.
 //
-// Requires the Algo Trader Plus subscription for recent BOATS data.
+// ALL VENUES (v8, 8 Dec 2026, Nasdaq 23/5): from Sunday 6 Dec the exchanges trade 21:00-04:00 ET and the consolidated
+// tape (SIP) carries every overnight trade, Blue Ocean's included (all 1,368 of NVDA's Blue Ocean prints in a half hour were on
+// the tape as TRF prints ~0.4 s later). Blue Ocean alone is now ~13% of the night's dollar volume, and some names (SOXL) have
+// left it. So for sessions from 2026-12-07 the rows are the session's SIP 1-hour bars from 21:00 ET the evening before to
+// 03:59 ET (the 20:00-21:00 ATS prints are reported at 21:00 and land in the 21:00 bar), summed per name. While the tape is
+// dark (20:00-21:00 ET) the live run reads Blue Ocean as before; from 21:00 the SIP totals replace those rows (they include the
+// same prints). Sessions before 2026-12-07 keep the Blue Ocean path. body.source = "sip" | "boats" overrides (testing).
+// The baseline (upsert_overnight_actives) counts only sessions from 2026-12-07: docs/sql/2026-12-08-overnight-actives-sip.sql.
+// research/nasdaq-23-5/README.md has the measurements.
+//
+// Requires the Algo Trader Plus subscription for real-time SIP and recent BOATS data.
+
+const SIP_FROM = "2026-12-07";   // first session with an overnight consolidated tape
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -166,13 +178,66 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // ── BOATS bars ──
+    // ── Source: the consolidated tape (all venues) from 21:00 ET, Blue Ocean before it and for old sessions ──
+    const nightOpen = etToUtc(addDays(target, -1), 21, 0);
+    const source = body.source === "sip" || body.source === "boats" ? String(body.source)
+      : target >= SIP_FROM && now.getTime() >= nightOpen.getTime() ? "sip" : "boats";
     const rows: Record<string, unknown>[] = [];
     let calls = 0, batchesFailed = 0;
     const seenDates = new Set<string>();
     let lastErr = "";
 
-    for (let i = 0; i < universe.length; i += BATCH) {
+    if (source === "sip") {
+      // SIP 1-hour bars 21:00 (previous evening) .. 03:59:59 ET, `end` inclusive; the hour in progress comes back partial.
+      const agg: Record<string, { o: number; h: number; l: number; c: number; v: number; n: number; dv: number; t0: string; t1: string }> = {};
+      for (let i = 0; i < universe.length; i += BATCH) {
+        const chunk = universe.slice(i, i + BATCH);
+        let pageToken: string | null = null;
+        let guard = 0;
+        do {
+          let url = `https://data.alpaca.markets/v2/stocks/bars?symbols=${encodeURIComponent(chunk.join(","))}` +
+            `&timeframe=1Hour&start=${isoZ(nightOpen)}&end=${plan.end}&limit=10000&feed=sip&adjustment=raw`;
+          if (pageToken) url += `&page_token=${encodeURIComponent(pageToken)}`;
+          const r = await fetch(url, { headers: alp });
+          calls++;
+          if (!r.ok) {
+            batchesFailed++;
+            if (!lastErr) lastErr = `${r.status}: ${(await r.text()).slice(0, 160)}`;
+            pageToken = null;
+            break;
+          }
+          const j = await r.json();
+          const bars = j?.bars || {};
+          for (const symbol of Object.keys(bars)) {
+            const arr = bars[symbol];
+            if (!Array.isArray(arr)) continue;
+            for (const b of arr) {
+              if (!(b?.v > 0)) continue;
+              const a = agg[symbol];
+              const t = String(b.t);
+              if (!a) { agg[symbol] = { o: b.o, h: b.h, l: b.l, c: b.c, v: b.v, n: b.n, dv: b.v * b.vw, t0: t, t1: t }; continue; }
+              if (t < a.t0) { a.t0 = t; a.o = b.o; }
+              if (t >= a.t1) { a.t1 = t; a.c = b.c; }
+              if (b.h > a.h) a.h = b.h;
+              if (b.l < a.l) a.l = b.l;
+              a.v += b.v; a.n += b.n; a.dv += b.v * b.vw;
+            }
+          }
+          pageToken = j?.next_page_token || null;
+        } while (pageToken && ++guard < 20);
+        if (pageToken) { batchesFailed++; if (!lastErr) lastErr = "page guard hit (20 pages)"; }
+      }
+      for (const symbol of Object.keys(agg)) {
+        const a = agg[symbol];
+        const rec: Record<string, unknown> = { t: symbol, d: target, o: a.o, h: a.h, l: a.l, c: a.c,
+          vw: a.v > 0 ? Math.round(a.dv / a.v * 10000) / 10000 : a.c, v: a.v, n: a.n };
+        if (prevClose[symbol] != null) rec.pc = prevClose[symbol];
+        rows.push(rec);
+      }
+      seenDates.add(target);
+    }
+
+    for (let i = 0; source === "boats" && i < universe.length; i += BATCH) {
       const chunk = universe.slice(i, i + BATCH);
       let pageToken: string | null = null;
       let guard = 0;
@@ -213,7 +278,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (rows.length === 0) {
-      return J({ ok: true, note: "no BOATS bars returned", target, window: [startStr, endStr], universe: universe.length, calls, batchesFailed, lastErr, ms: Date.now() - t0 });
+      return J({ ok: true, note: `no ${source === "sip" ? "SIP" : "BOATS"} bars returned`, source, target, window: [startStr, endStr], universe: universe.length, calls, batchesFailed, lastErr, ms: Date.now() - t0 });
     }
 
     const targetRows = rows.filter((r) => r.d === target).length;
@@ -225,7 +290,8 @@ Deno.serve(async (req: Request) => {
 
     const payload = JSON.stringify({ rows, target_date: target, partial: isPartial });
     const summary = {
-      target, et_now: plan.etNow, prev_rth_day: prevStr, window: [startStr, endStr], history_days: HIST_DAYS, universe: universe.length,
+      target, source, et_now: plan.etNow, prev_rth_day: prevStr,
+      window: source === "sip" ? [isoZ(nightOpen), plan.end] : [startStr, endStr], history_days: HIST_DAYS, universe: universe.length,
       calls, batchesFailed, lastErr: lastErr || undefined,
       prev_from_cache: cachedCount, prev_fetched_calls: prevCalls, prev_failed: prevFailed, prev_stored: prevStored,
       bars_fetched: fetchedBars, bars_total: rows.length, bars_for_target: targetRows, with_prev_close: withPrev, payload_bytes: payload.length,
