@@ -40,6 +40,14 @@ v762 (7 Dec 2026): the path and swings are PAUSED (PATH_ON = False). Stock Selec
 without them no longer counts as missing. The code stays; set PATH_ON = True to resume (the next run then fills the last NEED_PATH
 sessions again, as it did when v740 started).
 
+v766 (8 Dec 2026, Nasdaq 23/5; Albert's choice "add the night session"): from the session of Mon 7 Dec the whole day starts at
+9 pm ET the evening before (the exchanges' night session, every venue on the consolidated tape) and runs to 8 pm: 21:00 the previous
+calendar day to 03:59, then 4 am to 8 pm as before, with the same 3-trades-or-$100k rule for every price outside the regular session.
+Blue Ocean's 8-9 pm trades are not part of it. The tape reports every dark-venue 8-9 pm trade in one burst at 9:00 pm (FINRA TRF prints,
+exchange D, 21:00:00 to 21:00:37 on the first nights), so in the 9:00 pm minute TRF prints are left out (that minute's exchange prints
+count). A night extreme is stored with src 'pre' (it is before the open; the table's check allows pre / reg / post) and the time of its
+first qualifying trade, which tells it apart (evening before, 21:00-23:59, or 00:00-03:59). Sessions before 7 Dec are unchanged.
+
 Writes public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub OIDC token
 (permissions: id-token: write; the v725 pattern). Alpaca keys come from the app (rpc get_app_client_keys) into this process only.
 
@@ -62,6 +70,7 @@ PATH_ON = False                                         # v762: paused (nothing 
 ADJ = 'split,spin-off'                                  # the page's price basis (prices as traded, splits and spin-offs adjusted)
 WORKERS = 8
 SWINGS = (('sw05', 0.005), ('sw10', 0.01), ('sw15', 0.015), ('sw20', 0.02))
+NIGHT_FROM = '2026-12-07'                                # v766: sessions from here include the night from 9 pm ET the evening before
 
 
 def sb_headers():
@@ -255,8 +264,9 @@ def confirmed(got, hi):
     return None
 
 
-def side(sym, ext, hi, edge):
-    """Confirmed extended-hours extreme beyond the regular high (hi) or low; (price, src, first time) or (edge, 'reg', None)."""
+def side(sym, ext, hi, edge, opens=None, burst=None):
+    """Confirmed extended-hours extreme beyond the regular high (hi) or low; (price, src, first time) or (edge, 'reg', None).
+    opens = the session's 9:30 ET (src 'pre' before it, else 'post'); burst = the night's 9:00 pm minute, whose TRF prints are skipped."""
     if hi: cands = sorted(((b['h'], t0, b) for t0, b in ext if b['h'] > edge + 1e-9), key=lambda x: -x[0])
     else: cands = sorted(((b['l'], t0, b) for t0, b in ext if b['l'] < edge - 1e-9), key=lambda x: x[0])
     got, best = [], None
@@ -266,6 +276,7 @@ def side(sym, ext, hi, edge):
         for t in tt:
             c = t.get('c') or []; c = c if isinstance(c, list) else [c]
             if 'I' in c: continue                                       # odd lots do not set a bar's high / low
+            if burst is not None and t0 == burst and t.get('x') == 'D': continue   # v766: the 8-9 pm dark-venue report burst
             p = t['p']
             if p > b['h'] + 1e-9 or p < b['l'] - 1e-9: continue           # a print the bar itself leaves out
             if abs(p - bx) < 1e-9: found = True
@@ -279,6 +290,8 @@ def side(sym, ext, hi, edge):
         if best is not None and ((hi and best >= nxt - 1e-12) or (not hi and best <= nxt + 1e-12)): break
     if best is None: return edge, 'reg', None
     first = min(ts for p, s, ts in got if (p >= best - 1e-9 if hi else p <= best + 1e-9))
+    if opens is not None:
+        return best, ('pre' if dt.datetime.fromisoformat(first[:19] + '+00:00') < opens else 'post'), first
     return best, ('pre' if et_min(first) < 570 else 'post'), first
 
 
@@ -309,15 +322,20 @@ def compute_session(d, close, tickers, with_path=True):
         if not today or not before or not (today[-1] > 0) or not (before[-1] > 0): return None
         return round(before[-1] * daily[sym]['c'] / today[-1], 6)
     win = [(et_at(d, 4, 0), et_at(d, 9, 29)), (et_at(d, ch, cm), et_at(d, 19, 59))]   # extended hours; `end` is inclusive for bars
+    night = d >= NIGHT_FROM                                         # v766: the night from 9 pm ET the evening before
+    prev = (dt.date.fromisoformat(d) - dt.timedelta(days=1)).isoformat()
+    n0, n1 = et_at(prev, 21, 0), et_at(d, 4, 0)
+    if night: win = [(n0, et_at(d, 3, 59))] + win
+    opens = et_at(d, 9, 30)
     ext = {}
     names = [t for t in tickers if t in daily and (daily[t].get('v') or 0) > 0]      # v751: a 0-volume bar is no session
     for i in range(0, len(names), 50):
         for a, z in win:
             for s, b in pages(f'{DATA}/bars', dict(symbols=','.join(names[i:i + 50]), timeframe='1Min', start=iso(a), end=iso(z), limit=10000,
                                                    adjustment='raw', feed='sip'), 'bars'):
-                m = et_min(b['t'])
-                if 240 <= m < 1200 and not (570 <= m < ch * 60 + cm):
-                    ext.setdefault(s, []).append((dt.datetime.fromisoformat(b['t'][:19] + '+00:00'), b))
+                m = et_min(b['t']); tb = dt.datetime.fromisoformat(b['t'][:19] + '+00:00')
+                if (bar_day(b) == d and 240 <= m < 1200 and not (570 <= m < ch * 60 + cm)) or (night and n0 <= tb < n1):
+                    ext.setdefault(s, []).append((tb, b))
 
     m5 = {}                                                         # v740: 5-minute bars 4:00-20:00 ET for the path and swings
     for i in (range(0, len(names), 50) if with_path else ()):       # v751: only for the last NEED_PATH sessions
@@ -327,8 +345,9 @@ def compute_session(d, close, tickers, with_path=True):
 
     def one(sym):
         db = daily[sym]; e = ext.get(sym, [])
-        h, hs, ha = side(sym, e, True, db['h'])
-        l, ls, la = side(sym, e, False, db['l'])
+        bu = n0.astimezone(UTC) if night else None
+        h, hs, ha = side(sym, e, True, db['h'], opens, bu)
+        l, ls, la = side(sym, e, False, db['l'], opens, bu)
         return dict(ticker=sym, session_date=d, reg_h=db['h'], reg_l=db['l'], c=db['c'], wd_h=h, wd_l=l,
                     raw_h=max([db['h']] + [b['h'] for _, b in e]), raw_l=min([db['l']] + [b['l'] for _, b in e]),
                     wd_h_src=hs, wd_l_src=ls, wd_h_at=ha, wd_l_at=la, pc=prev_close(sym), **path_swings(sorted(m5.get(sym, []), key=lambda b: b['t'])))
@@ -336,7 +355,8 @@ def compute_session(d, close, tickers, with_path=True):
     with cf.ThreadPoolExecutor(WORKERS) as ex:
         rows = list(ex.map(one, names))
     info = dict(session=d, names=len(rows), no_bar=len(tickers) - len(names), requests=STATS['req'] - r0, trades=STATS['trades'] - tr0,
-                ctrl=STATS['ctrl'] - c0, ext_hi=sum(1 for r in rows if r['wd_h_src'] != 'reg'), ext_lo=sum(1 for r in rows if r['wd_l_src'] != 'reg'),
+                ctrl=STATS['ctrl'] - c0, night=night, night_hi=sum(1 for r in rows if r['wd_h_at'] and r['wd_h_at'] < iso(et_at(d, 4, 0))),
+                night_lo=sum(1 for r in rows if r['wd_l_at'] and r['wd_l_at'] < iso(et_at(d, 4, 0))), ext_hi=sum(1 for r in rows if r['wd_h_src'] != 'reg'), ext_lo=sum(1 for r in rows if r['wd_l_src'] != 'reg'),
                 no_path=sum(1 for r in rows if r['path5'] is None), no_pc=sum(1 for r in rows if r['pc'] is None), with_path=with_path,
                 seconds=round(time.time() - t_0, 1))
     print('session', json.dumps(info), flush=True)
