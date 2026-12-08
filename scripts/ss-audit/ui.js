@@ -185,7 +185,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(400);
     const dk = await page.evaluate(() => [...document.querySelectorAll('[data-ss-def]')].map(e => e.getAttribute('data-ss-def'))), hk = await hdrKeys();
     ok(dk.join() === hk.join(), 'definitions = the columns on screen, in order (' + dk.length + ')');
-    const ex = await page.evaluate(() => ['ss-tr-explain', 'ss-wd-explain', 'ss-ch-explain', 'ss-bf-explain', 'ss-earn-explain', 'ss-an-explain', 'ss-ret-explain'].filter(id => document.querySelector(`[data-testid="${id}"]`)));
+    const ex = await page.evaluate(() => ['ss-tr-explain', 'ss-wd-explain', 'ss-ch-explain', 'ss-cp-explain', 'ss-earn-explain', 'ss-an-explain', 'ss-ret-explain']   /* v762: Choppiness's box replaced Back and forth's */.filter(id => document.querySelector(`[data-testid="${id}"]`)));
     ok(ex.length === 7, 'plain-words boxes: ' + ex.join(','));
     await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); ok(!(await page.$('[data-ss-def]')), 'definitions close again');
   }
@@ -202,10 +202,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(n3 >= 4 && fst.length && fst[0] < 1500, 'visible again: an immediate pull (' + n3 + ' requests, first after ' + fst[0] + ' ms: ' + fst.join(',') + ')');
     const t3 = Date.now(); await page.click('text=↻ Refresh');
     await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && R.filter(r => r.r252 != null).length > 300 && R.filter(r => r.yr).length > 200; }, null, { timeout: 180000 });
-    await sleep(3000);
-    const rq = req.filter(x => x.t >= t3);
-    const has = re => rq.some(x => re.test(x.u + ' ' + x.p));
+    // v764: the earnings loader reads SEC, Yahoo and then the cross-check one after another; on a slow database the cross-check came
+    // after the 3 s this waited, so wait (up to 30 s) until every source has been asked for again
+    const rq = () => req.filter(x => x.t >= t3);
+    const has = re => rq().some(x => re.test(x.u + ' ' + x.p));
     const SRC = { lists: /segmented_lists/, bars: /timeframe=1Day/, wd: /wholeday_recent2/, wdu: /wholeday_usual/, regime: /cached_regime_labels/, yahoo: /yahoo_ratings/, tipranks: /tipranks_cache/, sec: /cached_earnings/, xcheck: /earnings_crosscheck/, mu: /market_universe_full/, cal: /\/v2\/calendar/ };
+    for (let w = 0; w < 30 && Object.keys(SRC).some(k => !has(SRC[k])); w++) await sleep(1000);
     const missing = Object.keys(SRC).filter(k => !has(SRC[k])); ok(!missing.length, 'Refresh reads every source again' + (missing.length ? ' (not re-read: ' + missing.join(', ') + ')' : ''));
   }
   // ---------- I. Back ----------
