@@ -243,6 +243,13 @@ async function fetchPage(urlStr, attempts) {
 //   ok      = every requested page fetched cleanly
 //   partial = at least one page succeeded but a later page failed (data salvaged)
 //   failed  = the very first page failed (no usable data)
+// Nasdaq 23/5 (from Sun 6 Dec 2026): Polygon's intraday aggregates also hold the night session from 21:00 ET the evening
+// before. The chop measures were built on 4 am-8 pm ET, so bars outside ET hours 4-19 are dropped here (dates before 7 Dec
+// had none, so earlier scans are unchanged). The night bars still fill Polygon's pages, so the page cap is 4 (was 3).
+var _etHour235 = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false });
+function dayHoursOnly(bars) {
+  return (bars || []).filter(function (b) { var h = parseInt(_etHour235.format(new Date(b.t)), 10); if (h === 24) h = 0; return h >= 4 && h < 20; });
+}
 async function fetchAggs(POLYGON_KEY, ticker, mult, unit, start, end) {
   var url = 'https://api.polygon.io/v2/aggs/ticker/' + encodeURIComponent(ticker) +
     '/range/' + mult + '/' + unit + '/' + start + '/' + end +
@@ -258,20 +265,20 @@ async function fetchAggs(POLYGON_KEY, ticker, mult, unit, start, end) {
   // (the tail of a 5-day average), never today or the most recent sessions. Paginating
   // deeper on ultra-liquid names was taking minutes/ticker and stalling the scan.
   // (computeChop re-sorts each day ascending internally, so desc fetch order is safe.)
-  while (next && guard < 3) {
+  while (next && guard < 4) {
     var res = await fetchPage(next, 2);
     if (!res.ok) {
       // first page failed entirely → no data; otherwise salvage what we have
       return { bars: all, status: guard === 0 ? 'failed' : 'partial' };
     }
     var d = res.data;
-    if (Array.isArray(d.results)) all = all.concat(d.results);
+    if (Array.isArray(d.results)) all = all.concat(dayHoursOnly(d.results));
     pagesOk++;
     next = d.next_url ? d.next_url + '&apiKey=' + POLYGON_KEY : null;
     guard++;
   }
   // hit the page cap with more data remaining = partial (still usable)
-  var status = (next && guard >= 3) ? 'partial' : 'ok';
+  var status = (next && guard >= 4) ? 'partial' : 'ok';
   return { bars: all, status: status };
 }
 

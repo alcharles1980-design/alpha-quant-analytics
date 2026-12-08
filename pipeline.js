@@ -252,6 +252,14 @@ async function fetchHourlyTicks(ticker, date, hour) {
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
+// Nasdaq 23/5 (from Sun 6 Dec 2026): Polygon's intraday aggregates for a date also hold the night session from 21:00 ET the
+// evening before (none existed before 7 Dec). Every computation here was written for 4 am-8 pm ET, so the minute / second
+// reads keep ET hours 4-19, as the app does (app v765). Results for dates before 7 Dec are unchanged.
+var _etHour235 = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false });
+function dayHoursOnly(bars) {
+  return (bars || []).filter(function (b) { var h = parseInt(_etHour235.format(new Date(b.t)), 10); if (h === 24) h = 0; return h >= 4 && h < 20; });
+}
+
 // ── Feature Extraction (single hour) ─────────────────────
 function extractHourlyFeatures(trades, ticker, date, hour) {
   if (!trades.length) return null;
@@ -3050,7 +3058,7 @@ async function runScreener() {
       clearTimeout(fetchTimer);
       if (!r5.ok) { res.intraday_hurst = null; res.intraday_osc_ratio = null; res.intraday_reversal_rate = null; res.avg_vwap_crossings = null; res.avg_osc_pct = null; res.avg_osc_dollar = null; res.avg_up_osc_dollar = null; res.avg_up_osc_pct = null; res.avg_dn_osc_dollar = null; res.avg_dn_osc_pct = null; res.osc_per_day = null; res.session_metrics = null; res.hourly_atr_profile = null; res.hourly_swing_profile = null; res.hourly_close_high_profile = null; res.hourly_vol_regime = null; res.overlap_ratio = null; res.cycle_density = null; res.minute_swing_profile = null; continue; }
       var d5 = await r5.json();
-      var bars5 = d5.results || [];
+      var bars5 = dayHoursOnly(d5.results);
       if (bars5.length < 20) { res.intraday_hurst = null; res.intraday_osc_ratio = null; res.intraday_reversal_rate = null; res.avg_vwap_crossings = null; res.avg_osc_pct = null; res.avg_osc_dollar = null; res.avg_up_osc_dollar = null; res.avg_up_osc_pct = null; res.avg_dn_osc_dollar = null; res.avg_dn_osc_pct = null; res.osc_per_day = null; res.session_metrics = null; res.hourly_atr_profile = null; res.hourly_swing_profile = null; res.hourly_close_high_profile = null; res.hourly_vol_regime = null; res.overlap_ratio = null; res.cycle_density = null; res.minute_swing_profile = null; continue; }
 
       // Compute 1-min returns PER DAY (exclude overnight gaps)
@@ -3994,7 +4002,7 @@ async function runMFE() {
         var r = await fetch(nextUrl);
         if (!r.ok) { console.log('Polygon error for ' + ticker + ': ' + r.status); break; }
         var d = await r.json();
-        var batch = d.results || [];
+        var batch = dayHoursOnly(d.results);
         for (var bi = 0; bi < batch.length; bi++) bars.push(batch[bi]);
         if (d.next_url) { nextUrl = d.next_url + '&apiKey=' + POLYGON_KEY; } else break;
         if (pageNum > 25) break;
@@ -4224,7 +4232,7 @@ async function runExtendedVolume() {
           break;
         }
         var pageBody = await r.json();
-        if (pageBody.results && pageBody.results.length) allResults = allResults.concat(pageBody.results);
+        if (pageBody.results && pageBody.results.length) allResults = allResults.concat(dayHoursOnly(pageBody.results));
         pageUrl = pageBody.next_url ? (pageBody.next_url + '&apiKey=' + POLYGON_KEY) : null;
       }
       if (fetchErr) continue;
@@ -5194,7 +5202,7 @@ async function fetchMinuteBars(ticker, fromStr, toStr) {
     clearTimeout(timer);
     if (!r.ok) return { ok: false, status: r.status };
     var body = await r.json();
-    return { ok: true, results: body.results || [] };
+    return { ok: true, results: dayHoursOnly(body.results) };
   } catch (e) {
     clearTimeout(timer);
     return { ok: false, error: e.message };
