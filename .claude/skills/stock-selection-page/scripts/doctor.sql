@@ -10,6 +10,7 @@ want_rel(kind, name, anon_read) as (values
   ('table','public.tipranks_cache',true), ('table','public.cached_earnings',true), ('table','public.earnings_crosscheck',true),
   ('table','public.gamma_levels',true), ('table','public.gamma_meta',true), ('table','public.gamma_runs',true),
   ('table','public.chop_levels',true), ('table','public.chop_meta',true), ('table','public.chop_runs',true),
+  ('table','public.beta_returns',true), ('table','public.beta_meta',true),
   ('table','ops.market_calendar',false), ('table','ops.freshness_rules',false), ('table','ops.freshness_state',false),
   ('table','ops.tracked_fill_log',false), ('table','ops.app_config_history',false),
   ('table','public.workflow_dispatch_log',false), ('table','public.workflow_dispatch_status',false),
@@ -28,7 +29,7 @@ want_fn(name, anon_exec) as (values
   ('public.get_app_client_keys',true), ('public.set_app_client_key',true), ('public.adv_lists_publish',null), ('public.adv_lists_rows',null),
   ('public.wholeday_publish',null), ('public.wholeday_recent2',true), ('public.wholeday_usual',true), ('public.regime_labels_publish',true),
   ('public.mark_glance_tipranks_nocoverage',true), ('public.gamma_publish',null), ('public.gamma_read',true), ('public.chop_publish',null),
-  ('public.chop_read',true), ('public.data_freshness',true), ('ops.freshness_check',false), ('ops.last_slot',false),
+  ('public.chop_read',true), ('public.beta_publish',false), ('public.beta_read',true), ('ops.tracked_fill_beta',false), ('public.data_freshness',true), ('ops.freshness_check',false), ('ops.last_slot',false),
   ('ops.last_session',false), ('ops.gamma_slots',false), ('ops.gamma_dispatch',false), ('ops.chop_slots',false), ('ops.chop_dispatch',false),
   ('ops.tracked_fill',false), ('ops.stock_selector_names_check',false), ('ops.dispatch_workflow',false), ('ops.workflow_dispatch_check',false),
   ('ops.wholeday_usual_compute',false), ('ops.wholeday_usual_refresh',false), ('ops.app_config_validate',false),
@@ -41,7 +42,7 @@ fn as (
   left join pg_proc p on p.proname = split_part(w.name,'.',2) and p.pronamespace = split_part(w.name,'.',1)::regnamespace
   group by w.name, w.anon_exec),
 want_job(name) as (values ('wholeday-nightly'),('purge_wholeday_ranges'),('wholeday-usual-refresh'),('pipeline-earnings-edgar'),
-  ('earnings-crosscheck'),('freshness-check'),('tracked-fill'),('gamma-dispatch'),('chop-dispatch'),('cycles-weekly'),('cycles-nightly'),
+  ('earnings-crosscheck'),('freshness-check'),('tracked-fill'),('gamma-dispatch'),('chop-dispatch'),('purge_beta_returns'),('cycles-weekly'),('cycles-nightly'),
   ('pipeline-sector-refresh'),('pipeline-yahoo-ratings'),('pipeline-tipranks'),('workflow-dispatch-check')),
 job as (
   select w.name, j.jobid, j.active, j.schedule,

@@ -35,7 +35,7 @@ function expect(r) {
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', async r => { const q = r.request();
     if (/rpc\/chop_read\b/.test(q.url())) { if (process.env.CPREPLY) { reply = fs.readFileSync(process.env.CPREPLY, 'utf8'); return r.fulfill({ status: 200, contentType: 'application/json', body: reply }); }
       const resp = await r.fetch(); const b = await resp.text(); reply = b; return r.fulfill({ response: resp, body: b }); }
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read|beta_read)\b/.test(q.url())) return r.continue();
     writes++; return r.abort(); });
   await page.addInitScript(() => { try { ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} });
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
@@ -66,7 +66,7 @@ function expect(r) {
   ok(!cap.hk.some(k => /^(bf|sw\d|rbf)/.test(k)), 'no Back and forth column on screen');
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['cp20']), 'phone: folded to Choppiness (20 days) (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: the ' + STD.length + ' columns in order (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('cp20'); ok(cap.hk[i0 - 1] === 'wrch' && cap.hk[i0 + STD.length] === 'last', 'between Relative close → high and Last (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')'); }
+    const i0 = cap.hk.indexOf('cp20'); ok(cap.hk[i0 - 1] === 'wrch' && cap.hk[i0 + STD.length] === 'btprev', 'between Relative close → high and the Beta return group (v767) (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')'); }
   ok(cap.band.some(b => /^Choppiness \(8\)|^Chop \(8\)/.test(b)) && !cap.band.some(b => /Back and forth|B&F/.test(b)), 'fold headings: ' + cap.band.filter(b => /Chop|Back|B&F/.test(b)).join(' | '));
   if (!PHONE) {
     // date lines: the most common date among the rows, with "so far" / "latest session" on the current session

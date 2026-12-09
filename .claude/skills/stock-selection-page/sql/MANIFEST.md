@@ -33,6 +33,8 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 | 20 | `docs/sql/2026-12-07-choppiness-v762.sql` | `chop_levels` / `_meta` / `_runs`, `chop_publish`, `chop_read`, `ops.chop_slots`, `ops.chop_dispatch`, cron `chop-dispatch` |
 | 21 | `docs/sql/2026-12-07-choppiness-v762-freshness.sql` | `data_freshness` with the choppiness rule (the live version) |
 | 22 | `docs/sql/2026-12-07-tracked-fill-list-names.sql` | `ops.tracked_fill` (the live version) |
+| 23 | `docs/sql/2026-12-09-beta-return-v767.sql` | `beta_returns` / `beta_meta`, `beta_publish` (execute revoked from public/anon/authenticated), `beta_read`, cron `purge_beta_returns`; PART B: the `beta` freshness rule, `ops.tracked_fill_beta`, the `tracked-fill` cron command running both |
+| 24 | `docs/sql/2026-12-09-beta-return-v767-freshness.sql` | `data_freshness` with the Beta rule (the live version; revert = row 21's file) |
 
 After applying: `scripts/doctor.sql` must report every row `ok`. Its detail column carries each function's md5; `sql/live_md5.txt` holds
 the md5s of the live functions on 7 Dec 2026. On the original project a different md5 means the function changed since (find its file

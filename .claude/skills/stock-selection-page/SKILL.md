@@ -7,14 +7,14 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v764 (7 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v767 (9 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
 
 One table of ~306 US stocks and ETFs: the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
 $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
-**★ Shortlist** (any names). 189 columns in 16 chooser groups (14 of them fold up on the table); the built-in **Standard** view shows 113 of them, the user picks, orders,
+**★ Shortlist** (any names). 191 columns in 17 chooser groups (15 of them fold up on the table); the built-in **Standard** view shows 115 of them, the user picks, orders,
 renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover and in
 "What the columns on screen mean"). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
 again by itself when a newer copy is stored.
@@ -26,6 +26,7 @@ again by itself when a newer copy is stored.
 | $ volume (`vol`), Trades (`tc`) | 20/5/3-day averages, previous day, last session, relative | Alpaca daily bars (`split,spin-off`) + the live snapshot |
 | Close → next-day high (`ch`) | 20/5/3 days, previous day, last session, relative | `wholeday_ranges` |
 | Choppiness (`cp`) | 20/10/5/3 days, previous day, last session, current session, usual | `chop_levels` via rpc `chop_read` (lab code `choplab/`, job `chop.yml`) |
+| Beta return (`bt`) | previous day, last session (return after fees, cycles) | `beta_returns` via rpc `beta_read` (`cycles/beta_rank.py` in `cycles.yml`: the cycles bot simulator, 0.5% increment, 1.5% profit taker, $500 a level) |
 | Price range (`px`) | Last, From peak, 52w/6m/3m/20d/5d/3d/previous day/today high-low | daily bars + live |
 | Moving averages (`ma`) | 200/100/50/20/10/5/3-day | daily bars + live Last |
 | Returns (`ret`) | 12m/6m/3m/20d/10d/5d/3d, previous day, last session | daily bars + live |

@@ -17110,6 +17110,9 @@ function CompoundTrackerPage(p){
 //  - choppiness (v762, in place of Back and forth): chop_levels / chop_meta via rpc chop_read, written on trading days every 30 minutes from
 //    10:33 am ET to 33 minutes after the close by .github/workflows/chop.yml, which runs a verbatim copy of the research lab's choppiness
 //    code (choplab/: quant-research-lab engine/choppiness.py v1 at 657ba0c9, D-360; docs/CHOPPINESS.md there).
+//  - Beta return (v767): beta_returns / beta_meta via rpc beta_read, written each night with the cycles reports by .github/workflows/cycles.yml
+//    (cycles/beta_rank.py: the cycles bot simulator botsim.py, unchanged, with increment 0.5%, profit taker 1.5%, $500 a level, over each
+//    8 pm -> 8 pm ET bot day) and for a name just added by ops.tracked_fill_beta (cycles.yml mode=beta).
 //  - the whole day so far of the session in progress (v747, Whole-day current session true range): ssWdLive on this page, Alpaca 1-minute
 //    bars and the tape (SIP) with the night job's rule, every 30 s while visible, until the night job's row for that session is stored
 //    (wholeday/wholeday.py): each name's 4 am-8 pm ET high and low per finished session, a pre-market / after-hours price counted only
@@ -17146,7 +17149,7 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // since v738 the analyst columns are two groups, Yahoo consensus / ratings / buy / hold / sell / avg target / upside / lowest / highest target and the
 // same for TipRanks, with upside measured from Last; since v739 the returns are the Returns group, each ending at the Last session's
 // close); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Choppiness','Volatility regime','GEX & gamma','Options implied volatility','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Choppiness','Beta return','Volatility regime','GEX & gamma','Options implied volatility','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -17255,6 +17258,10 @@ var SS_COLS=[
   {k:'cpa10',h:'Choppiness across days (10 days)',g:'Choppiness',f:'cps',d:'The same across the last 10 finished sessions.'},
   {k:'cpa5',h:'Choppiness across days (5 days)',g:'Choppiness',f:'cps',d:'The same across the last 5 finished sessions.'},
   {k:'cpa3',h:'Choppiness across days (3 days)',g:'Choppiness',f:'cps',d:'The same across the last 3 finished sessions.'},
+  // v767: Beta return. The cycles bot simulator (cycles/botsim.py, unchanged) run with Albert's Beta settings (increment 0.5%, profit taker
+  // 1.5%, $500 a level) over each 8 pm -> 8 pm ET bot day, every name on the page, each night with the cycles reports (cycles/beta_rank.py).
+  {k:'btprev',h:'Previous day beta return',g:'Beta return',f:'btr',dk:'btPrevDate',d:'The same as Last session beta return for the bot day before it (its day and date are under the header): the return on top, the cycles under it.'},
+  {k:'btls',h:'Last session beta return',g:'Beta return',f:'btr',dk:'btLsDate',d:'What the cycles bot would have made over the last finished bot day (its day and date are under the header; a bot day runs from 8 pm ET the evening before to 8 pm ET, so during the trading day it is yesterday), starting fresh at 8 pm with the Beta settings: a buy level every 0.5% of price, both ways from the first price (whole cents), each lot sold 1.5% above its buy level, $500 bought at each level, never a sale below the buy price. On top: the return = profit from the completed cycles, after the $0.005 a share fee, ÷ the average capital in use over the 24 hours (the cycles bot’s definition). Under it: the number of cycles (a buy and its sale). Lots still open at 8 pm are not in the return: hover for how many, their cost and their gain or loss at the last price. Needs at least $250 in use on average. Overnight (since 7 Dec 2026 Blue Ocean 8-9 pm and the consolidated tape from 9 pm), pre-market, regular hours and after-hours all count, from 1-minute bars. Worked out each night with the cycles reports, about 9:15 pm ET (10:15 in summer).'},
   // v739: the Returns group. Every return ends at the Last session's close (the latest session: live while it trades, its official
   // close once it has closed) and starts at the close N sessions before it, so the 3-day return is the last 3 sessions compounded and
   // Last session return is the 1-session one. The after-hours and overnight move is in Change since close. Until v739 r5 ... r252 measured
@@ -17383,6 +17390,7 @@ var SS_FOLD=[
   {id:'wd',h:'Whole-day ATR',sh:'WD ATR',lead:'watr20',ks:['watr20','watr14','watr5','watr3','wtrprev','wtr','wcs','wrtr','watr20d','watr14d','watr5d','watr3d','wtrprevd','wtrd','wcsd']},   // v736; wcs v747
   {id:'ch',h:'Close → next-day high',sh:'C→H',lead:'wch20',ks:['wch20','wch5','wch3','wchprev','wch','wrch','wch20d','wch5d','wch3d','wchprevd','wchd']},   // v737
   {id:'cp',h:'Choppiness',sh:'Chop',lead:'cp20',ks:['cp20','cp10','cp5','cp3','cpprev','cpls','cpcs','cpu','cpa20','cpa10','cpa5','cpa3']},   // v762 (Back and forth until v761)
+  {id:'bt',h:'Beta return',sh:'Beta',lead:'btls',ks:['btprev','btls']},   // v767
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
   {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']},
   {id:'ret',h:'Returns',sh:'Returns',lead:'r252',ks:['r252','r126','r63','r20','r10','r5','r3','rprev','rls','r21','r84']},   // v739
@@ -17401,7 +17409,7 @@ function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.h
 // v753 (user, 1 Dec 2026): "the market cap should always be the first": Market cap right after Stock, then the Whole-day ATR group
 // (on a phone: Market cap, then Whole-day ATR20 with the group folded), then the $ volume group.
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','cp20','cp10','cp5','cp3','cpprev','cpls','cpcs','cpu','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxn','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3','ivn','ivsd','ivst','iv2','iv2sd','iv2st','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','cp20','cp10','cp5','cp3','cpprev','cpls','cpcs','cpu','btprev','btls','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxn','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3','ivn','ivsd','ivst','iv2','iv2sd','iv2st','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17416,6 +17424,7 @@ var SS_WD_EXPLAIN='On this page true range and ATR are measured on the whole day
 var SS_WU_MIN=60;   // v751: sessions of whole-day ranges the usual day needs (greyed under 252)
 var SS_CP_EXPLAIN='Choppiness says whether a stock moved in one direction or went back and forth, from the 13 half-hour bars of each regular session (9:30 am to 4 pm ET). Efficiency is how far the price got from the open to the close ÷ the distance it travelled half-hour by half-hour: 1 = a straight line, near 0 = a lot of movement that ended near the open. Overlap is the 13 half-hour ranges added up ÷ the day’s high − low: 1 = every half hour reached new prices; higher (up to 13) = the same prices crossed again and again. They are independent: a V-shaped day has low efficiency but low overlap, and overlap is the one that catches real back-and-forth. Every stock has its own normal level (liquid names: efficiency about 0.3, overlap about 3.2 to 3.4), so each figure is compared with the stock’s own previous 250 sessions, and the chop score = (overlap percentile + 100 − efficiency percentile) ÷ 2: 50 = a usual day for this stock, 65 or more choppier, 80 or more much choppier, 35 or less cleaner (more one-way), 20 or less much cleaner. The 20-, 10-, 5- and 3-day columns average the daily figures over the last finished sessions; the across-days columns (in Columns) measure the same thing from one day to the next. Today so far after k half-hours is compared with the first k half-hours of the previous 250 sessions, because overlap grows with the number of bars: the first figures come about 10:35 am ET. Half days (1 pm closes) are left out. A stock whose day spans only a cent or two (cash funds such as BIL and SGOV) is greyed: every half-hour touches the whole day’s range, so its figures measure one-cent ticks. These are the research lab’s figures (its choppiness skill, v1), worked out by this app every 30 minutes in the session. A description, not a forecast: the lab tested only yesterday’s efficiency and overlap as inputs to the next day’s range (a choppy day was followed by a wider range than its own range suggests); the windows, percentiles and scores are not tested forecasts, and earlier tests found a stock’s choppiness barely carries over.';
 // v762: chop score words and colours (the lab's _word: 80+ much choppier, 65+ choppier, 36-64 about usual, 35- cleaner, 20- much cleaner)
+var SS_BT_EXPLAIN='Beta return is a simulation of the cycles bot with fixed settings, run for every name on this page over each bot day (8 pm ET the evening before to 8 pm ET). It starts fresh at 8 pm with no lots: a buy level every 0.5% of price, both ways from the first price and rounded to whole cents; whenever the price falls to a free level the bot buys $500 there (fractional shares), and it sells that lot when the price rises 1.5% above the level, after which the level can buy again. It never sells below the buy price. The return counts only completed cycles (a buy and its sale), after the $0.005 a share fee, divided by the average capital tied up in lots over the 24 hours, the same definition as the cycles reports. A falling day can still show a good return while lots bought on the way down stay open at 8 pm with a paper loss: hover for the open lots, their cost and their gain or loss at the last price, and the most capital in use at once. Fills happen when the price touches a level or a target (after a pause of more than a minute, at the bar’s open if it opens beyond it), from 1-minute bars, so moves inside a minute are not seen. A description of each day, not a forecast.';
 var SS_CP_TICK=8;   // v763: a usual overlap at or above this = a tick-bound name (BIL, SGOV: 13; every other list name 4.3 or less)
 function ssCpWord(c){return c==null?'n/a':c>=80?'much choppier than usual':c>=65?'choppier than usual':c<=20?'much cleaner (more one-way) than usual':c<=35?'cleaner (more one-way) than usual':'about usual';}
 function ssCpCol(c){return c==null?C.txtDim:c>=80?C.red:c>=65?C.gold:c<=35?C.blue:C.txt;}
@@ -17822,7 +17831,7 @@ var SS_GX_WORD={positive:'Positive',negative:'Negative'};
 // the lab's caveats (gamma/schema.json "caveats"), shown with the two groups
 var SS_GX_EXPLAIN='Options gamma: when market makers (dealers) sell options they hedge by trading the stock, and how much they must trade for a 1% move is their gamma, worked out here from every option’s open interest and implied volatility (the research lab’s gamma engine, run by this app on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and 22 minutes after the close, for every name on this page). Positive gamma: their hedging sells rallies and buys dips, which tends to damp moves and hold the price near big strikes; negative: it goes with the move. The flip is the price where it changes sign. Gamma levels 1–3 are the strikes near the price with the most gamma, calls and puts together; call levels 1–3 and put levels 1–3 rank the same strikes on calls alone and on puts alone (call level 1 is the call wall, put level 1 the put wall), because under the dealer assumption the two push opposite ways: at a call strike their hedging works against the move (the price tends to slow or stick), at a put strike it goes with the move (a break can speed up). Added together, the bigger call gamma near the price tends to hide the put strikes, which is why they are shown apart. Two expiries are shown on their own: the nearest (0DTE when one expires today) and the one after it. Distances are measured from Last, the current price, so they move between runs. The caveats: dealer positioning is assumed (long calls, short puts), never observed, and if they were positioned the other way every state reverses; open interest is a day old, and options traded today (0DTE especially) are not in it; this is a description, not a tested signal (the lab’s forward test, EXP-0238, from 1 Dec 2026, is judged at 40 sessions; earlier gamma tests found nothing out of sample).';
 var SS_IV_EXPLAIN='Options implied volatility: how far the options price the stock to move by each of the two nearest expiries, shown with equal weight. Implied vol is the at-the-money implied volatility, a year’s worth. The 1 SD move is price × implied vol × √(time to the expiry): about 68% of outcomes fall inside if returns were normal. The straddle move is the at-the-money call + put price, what the market charges for the move, about 0.8 × the 1 SD move. Each gives a range, the price when computed minus to plus the move, to that expiry’s 4 pm close. A description of what the options price, not a forecast tested here.';
-function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
+function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP,BT){
   // v754: H === false = the daily bars could not be loaded, null = still loading: the cells say so (they used to say "Needs 200
   // finished sessions (0 so far)" and "No whole-day ranges for this name yet", as if the stock had no history)
   var hMiss=H===false?'The daily bars could not be loaded (↻ Refresh tries again)':(H==null?'Loading the daily bars…':null);
@@ -18089,6 +18098,26 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP){
     // v763: a name whose day spans a cent or two (cash funds: BIL, SGOV) has every half-hour touching the whole day's range (usual overlap
     // 13, the ceiling; the next highest on the lists is 4.3): its figures measure one-cent ticks. Greyed with a note, as Back and forth did (v740).
     row.cpTick=row.cpuO!=null&&row.cpuO>=SS_CP_TICK;if(row.cpTick)row.cpCtx+=' · this stock’s day usually spans a cent or two, so each half-hour touches most of the day’s range (usual overlap '+row.cpuO.toFixed(2)+'; liquid stocks 3.2 to 3.4): its efficiency and overlap measure one-cent ticks and its chop scores say little';}
+  // v767: Beta return. BT = {s: [the two newest stored bot days], g: {session: [sym, session, net, ret, cycles, profit, fees, exposure, peak,
+  // open_lots, open_cost, unreal, first, last, low, high, start_t, end_t, note, err, run_made, bars]}}, false when the read failed, null while
+  // it loads. Last session = the newest stored bot day, Previous day = the one before it (the same for every name).
+  var btMiss=BT===false?'Beta return could not be loaded (↻ Refresh tries again)':(BT==null?'Loading Beta return…':null);
+  [['btls',1],['btprev',0]].forEach(function(p){var k=p[0],d=BT&&BT.s?BT.s[p[1]]:null,a=d&&BT.g?BT.g[d]:null;
+    if(btMiss){row[k+'Note']=btMiss;return;}
+    if(!d){row[k+'Note']='No Beta return stored yet';return;}
+    var nb=function(i){return a[i]==null||!isFinite(+a[i])?null:+a[i];};
+    if(!a){row[k+'Note']='No Beta return for '+ssDay(d)+' for this name'+(base.extra?': a name just added gets it within about an hour':'');return;}
+    row[k==='btls'?'btLsDate':'btPrevDate']=d;
+    var bd='Bot day 8 pm '+ssDay(cxAddDays(d,-1)).split(' ')[0]+' → 8 pm '+ssDay(d)+' ET';
+    if(a[19]){row[k+'Note']=bd+': no Beta return: '+a[19];return;}
+    var net=nb(2),ret=nb(3),cyc=nb(4),prof=nb(5),fee=nb(6),expo=nb(7),pk=nb(8),ol=nb(9),oc=nb(10),ur=nb(11),f0=nb(12),l0=nb(13),lo=nb(14),hi=nb(15);
+    row[k]=net==null?null:net*100;row[k+'C']=cyc;
+    var tim=function(x){return x?String(x).slice(11,16):'?';};
+    row[k+'Note']=bd+' (1-minute bars '+tim(a[16])+' to '+tim(a[17])+'): '+cyc+' cycle'+(cyc===1?'':'s')+', profit '+ssPx(prof)+', fees '+ssPx(fee)+
+      '; average capital in use '+ssPx(expo)+' (most at once '+ssPx(pk)+')'+
+      (net==null?' · no return: less than $250 in use on average (the price seldom fell to a level)':' · return '+ssPc(ret*100,2)+' before fees, '+ssPc(net*100,2)+' after')+
+      (ol?' · '+ol+' lot'+(ol===1?'':'s')+' still open at 8 pm: cost '+ssPx(oc)+', '+(ur<0?'−'+ssPx(-ur):'+'+ssPx(ur))+' at the last price '+ssPx(l0):' · no lots open at 8 pm')+
+      ' · first price '+ssPx(f0)+', range '+ssPx(lo)+' to '+ssPx(hi)+(a[18]?' · '+a[18]:'')+' · Beta settings: a level every 0.5%, sold 1.5% above, $500 a level';});
   // v760: options gamma and implied moves of the two nearest expiries. GX = {meta, g: [sym, as_of, for_session, err, err_at, r] | null},
   // false when the read failed, null while it loads; r = the lab's summary_row (gamma/levels.py; keys as gamma/schema.json v3).
   // Distances from Last (live); the lab's own are from the price when computed (r.price).
@@ -18238,6 +18267,7 @@ function StockSelectionPage(p){
   var s35=useState(false),nmBusy=s35[0],setNmBusy=s35[1];
   var s36=useState(null),gam=s36[0],setGam=s36[1];              // v760: rpc gamma_read {meta, rows:{sym: [sym, as_of, for_session, err, err_at, r]}} | {err}
   var s37=useState(null),chp=s37[0],setChp=s37[1];              // v762: rpc chop_read {meta, rows:{sym: [sym, session, as_of, err, err_at, r]}} | {err}
+  var s38=useState(null),bt=s38[0],setBt=s38[1];                // v767: rpc beta_read {meta, s:[prev, last], rows:{sym:{session: arr}}} | {err}
   var barsMem=useRef(null);   // v757: the last finished load of the daily bars {sig, bySym, cache}: a name added or removed reads only what is new
   var wdlMem=useRef({}),wdlBusy=useRef(false),wdlIn=useRef({}),wdlStep=useRef(null);
   var reqRef=useRef(0);
@@ -18482,6 +18512,16 @@ function StockSelectionPage(p){
         setChp({meta:(x&&x.meta)||null,rows:m,n:Object.keys(m).length});setSt('chp','');try{window.__ssChp={meta:x&&x.meta,n:Object.keys(m).length};}catch(e0){}})
       .catch(function(ex){if(!dead){setChp({err:ex.message});setSt('chp','Choppiness could not be loaded ('+ex.message+'): the Choppiness columns are blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,endKey,poke.chop]);
+  // ---- v767: Beta return (beta_returns + beta_meta through rpc beta_read: one JSON value, the meta, the two newest bot days and one array
+  // per (name, day), ~0.2 MB). Written each night with the cycles reports (cycles.yml, 02:11 UTC Tue-Sat) and for a name just added by
+  // ops.tracked_fill_beta; read again when data_freshness reports a newer run. ----
+  useEffect(function(){var dead=false;
+    sbRpcRetry('beta_read',{},20000)
+      .then(function(x){if(dead)return;var m={};((x&&x.rows)||[]).forEach(function(a){(m[a[0]]=m[a[0]]||{})[a[1]]=a;});
+        var ss=(x&&x.sessions)||[];ss=ss.length===1?[null,ss[0]]:ss;
+        setBt({meta:(x&&x.meta)||null,s:ss,rows:m,n:Object.keys(m).length});setSt('bt','');try{window.__ssBt={meta:x&&x.meta,s:ss,n:Object.keys(m).length};}catch(e0){}})
+      .catch(function(ex){if(!dead){setBt({err:ex.message});setSt('bt','Beta return could not be loaded ('+ex.message+'): the Beta return columns are blank. ↻ Refresh tries again.');}});
+    return function(){dead=true;};},[reload,endKey,poke.beta]);
   // ---- v736: whole-day ranges (wholeday_ranges, written each night by the wholeday workflow): the last 22 sessions, one row per ticker
   // with arrays (rpc wholeday_recent, under the 1,000-row cap). v756: read again when data_freshness reports a newer stored session (the
   // check runs every 10 minutes while the page is visible), so the night's session appears without a reload. ----
@@ -18664,12 +18704,13 @@ function StockSelectionPage(p){
     if(k==='crosscheck')return earn&&earn.x?maxSec(Object.keys(earn.x).map(function(t){return earn.x[t].checked_at;})):null;
     if(k==='gamma')return gam&&gam.meta&&gam.meta.published_at?maxSec([gam.meta.published_at]):null;   // v760
     if(k==='choppiness')return chp&&chp.meta&&chp.meta.published_at?maxSec([chp.meta.published_at]):null;   // v762
+    if(k==='beta')return bt&&bt.meta&&bt.meta.published_at?maxSec([bt.meta.published_at]):null;   // v767
     return null;};
   var SS_DATE_VER={lists:1,wholeday:1,usual:1};
   // 1 = the stored copy is newer than the one on screen, 0 = the same (or the page has not loaded it yet), null = unknown
   var srvNewer=function(k){var r0=fresh&&fresh.rows&&fresh.rows[k];if(!r0||r0.ver==null)return null;var pv=pageVer(k);if(pv==null)return 0;
     return SS_DATE_VER[k]?(String(r0.ver)!==String(pv)?1:0):((+r0.ver)>(+pv)?1:0);};
-  var SS_RELOAD={lists:['lists'],shares:['shares'],wholeday:['wd'],usual:['wdu'],regime:['regime'],yahoo:['anl','earn'],tipranks:['anl'],earnings:['earn'],crosscheck:['earn'],gamma:['gamma'],choppiness:['chop']};
+  var SS_RELOAD={lists:['lists'],shares:['shares'],wholeday:['wd'],usual:['wdu'],regime:['regime'],yahoo:['anl','earn'],tipranks:['anl'],earnings:['earn'],crosscheck:['earn'],gamma:['gamma'],choppiness:['chop'],beta:['beta']};
   useEffect(function(){if(!fresh||!fresh.at)return;var R=fresh.rows||{},T=freshTried.current,ks={};
     var add=function(a){a.forEach(function(k){ks[k]=1;});};
     Object.keys(SS_RELOAD).forEach(function(src){var r0=R[src];if(!r0||r0.busy)return;
@@ -18677,7 +18718,7 @@ function StockSelectionPage(p){
     // a load this page could not do is tried again at each check
     if(lists&&lists.err)add(['lists']);if(hist===false||(hist&&hist.__fail&&Object.keys(hist.__fail).length))add(['bars']);if(mu&&mu.err)add(['shares']);
     if(wdm&&wdm.err)add(['wd']);if(wdu&&wdu.err)add(['wdu']);if(regm&&regm.err)add(['regime']);
-    if(anl&&anl.err)add(['anl']);if(earn&&earn.err)add(['earn']);if(calErr)add(['cal']);if(gam&&gam.err)add(['gamma']);if(chp&&chp.err)add(['chop']);
+    if(anl&&anl.err)add(['anl']);if(earn&&earn.err)add(['earn']);if(calErr)add(['cal']);if(gam&&gam.err)add(['gamma']);if(chp&&chp.err)add(['chop']);if(bt&&bt.err)add(['beta']);
     // the daily bars: the last finished session in the market calendar must be in them (a session is finished at 8 pm ET); read again
     // at once when a load finds it missing (the effect below), then at each check while it still is
     var bx=ssBarsExpected(cal,endKey);if(bx&&hist&&hist.__meta&&hist.__meta.lastD&&hist.__meta.lastD<bx&&T.bars===bx)add(['bars']);
@@ -18712,6 +18753,7 @@ function StockSelectionPage(p){
     srv('regime','Regime labels',regm&&regm.err,!!(regm&&regm.rows));
     srv('gamma','Options gamma',gam&&gam.err,!!(gam&&gam.rows));   // v760
     srv('choppiness','Choppiness',chp&&chp.err,!!(chp&&chp.rows));   // v762
+    srv('beta','Beta return',bt&&bt.err,!!(bt&&bt.rows));   // v767
     srv('yahoo','Yahoo analysts',anl&&anl.yErr?anl.err:null,!!(anl&&anl.y));
     srv('tipranks','TipRanks analysts',anl&&anl.tErr?anl.err:null,!!(anl&&anl.t));
     srv('earnings','SEC earnings',earn&&earn.err&&(!earn.e||earn.eErr)?earn.err:null,!!(earn&&earn.e));
@@ -18834,9 +18876,10 @@ function StockSelectionPage(p){
         earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,xErr:!!earn.xErr,now:nowE}:false):null,
         wdu?(wdu.err?false:(wdu.rows[tk]||{n:0})):null,   // v751: the 12-month usual day
         gam?(gam.err?false:{meta:gam.meta,g:gam.rows[tk]||null}):null,   // v760: options gamma and implied moves
-        chp?(chp.err?false:{meta:chp.meta,g:chp.rows[tk]||null}):null);});   // v762: choppiness
+        chp?(chp.err?false:{meta:chp.meta,g:chp.rows[tk]||null}):null,   // v762: choppiness
+        bt?(bt.err?false:{s:bt.s,g:bt.rows[tk]||{}}):null);});   // v767: Beta return
     try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu,gam,chp]);
+    return out;},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu,gam,chp,bt]);
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
@@ -18946,6 +18989,12 @@ function StockSelectionPage(p){
         var uTi='Usual day for this stock: median efficiency '+v.toFixed(2)+', median overlap '+(r0.cpuO==null?'–':r0.cpuO.toFixed(2))+' over its last '+r0.cpuN+' full sessions (a chop score of 50) · '+r0.cpCtx;
         return <td key={c.k} style={st} title={uTi}><div data-ss-cu={v+'|'+(r0.cpuO==null?'':r0.cpuO)} style={{color:C.txt,fontWeight:600}}>{v.toFixed(2)+' · '+(r0.cpuO==null?'–':r0.cpuO.toFixed(2))}</div>
           <div style={{fontSize:8.5,color:C.txtDim}}>{r0.cpuN+' sessions'}</div></td>;}
+      // v767: Beta return: the return after fees on top (green when above 0), the cycles under it
+      case 'btr':{var bC=r0[c.k+'C'],bTi=r0[c.k+'Note']||undefined;if(v==null&&bC==null){txt='–';st.title=bTi;break;}
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;var bOd=col.dk?r0[col.dk]:null;
+        return <td key={c.k} style={st} title={bTi}><div data-ss-bt={v==null?'':v} style={{color:v!=null&&v>0?C.accent:C.txtDim,fontWeight:600}}>{v==null?'–':ssPc(v,2)}
+          {bOd&&bOd!==DK[col.dk]?<span data-ss-od={bOd} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(bOd)}</span>:null}</div>
+          <div data-ss-btc={bC==null?'':bC} style={{fontSize:8.5,color:C.txtDim}}>{bC==null?'':bC+' cycle'+(bC===1?'':'s')}</div></td>;}
       case 'big':txt=ssBig(v);break;
       case 'cap':txt=ssCap(v);if(r0.mcapOld)st.opacity=0.55;st.title=r0.mcapNote;break;
       case 'int':txt=ssInt(v);break;
@@ -19057,7 +19106,7 @@ function StockSelectionPage(p){
   // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
   var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
   var counts={5:bandRows.length,6:otherShown.length,7:own.shortlist.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','names','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu','gam','chp'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg; v757: names
+  var statusLines=['lists','names','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu','gam','chp','bt'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg; v757: names
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
@@ -19217,6 +19266,7 @@ function StockSelectionPage(p){
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Options gamma and implied vol: '+(gam?(gam.err?'could not be loaded ('+gam.err+')':(gam.meta?'the research lab’s gamma code run by this app, '+ssGxWhen(gam.meta.made)+' for the session of '+ssDay(gam.meta.session)+' ('+gam.n+' names; quotes: '+(gam.meta.quotes||'–')+'; open interest of '+(gam.meta.oi_date?ssDay(gam.meta.oi_date):'–')+'), on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and after the close':'no run stored yet')):'loading')+'. '}
       {'Choppiness: '+(chp?(chp.err?'could not be loaded ('+chp.err+')':(chp.meta?'the research lab’s choppiness code (v1) run by this app, '+ssGxWhen(chp.meta.made)+' ('+chp.n+' names, '+((chp.meta.counts||{}).with_figures||0)+' with figures; regular-session half-hour bars from Alpaca, each stock against its own previous 250 sessions)':'no run stored yet')):'loading')+'. '}
+      {'Beta return: '+(bt?(bt.err?'could not be loaded ('+bt.err+')':(bt.meta?'the cycles bot simulator (a level every 0.5%, sold 1.5% above, $500 a level, 8 pm to 8 pm ET) run by this app '+ssGxWhen(bt.meta.made)+' for the bot days of '+(bt.s||[]).filter(Boolean).map(ssDay).join(' and ')+' ('+bt.n+' names)':'no run stored yet')):'loading')+'. '}
       {'Usual day for the × usual columns: '+(wdu?(wdu.err?'could not be loaded ('+wdu.err+')':'median whole-day true range of the last 252 finished sessions, for '+wdu.n+' names, to '+(wdu.last||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, since 7 Dec from 9 pm the evening before; a pre-market or after-hours price counts with 3 trades or $100k at or beyond it): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
       {'Earnings dates: '+(earn?(earn.err&&!earn.e?'could not be loaded ('+earn.err+')':(earn.err?'partly unavailable ('+earn.err+'); ':'')+'last report from SEC EDGAR 8-K filings (Item 2.02, read at 9:17 am and 6:17 pm ET on weekdays'+(function(){var cs=Object.keys(earn.e||{}).map(function(k){return earn.e[k].checked_at;}).filter(Boolean).sort();return cs.length?', last read '+ssEtClock(Date.parse(cs[cs.length-1]))+' ET':'';})()+'), checked against Yahoo; foreign filers and the next report from Yahoo’s calendar unless the company has announced the day'+(function(){if(earn.xErr)return '; the cross-check against Finnhub and company announcements could not be read';var xs=Object.keys(earn.x||{}).map(function(k){return earn.x[k].checked_at;}).filter(Boolean).sort();if(!xs.length)return '; the cross-check against Finnhub and company announcements has not run yet';var nA=Object.keys(allRows||{}).filter(function(k){return allRows[k].earnAlert;}).length;return '; cross-checked against Finnhub and the companies’ announcements on Mondays, Wednesdays and Fridays (last check '+ssEtClock(Date.parse(xs[xs.length-1]))+' ET; '+(nA?nA+(nA===1?' stock':' stocks')+' with a difference to look at':'no difference to look at')+')';})()):'loading')+'. '}
@@ -19234,6 +19284,8 @@ function StockSelectionPage(p){
           <b style={{color:C.gold}}>Close → next-day high, in plain words. </b>{SS_CH_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Choppiness';})&&<div data-testid="ss-cp-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Choppiness, in plain words. </b>{SS_CP_EXPLAIN}</div>}
+        {cols.some(function(c){return SS_BYK[c.k].g==='Beta return';})&&<div data-testid="ss-bt-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Beta return, in plain words. </b>{SS_BT_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Earnings dates';})&&<div data-testid="ss-earn-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Earnings dates, in plain words. </b>{SS_EARN_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='GEX & gamma';})&&<div data-testid="ss-gx-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>

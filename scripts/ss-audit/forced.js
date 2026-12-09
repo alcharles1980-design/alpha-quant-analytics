@@ -15,7 +15,7 @@ async function setup(o) {
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', async r => { const q = r.request(), u = q.url();
     S.sb.push({ u: u.replace(/^https:\/\/[^/]+/, ''), at: Date.now() });
     if (o.sb) { const h = await o.sb(r, u); if (h) return; }
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(u)) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read|beta_read)\b/.test(u)) return r.continue();
     S.blocked.push(q.method() + ' ' + u.slice(0, 100)); return r.abort(); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', async r => { const q = r.request(), p0 = q.headers()['x-alpaca-path'] || '';
     if (q.method() === 'OPTIONS') return r.continue();

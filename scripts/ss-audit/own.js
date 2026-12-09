@@ -36,7 +36,7 @@ async function open(ctx) {
     return r.abort(); });
   await page.route(SB + '/**', r => { const q = r.request();
     if (/stock_selector_names/.test(q.url())) return r.fallback();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read|beta_read)\b/.test(q.url())) return r.continue();
     log.blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   page.on('request', q => { if (!/alpaca-proxy/.test(q.url())) return; const p0 = q.headers()['x-alpaca-path'] || '';
     if (/timeframe=1Day/.test(p0)) log.bars.push(decodeURIComponent(p0)); if (/timeframe=1Min/.test(p0)) log.min1.push(decodeURIComponent(p0)); });

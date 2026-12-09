@@ -1,4 +1,4 @@
-# md5(pg_get_functiondef(oid)) of the live functions on 7 Dec 2026 (v764), as scripts/doctor.sql prints them in its detail column.
+# md5(pg_get_functiondef(oid)) of the live functions on 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), as scripts/doctor.sql prints them in its detail column.
 # A different md5 later means the function changed: find the change file in docs/sql/ (or write one from pg_get_functiondef).
 ops.app_config_validate          e82e858f4ffe3632c8a68c90034fad36
 ops.chop_dispatch                9fc2e12ba0007f14c53608e35119e989
@@ -19,7 +19,7 @@ public.adv_lists_publish         ef94a60ee577c7b72987d383271f7e2b
 public.adv_lists_rows            85709fba7d89a21f1d27ce8341db39b1
 public.chop_publish              3e49a2a836de1a8af5db163dd00a87c5
 public.chop_read                 5c347199cc7a79c7fc30a165f0baee91
-public.data_freshness            e916a85d85d01863dc1f6532a78ddc04
+public.data_freshness            15f87b8736b981a8f7a2e8c793d41b5e
 public.gamma_publish             bdb04f519fb07061d808e290d59f57a5
 public.gamma_read                2ac3c439b3b79cd867278554585b73d7
 public.get_app_client_keys       9c8743fef904f4a698f840b711e7e1fa
@@ -30,3 +30,6 @@ public.set_app_client_key        8c0e4786a8c8c905116d37bd2b54ede3
 public.wholeday_publish          ad644ebff11edfad6f1835bf560fdb36
 public.wholeday_recent2          a6d551369a51ca89f139c5e128ab1679
 public.wholeday_usual            d7c65218f52e0884f281d916e8d5c9dd
+public.beta_publish              ff43ab63f62e83649d5b096e3d8d3a5d
+public.beta_read                 cdcb49c4a84796664ef1fba2155ee983
+ops.tracked_fill_beta            b317b6ed78c92939388152c99205bcc4

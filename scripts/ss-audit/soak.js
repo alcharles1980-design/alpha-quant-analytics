@@ -15,7 +15,7 @@ const KIND = [['snap', /\/v2\/stocks\/snapshots/], ['trade', /trades\/latest/], 
     const k = (KIND.find(([, re]) => re.test(s)) || ['other'])[0]; req.push({ t: Date.now(), k }); });
   if (USE_DIST) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue(); return r.abort(); });
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read|beta_read)\b/.test(q.url())) return r.continue(); return r.abort(); });
   await page.addInitScript(() => { try { localStorage.setItem('ss_list', '5'); } catch (e) {} });
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
   await page.evaluate(() => { window.location.hash = '#stockselection'; });

@@ -14,7 +14,7 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
   page.on('pageerror', e => errs.push(String(e)));
   if (USE_DIST) await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read|beta_read)\b/.test(q.url())) return r.continue();
     blocked.push(q.method() + ' ' + q.url().slice(0, 100)); return r.abort(); });
   const own = { other: (process.env.OWN_OTHER || '').split(',').filter(Boolean), shortlist: (process.env.OWN_SHORT || '').split(',').filter(Boolean) };
   if (own.other.length || own.shortlist.length) await page.route('https://haeqzegdlwryvaecanrn.supabase.co/rest/v1/stock_selector_names**', r => {

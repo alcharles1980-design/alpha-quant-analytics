@@ -10,7 +10,7 @@ async function open(tag, before) {
   page.on('pageerror', e => errs.push(String(e)));
   await serveDist(page);
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read)\b/.test(q.url())) return r.continue(); return r.abort(); });
+    if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\/(get_app_client_keys|wholeday_recent2?|wholeday_usual|data_freshness|gamma_read|chop_read|beta_read)\b/.test(q.url())) return r.continue(); return r.abort(); });
   await page.route('https://alpaca-proxy.alcharles1980.workers.dev/**', async r => { const q = r.request(); const p0 = q.headers()['x-alpaca-path'] || '';
     if (q.method() === 'OPTIONS' || !/timeframe=1Day/.test(p0)) return r.continue();
     const resp = await r.fetch(); const body = await resp.body(); bars.push(p0.replace(/symbols=[^&]+/, 'symbols=…').slice(0, 120)); bytes.n += body.length;
