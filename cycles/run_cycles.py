@@ -6,6 +6,8 @@
   python3 run_cycles.py full                            weekly52 then nightly (the Friday-night run)
   python3 run_cycles.py backfill --day D1,D2,...        re-rank past sessions on the current lists and 52-week run, replacing their reports
   python3 run_cycles.py lists                           publish the latest lists on disk to adv_tier_lists (GitHub Actions only: OIDC)
+  python3 run_cycles.py beta [--day YYYY-MM-DD]         Beta return (beta_rank.py) for every Stock Selection name, the last two bot days,
+                                                       published to beta_returns (GitHub Actions only: OIDC); the nightly run does it too
 
 Environment: SUPABASE_URL + SUPABASE_KEY (the app's project; also used as the analyst source), POLYGON_API_KEY, ADV_KIT_DATA.
 Alpaca keys are read from the app (rpc get_app_client_keys, AQA's Algo Trader Plus account) into this process's environment only;
@@ -13,7 +15,10 @@ they are never printed or written anywhere. Reports are rendered by consist_repo
 in every list) and upserted into public.cached_cycles_reports (kind = day | roll5 | roll22 | w52), newest KEEP per kind kept.
 The weekly run also publishes the four lists to the app's adv_tier_lists (Edge Function adv-lists-publish, authenticated by this job's
 GitHub OIDC token), so public.segmented_lists and every page and report that reads it follow the weekly lists (AQA, 25 Nov 2026).
-Inverse ETFs are left out of the lists and of every report (exclusions.py)."""
+Inverse ETFs are left out of the lists and of every report (exclusions.py).
+Since 9 Dec 2026 (v767) the nightly run (and mode=beta on its own) also computes Beta return for Stock Selection: the cycles bot simulator,
+unchanged, with increment 0.5%, profit taker 1.5% and $500 a level over the 8 pm -> 8 pm ET bot day (beta_rank.py), published through the
+Edge Function beta-publish (this job's OIDC token, audience aqa-beta) and read back with the app's key."""
 import os, sys, glob, json, shutil, argparse, subprocess, datetime as dt
 import requests, pandas as pd
 
@@ -245,6 +250,52 @@ def publish_lists(snap, dry_run=False):
     return res
 
 
+BETA_ERR = None
+BETA_FN = 'beta-publish'                                    # Supabase Edge Function; checks this job's GitHub OIDC token
+BETA_AUD = 'aqa-beta'
+BETA_NUM = ['net', 'ret', 'cycles', 'profit', 'fees', 'exposure', 'peak', 'open_lots', 'open_cost', 'unreal', 'first_px', 'last_px', 'low_px', 'high_px']
+
+
+def beta_payload(meta, rows):
+    out = []
+    for r in rows:
+        x = dict(r)
+        for a, b in (('first', 'first_px'), ('last', 'last_px'), ('low', 'low_px'), ('high', 'high_px')):
+            if a in x: x[b] = x.pop(a)
+        out.append(x)
+    return dict(meta=meta, rows=out)
+
+
+def beta(day_arg=None):
+    """Beta return for every Stock Selection name, the last two finished bot days (ending on `day`), published and read back."""
+    import beta_rank as BR
+    day, prev, done = last_done(day_arg)
+    sessions = done[-2:]; names = BR.page_names()
+    status('running', f'Beta return {sessions[0]} and {sessions[1]}: {len(names)} names', 92)
+    meta, rows = BR.compute(sessions, names)
+    body = beta_payload(meta, rows); url = os.environ['SUPABASE_URL']
+    r = requests.post(f'{url}/functions/v1/{BETA_FN}', headers=dict(sb_headers(), **{'x-github-oidc': oidc_token(BETA_AUD)}), json=body, timeout=180)
+    if not r.ok: raise RuntimeError(f'beta-publish HTTP {r.status_code} {r.text[:300]}')
+    print('beta published:', r.text[:300], flush=True)
+    # read back with the app's key, by the writer's own rule: a row sent with an error keeps figures stored before for that day
+    g = requests.post(f'{url}/rest/v1/rpc/beta_read', headers=sb_headers(), data='{}', timeout=60); g.raise_for_status(); rb = g.json()
+    if rb.get('sessions') != sessions: raise RuntimeError(f'beta_read shows bot days {rb.get("sessions")}, not {sessions}')
+    got = {(a[0], a[1]): a for a in rb['rows']}; idx = {k: i for i, k in enumerate(['sym', 'session'] + BETA_NUM)}
+    bad = []
+    for x in body['rows']:
+        a = got.get((x['sym'], x['session']))
+        if a is None: bad.append(f'{x["sym"]} {x["session"]} missing'); continue
+        if x.get('err'):
+            if a[19] != x['err'] and a[4] is None: bad.append(f'{x["sym"]} {x["session"]} err')
+            continue
+        for k in BETA_NUM:
+            v, w = x.get(k), a[idx[k]]
+            if (v is None) != (w is None) or (v is not None and abs(float(v) - float(w)) > 1e-9 * max(1.0, abs(float(v)))): bad.append(f'{x["sym"]} {x["session"]} {k}'); break
+    if bad: raise RuntimeError(f'beta read-back: {len(bad)} rows differ: {", ".join(bad[:8])}')
+    print(f'beta read back: {len(body["rows"])} rows equal ({meta["counts"]["with_figures"]} with figures)', flush=True)
+    return meta
+
+
 def weekly52(end_week=None):
     global LIST_ERR
     import config as C
@@ -307,12 +358,16 @@ def nightly(day_arg=None, refresh=True, final=True):
             raise RuntimeError(f'roll{n} parquet for {day} has days {a.get("days")}')
         chat, out, m, weeks = render(RUN, kind, dict(df=Rr, kind='roll', start=a['days'][0], date=day, prev=a['prev'], n=n))
         publish(kind, chat, m, weeks, a['days'][0], day, dict(lists=list_returns(Rr, members_of(RUN))))
-    if final: status('complete', f'nightly {day}: day + rolling {"/".join(str(n) for n, _ in ROLLS)} sessions published '
-                       f'(lists {snap}, 52-week run {m["tag"]})', 100)
+    if final:
+        global BETA_ERR
+        try: beta(day)
+        except Exception as e: BETA_ERR = f'Beta return for {day} not published: {e}'; print(BETA_ERR, flush=True)
+        status('complete', f'nightly {day}: day + rolling {"/".join(str(n) for n, _ in ROLLS)} sessions published '
+                           f'(lists {snap}, 52-week run {m["tag"]})' + ('; Beta return FAILED' if BETA_ERR else '; Beta return published'), 100)
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['nightly', 'weekly52', 'full', 'backfill', 'lists'])
+    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['nightly', 'weekly52', 'full', 'backfill', 'lists', 'beta'])
     ap.add_argument('--day'); ap.add_argument('--end-week'); a = ap.parse_args()
     load_keys()
     import config as C
@@ -333,7 +388,11 @@ if __name__ == '__main__':
             status('running', f'publishing the lists of {snap}', 50)
             publish_lists(snap)
             status('complete', f'lists {snap} published to adv_tier_lists', 100)
+        if a.mode == 'beta':
+            bm = beta(a.day)
+            status('complete', f'Beta return published: {bm["sessions"][0]} and {bm["sessions"][1]}, {bm["counts"]["with_figures"]} of {bm["counts"]["rows"]} rows with figures', 100)
         if LIST_ERR: raise RuntimeError(LIST_ERR)
+        if BETA_ERR: raise RuntimeError(BETA_ERR)
     except Exception as e:
         status('error', f'{a.mode} failed: {e}', 0)
         raise

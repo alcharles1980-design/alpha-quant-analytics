@@ -13,11 +13,14 @@ name: Cycles Returns Lists
 # through the Edge Function adv-lists-publish, which accepts only this workflow's GitHub OIDC token (permissions: id-token: write).
 # mode=lists publishes the latest lists already built (from the run-state cache); mode=backfill re-ranks the sessions in `day`
 # (comma-separated) on the current lists. lists=skip builds the lists without publishing them.
+# Since 9 Dec 2026 (v767) the nightly run also computes Beta return for Stock Selection (cycles/beta_rank.py: the simulator with
+# increment 0.5%, profit taker 1.5%, $500 a level, the last two bot days, every page name) and publishes it through the Edge Function
+# beta-publish (the same OIDC token, audience aqa-beta); mode=beta does only that (started by ops.tracked_fill_beta for names just added).
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'nightly | weekly52 | full | lists | backfill'
+        description: 'nightly | weekly52 | full | lists | backfill | beta'
         required: false
         default: 'nightly'
       day:
@@ -31,7 +34,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write          # the OIDC token adv-lists-publish checks; nothing else uses it
+  id-token: write          # the OIDC token adv-lists-publish and beta-publish check; nothing else uses it
 
 concurrency:
   group: cycles

@@ -1,0 +1,146 @@
+"""Beta return (AQA, 8 Dec 2026, v767), for Stock Selection's "Beta return" group.
+
+Albert, 8 Dec 2026 23:32 ET: "add a new metric and simulation ... called beta return. Increment 0.50% and profit taker of 1.5 based on
+buying $500 per range". His choices (AskUserQuestion): on Stock Selection; the last session and the previous day; the cycles bot's own
+8 pm -> 8 pm ET day; each cell shows the return % and the cycles.
+
+The cycles bot simulator (botsim.py) is used UNCHANGED, run with the Beta settings below instead of the kit's base settings:
+  - increment 0.5% (percent, i.e. a geometric ladder: a level every 0.5% of price, both ways from the bot day's first price, rounded to
+    the whole cent; shape=None switches off the kit's whole-cent 'cents' shape, so the levels follow the live bot's percent rule);
+  - profit taker 1.5% (each lot sells at its level x 1.015, rounded to the cent);
+  - $500 bought at each level (fractional shares), never a sale below the buy price, no cap on open lots;
+  - fills when the price touches a level or target; after a pause of more than a minute a bar that opens beyond it fills at the open;
+  - the bot day: 20:00 ET the evening before -> 20:00 ET (1-minute SIP bars 04:00-20:00 + the night's bars from pull_boats.py:
+    Blue Ocean 20:00-04:00 before Mon 7 Dec 2026, Blue Ocean 20:00-20:59 and the consolidated tape 21:00-04:00 from then on);
+  - each bot day starts fresh (no lots carried in).
+Return = realised profit from completed cycles / time-weighted capital in use over the 24 hours (botsim.daily); fees $0.005 per share
+sold (Albert's standing round-trip cost) are shown separately and taken off in `net`. Needs at least $250 in use on average (half a
+lot, the kit's MINCAP rule) for a return. Lots still open at 20:00 are counted only in the hover (open lots, their cost and paper P&L).
+
+  python3 beta_rank.py DAY [DAY ...] [--names A,B,...]    compute and print (no publish); run_cycles.py beta publishes.
+"""
+import os, sys, json, time, datetime as dt, numpy as np, pandas as pd
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config as C, botsim as BS
+
+VERSION = 'beta v1 (8 Dec 2026): increment 0.5%, profit taker 1.5%, $500 a level, 8 pm-8 pm ET bot day, fresh start'
+LOT = 500.0
+BETA = dict(inc=0.5, inc_type='percent', pt=1.5, pt_type='percent', amount=LOT, quantity=None, shape=None)
+MINCAP = LOT / 2
+MINBARS = 10                                   # day_rank.py's rule: a bot day with fewer 1-minute bars is not simulated
+
+
+def page_names():
+    """Every name Stock Selection shows (view stock_selection_names: the four lists, Other, Shortlist), read with the app's key."""
+    import requests
+    url, k = os.environ['SUPABASE_URL'], os.environ['SUPABASE_KEY']
+    h = {'apikey': k, 'Authorization': f'Bearer {k}', 'Range-Unit': 'items'}
+    out, off = [], 0
+    while True:
+        r = requests.get(f'{url}/rest/v1/stock_selection_names', headers=dict(h, Range=f'{off}-{off + 999}'), params={'select': 'ticker'}, timeout=60)
+        r.raise_for_status(); page = r.json(); out += [x['ticker'] for x in page]
+        if len(page) < 1000: break
+        off += 1000
+    if len(out) < 100: raise RuntimeError(f'stock_selection_names returned only {len(out)} names')
+    return sorted(set(out))
+
+
+def peak_capital(cyc, opn):
+    """Most $ held in lots at the end of any minute of the bot day: +cost at each buy, -cost at each sale, summed per minute (inside a
+    minute the simulator's order of buys and sales is not kept, so the end of the minute is the finest well-defined point)."""
+    if not len(cyc) and not len(opn): return 0.0
+    t = np.r_[cyc.t0.values, cyc.t1.values, opn.t0.values].astype('datetime64[ns]')
+    d = np.r_[cyc.cost.values, -cyc.cost.values, opn.cost.values]
+    s = pd.Series(d).groupby(t).sum().sort_index()
+    return float(max(0.0, s.cumsum().max()))
+
+
+def bars_for(day, names):
+    """The bot day's 1-minute bars for these names: the session's SIP minutes + the night before it (pulled if missing)."""
+    import consist_report as CR
+    CR.ensure_minutes(names, [day]); CR.ensure_overnight(names, [day])
+    p = f'{C.M1}/{day}.parquet'
+    B = pd.read_parquet(p) if os.path.exists(p) else pd.DataFrame(columns=['sym', 't', 'o', 'h', 'l', 'c'])
+    B = B[B.sym.isin(names)][['sym', 't', 'o', 'h', 'l', 'c']]
+    return BS.add_overnight(B, [day]).sort_values(['sym', 't'])
+
+
+def split_today(names, day):
+    """Names whose share basis changed at this session (a split or reverse split took effect on `day`): {sym: rel}, rel = the share
+    factor before / on the day (old prices = new prices x rel; SNXX 1-for-8 on 8 Dec 2026: 0.125). Raw / split-adjusted daily closes, as
+    consist_report.split_factors."""
+    import scan_orig as S
+    from fractions import Fraction
+    d0 = pd.Timestamp(day).date(); a, b = S.utc(d0 - dt.timedelta(days=12), 4, 0), S.utc(d0 + dt.timedelta(days=1), 0, 0)
+    r = S.bars(names, '1Day', a, b, adj='raw'); q = S.bars(names, '1Day', a, b, adj='split')
+    if not len(r) or not len(q): return {}
+    for x in (r, q): x['date'] = x.t.dt.tz_convert('America/New_York').dt.date.astype(str)
+    m = r[['sym', 'date', 'c']].merge(q[['sym', 'date', 'c']], on=['sym', 'date'], suffixes=('_r', '_a')).sort_values(['sym', 'date'])
+    snap = lambda v: 1.0 if abs(v - 1) < 1e-3 else (float(Fraction(v).limit_denominator(10)) if v >= 1 else 1 / float(Fraction(1 / v).limit_denominator(10)))
+    out = {}
+    for s, g in m.groupby('sym'):
+        on, before = g[g.date == day], g[g.date < day]
+        if not len(on) or not len(before): continue
+        f_on, f_prev = snap(on.c_r.iloc[0] / on.c_a.iloc[0]), snap(before.c_r.iloc[-1] / before.c_a.iloc[-1])
+        if abs(f_prev / f_on - 1) > 1e-6: out[s] = f_prev / f_on
+    return out
+
+
+def run_day(day, names):
+    """One bot day for every name: a row per name, with figures or an err text that says why there are none."""
+    B = bars_for(day, names); s0, s1 = BS.win(day)
+    B = B[(B.t >= s0) & (B.t < s1)]
+    G = {s: g for s, g in B.groupby('sym')}
+    SPL = split_today(names, day); t4 = pd.Timestamp(day) + pd.Timedelta(hours=4)
+    rows = []
+    for s in names:
+        g = G.get(s)
+        if g is None or not len(g): rows.append(dict(sym=s, session=day, err='no 1-minute bars from Alpaca in this bot day')); continue
+        if len(g) < MINBARS: rows.append(dict(sym=s, session=day, err=f'only {len(g)} 1-minute bars in this bot day (needs {MINBARS})')); continue
+        g = g.reset_index(drop=True); note = None
+        if s in SPL:
+            rel = SPL[s]; kind = (f'1-for-{round(1 / rel):g} reverse split' if rel < 1 else f'{round(rel):g}-for-1 split')
+            note = f'a {kind} took effect on this session'
+            night, day_ = g[g.t < t4], g[g.t >= t4]
+            if len(night) and len(day_):
+                mn, p0 = float(night.c.median()), float(day_.o.iloc[0])
+                if abs(np.log(mn / (p0 * rel))) < abs(np.log(mn / p0)):    # the night traded on the old share basis: put it on the new one
+                    g = g.copy(); k = g.t < t4
+                    for c in 'ohlc': g.loc[k, c] = g.loc[k, c] / rel
+                    note += '; the night before traded on the old share basis and its prices are put on the new one'
+        cyc, opn, info = BS.run_stock(g[['t', 'o', 'h', 'l', 'c']], BETA)
+        D = BS.daily(cyc, opn, [day]).iloc[0]
+        last = float(g.c.iloc[-1]); exp = float(D.exposure)
+        ok = exp >= MINCAP
+        rows.append(dict(sym=s, session=day, ret=float(D.profit) / exp if ok else None, net=(float(D.profit) - float(D.fees)) / exp if ok else None,
+                         profit=round(float(D.profit), 4), fees=round(float(D.fees), 4), cycles=int(D.cycles), exposure=round(exp, 4),
+                         peak=round(peak_capital(cyc, opn), 4), open_lots=int(len(opn)), open_cost=round(float(opn.cost.sum()), 4),
+                         unreal=round(float((opn.qty * (last - opn.entry)).sum()), 4), first=float(g.o.iloc[0]), last=last,
+                         low=float(g.l.min()), high=float(g.h.max()), bars=int(len(g)), levels=int(info['levels']),
+                         start_t=pd.Timestamp(g.t.iloc[0]).strftime('%Y-%m-%dT%H:%M'), end_t=pd.Timestamp(g.t.iloc[-1]).strftime('%Y-%m-%dT%H:%M'),
+                         note=note))
+    return rows
+
+
+def compute(days, names):
+    t0 = time.time(); rows = []
+    for d in days:
+        r = run_day(d, names); rows += r
+        print(f'beta {d}: {sum(1 for x in r if "err" not in x)} of {len(names)} names simulated', flush=True)
+    meta = dict(made=pd.Timestamp.now(tz='UTC').isoformat(), sessions=list(days), version=VERSION,
+                settings=dict(inc_pct=0.5, pt_pct=1.5, lot_usd=LOT, fee_per_share=BS.FEE, min_capital=MINCAP, day='20:00 ET -> 20:00 ET'),
+                counts=dict(names=len(names), rows=len(rows), with_figures=sum(1 for x in rows if 'err' not in x)),
+                seconds=round(time.time() - t0, 1))
+    return meta, rows
+
+
+if __name__ == '__main__':
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    nm = [a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--names=')]
+    names = sorted(nm[0].split(',')) if nm else page_names()
+    meta, rows = compute(args, names)
+    out = os.environ.get('BETA_OUT')
+    if out: json.dump(dict(meta=meta, rows=rows), open(out, 'w'))
+    df = pd.DataFrame(rows)
+    print(json.dumps(meta, indent=1))
+    if len(df) and 'net' in df: print(df.sort_values('net', ascending=False).head(20).to_string())
