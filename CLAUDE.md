@@ -1946,6 +1946,19 @@ steps, best in hindsight · headers sort by profit taker". Headers sort by the p
   13 of 13; `reg.js 1280` against deployed v774 on replayed Alpaca data (735 replies, 0 misses): **40,004 cells identical, 0 different**,
   rows in the same order, summary identical; the only header differences are the 8 new columns and the only new group `po`.
   `unit.js` 62, `btunit.js` 35, `cppunit.js` 31, `gamma.js` 34, `wdmarks.js` 26, `wdnight.js` 16: all pass.
+- **Live**, deployed v775 (merge `26e5172`, live 05:33 ET; `version.json` hash `10d378613c51` = the tested build): `popage.js live` 23 of
+  23 at 1280 px, 19 of 19 at 390 px (2,336 cells; 166 edge cells after the 05:26 hourly run).
+- **Double-check after deploy** (Albert: "after completed double check everything"):
+  - The live page's `beta_read` reply against `beta_returns` read separately with the public key: the two newest bot days 584 of 584
+    rows (best, return, cycles, reason, capital; rounded as Postgres rounds: MU's capital is exactly $2,840.625), the 20-day history
+    5,840 of 5,840 name-days (5,643 with a best, 36 'u', 155 'z', 6 errors). The cells equal that reply (`popage.js`), so they equal the table.
+  - `betacheck.py SWEEP=1` on the **stored** 9 Dec rows (read from the table, not the local run): 291 of 292 name-days equal in all 10
+    fields and all 26 profit takers; DRAM differs by Alpaca's revision of its bars between the stored run and this pull (same cycles, same
+    best 1.9%, return 0.002 points apart), as before.
+  - `scripts/doctor.sql`: 93 of 94 ok; `cycles-weekly` has no run kept since 7 Dec (weekly, normal). The four v775 function bodies equal
+    `sql/live_md5.txt`.
+  - `prod-check.sh`: every RPC 200, all 18 sources current; 2 "unreadable" tables (`overnight_actives`, `aftermarket_actives`) read fine
+    when retried (an exact count of `overnight_actives` took 3.3 s, at the public key's 3 s limit): the checker's slow count, not v775.
 
 ### v774 — Stock Selection: the Beta return group says its settings when expanded; sorting by return % (Dec 10 2026)
 
