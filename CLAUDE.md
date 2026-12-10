@@ -1916,7 +1916,9 @@ have a plus sign with an expandable column to show."
 - `btpage.js` 14, `oepage.js` 23, `gxpage.js` 37, `unit.js` 62: all pass, with their definitions checks moved to the explainer.
 - `phone.js`: the explainer fits 320 and 390 px opened and with every group open; the only failures are the 4 known ones (chooser rename
   boxes 21 px, view-name box 23 px).
-- `ui.js` and `reg.js`: see below.
+- `ui.js` on the build: 231 checks, 0 failures (every column sorts right; the test view written and deleted). `reg.js 1280` against
+  deployed v769 on replayed Alpaca data (596 replies, 0 misses): 37,638 cells identical, 0 different; headers, order, groups and summary
+  identical: only the explainer differs.
 
 FULL SWEEP: app_v769 → app_v770, banner v770, package.json 7.7.0 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
