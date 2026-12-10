@@ -1913,9 +1913,11 @@ another cycles run is writing; a re-run dispatched by something else (ops.freshn
 - **Tested** in rolled-back blocks with made-up runs on 14-19 Dec: 12 paths (pinned nightly, recovery, three failures → gave up, the
   02:00-02:45 move, busy wait, a re-run started elsewhere, unknown inputs, not finished in 4 hours, a second failure while waiting, a
   failure before p_since): every action as expected, 5 GitHub dispatches and 13 pushes queued exactly where expected, nothing sent.
-  First live runs: nothing to do (no failure since it went live).
+  First live run (job 104, 03:31 ET): succeeded in 0.26 s, nothing to do (no failure since it went live).
 - **Backfill of 10 Dec** (run 48499651008, dispatched for v773): complete at 03:12 ET, 15 sessions (18 Nov to 9 Dec) re-ranked on the
-  current lists without the bond funds.
+  current lists without the bond funds. `cyclespage.js` on the live page afterwards (390 px): 50 reports, 25,860 rows, no excluded
+  fund shown; only the 5 stored 52-week reports still hold excluded funds (38 reports before), each hidden and named in the note.
+  The 52-week report is rebuilt on Sat 12 Dec.
 
 **Skill rule:** CLAUDE.md §4 step 10 (update `.claude/skills/stock-selection-page/` in full in the same pass, backend changes included).
 

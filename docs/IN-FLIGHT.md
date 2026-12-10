@@ -9,6 +9,13 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 10 2026 (v765-v773; the cycles failure check; the skill updated in full)
+
+v773 is live (bond funds out of the lists; CLAUDE.md §9 v773). The cycles failure check (`ops.cycles_failure_check`, job 104) is live
+(§9 OPS entry of 10 Dec). The stock-selection-page skill is current to both (§4 step 10: update it in full with every change).
+**To watch:** the first chop % "so far" run (10:33 ET, 10 Dec); the Saturday 12 Dec full cycles run (rebuilds the lists and the
+52-week report; a failure now alerts and re-runs). Nothing else in flight.
+
 ## Status: SHIPPED — Dec 7 2026 (v764 audit fixes; the stock-selection-page skill)
 
 v764 (CLAUDE.md §9 v764): blank cells say why (Yahoo consensus where Yahoo sends no label, a young listing's 20-session columns, Days in
