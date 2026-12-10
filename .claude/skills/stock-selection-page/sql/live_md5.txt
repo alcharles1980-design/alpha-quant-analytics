@@ -1,4 +1,4 @@
-# md5(pg_get_functiondef(oid)) of the live functions, as scripts/doctor.sql prints them in its detail column: written 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), checked unchanged 9 Dec 2026 (v769); v771 (10 Dec 2026): beta_read, data_freshness, ops.tracked_fill_beta changed, beta_live_publish, ops.beta_live_day, ops.beta_live_dispatch added; v773 (10 Dec 2026): ops.stock_selector_names_check (bond funds refused); 10 Dec 2026 03:2x ET: all recomputed with scripts/doctor.sql, every one below matched, ops.cycles_failure_check and ops.cycles_run_inputs added (the cycles failure check, MANIFEST 30).
+# md5(pg_get_functiondef(oid)) of the live functions, as scripts/doctor.sql prints them in its detail column: written 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), checked unchanged 9 Dec 2026 (v769); v771 (10 Dec 2026): beta_read, data_freshness, ops.tracked_fill_beta changed, beta_live_publish, ops.beta_live_day, ops.beta_live_dispatch added; v773 (10 Dec 2026): ops.stock_selector_names_check (bond funds refused); 10 Dec 2026 03:2x ET: all recomputed with scripts/doctor.sql, every one below matched, ops.cycles_failure_check and ops.cycles_run_inputs added (the cycles failure check, MANIFEST 30); v775 (10 Dec 2026): beta_publish, beta_live_publish, beta_read changed, beta_sweep_bad added (the optimal profit taker sweep, MANIFEST 31).
 # A different md5 later means the function changed: find the change file in docs/sql/ (or write one from pg_get_functiondef).
 ops.app_config_validate          e82e858f4ffe3632c8a68c90034fad36
 ops.chop_dispatch                9fc2e12ba0007f14c53608e35119e989
@@ -30,9 +30,10 @@ public.set_app_client_key        8c0e4786a8c8c905116d37bd2b54ede3
 public.wholeday_publish          ad644ebff11edfad6f1835bf560fdb36
 public.wholeday_recent2          a6d551369a51ca89f139c5e128ab1679
 public.wholeday_usual            d7c65218f52e0884f281d916e8d5c9dd
-public.beta_publish              ff43ab63f62e83649d5b096e3d8d3a5d
-public.beta_read                 7409dd732296d7dfbc782e52cf7300a6
-public.beta_live_publish         6653cfe684e977689f149acf808e4c0d
+public.beta_publish              1bc215bbb26685f6a80ad7e8f4995f93
+public.beta_read                 16a6fc08fe78415f9c201cab0b28128c
+public.beta_live_publish         90490c901c6ad1f4d2d91362878e94c7
+public.beta_sweep_bad            fb88674e8bbdb392b960de00f7a80986
 ops.beta_live_day                35a6598e3977f40551440a5c3dfd16bd
 ops.beta_live_dispatch           2b108cc44134aaf161f699b1069832fa
 ops.tracked_fill_beta            091abaa0b19a18da8b3688d46e317746

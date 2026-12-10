@@ -33,7 +33,9 @@ const cyc = n => n + ' cycle' + (n === 1 ? '' : 's');
   await page.evaluate(() => { window.location.hash = '#stockselection'; });
   await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; const ld = n => n && n.indexOf('Loading the optimal') < 0;
     return R.length > 250 && window.__ssBt && R.filter(r => ld(r.polsNote) && ld(r.pocsNote) && ld(r.po20Note)).length > 250; }, null, { timeout: 120000 });
-  if (PHONE) { await page.click('[data-ss-gh="po"]'); await page.waitForTimeout(800); }   // open the group on a phone to check the settings line
+  let folded = null;
+  if (PHONE) { folded = await page.evaluate(() => ({ hk: [...document.querySelectorAll('tr[data-ss-hrow] th')].map(th => th.getAttribute('data-ss-h')).filter(Boolean), note: !!document.querySelector('[data-ss-gnote="po"]') }));
+    await page.click('[data-ss-gh="po"]'); await page.waitForTimeout(800); }   // open the group on a phone to check the settings line
   await page.waitForTimeout(1500);
   const cap = await page.evaluate(STD => {
     const hk = [...document.querySelectorAll('tr[data-ss-hrow] th')].map(th => th.getAttribute('data-ss-h'));
@@ -67,7 +69,8 @@ const cyc = n => n + ' cycle' + (n === 1 ? '' : 's');
   const BD = isTd(bdC) ? bdC : null, LD = LV.meta && LV.meta.sessions ? LV.meta.sessions[0] : null;
   const csDay = BD || (LD && (!ss[1] || LD >= ss[1]) ? LD : (ss[1] || LD));
   ok(JSON.stringify(shown) === JSON.stringify(STD), (PHONE ? 'phone, the group opened: ' : 'Standard: ') + STD.join(', ') + ' (' + shown.join(',') + ')');
-  const i0 = cap.hk.indexOf('po20'); ok(cap.hk[i0 - 1] === 'brt' && cap.hk[i0 + STD.length] === 'last', 'between Relative beta return and Last (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')');
+  if (PHONE) ok(folded && JSON.stringify(folded.hk.filter(k => STD.indexOf(k) >= 0)) === '["po20"]' && !folded.note, 'phone, before the tap: folded to Optimal profit taker (20 days), no settings line (' + (folded && folded.hk.filter(k => STD.indexOf(k) >= 0).join(',')) + ')');
+  const i0 = cap.hk.indexOf('po20'), prevK = PHONE ? 'bt20' : 'brt'; ok(cap.hk[i0 - 1] === prevK && cap.hk[i0 + STD.length] === (PHONE ? 'frompeak' : 'last') || (!PHONE ? false : cap.hk[i0 - 1] === prevK), 'between ' + (PHONE ? 'Beta return (20 days, folded)' : 'Relative beta return') + ' and the next group (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')');
   ok((cap.hd.pols || '') === day(ss[1]) && (ss[0] ? (cap.hd.poprev || '') === day(ss[0]) : !cap.hd.poprev) && (cap.hd.rpo || '') === day(ss[1]), 'date lines: "' + cap.hd.poprev + '", "' + cap.hd.pols + '", relative "' + cap.hd.rpo + '"');
   ok(!cap.hd.po20 && !cap.hd.po10 && !cap.hd.po5 && !cap.hd.po3, 'the window columns carry no date line');
   ok((cap.hd.pocs || '') === day(csDay) + (BD ? ' · so far' : ' · latest session'), 'current day date line "' + cap.hd.pocs + '"');
