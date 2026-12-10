@@ -1918,9 +1918,18 @@ SQL, reasons and checks: `docs/sql/2026-12-10-load-cuts.sql`; revert beside it.
   recompute or extra baseline rebuild ran. A rolled-back test of fillfactor 70 without `idx_am_actives_date_trades` made 46% of updates
   HOT and cut WAL 29%: small against the host's disk traffic, not applied. Lesson: buffer touches of pages already in memory are not
   what makes this instance swap; judge memory load by distinct pages and process memory (§10).
+- **AI Predictor rebuilt, same picks** (Albert, 18:21 ET: "Option 1"; `docs/sql/2026-12-10-shortlist-signal-lateral.sql`, revert
+  beside it). `shortlist_signal` (the ★ tab and the 9:15 / 9:25 snapshots through `predictor_snapshot_take`) re-ranked 60 days of
+  `signal_rth_bars` once per candidate (the 20-session RTH average CTE sat inside a nested loop: 162 x, 4,092,251 buffers, 9.5 s).
+  Now a lateral lookup of each candidate's last 20 sessions by the `(ticker, trade_date)` key: 6,298 buffers, 21 ms warm. Output
+  identical (every column, same order) to a materialized copy of the old body on all 22 chain dates since 10 Nov and to the live old
+  function on 10 Dec and Mon 7 Dec; public API 200, 60 rows. Its live record (95 days, 9:15 snapshot): top 5 at 1.2x their usual
+  regular-session trades or more on 88% of days, median 2.1x (ranks 16-20: 1.2x). Lesson (§5.6): a CTE with a window function
+  joined to a small outer set can be re-run per outer row; read EXPLAIN's `loops=`.
 - Checked: 67 jobs, 65 active; the new schedules in `cron.job`; job 105's deletes planned with EXPLAIN; the cache row in the new key
   format. **To check:** the first overnight run on v9 (20:00 ET 10 Dec) writes as before and the `market_universe_full` paging calls in
-  `pg_stat_statements` stop growing; pre-market at 04:00 ET recomputes the list once, then reads the cache.
+  `pg_stat_statements` stop growing; pre-market at 04:00 ET recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor
+  snapshots (jobs 44, 45) take well under a second.
 
 ### v776 — Narrow Range Screener, Band Prediction and Evening Swing Screen removed, with all their data (Dec 10 2026)
 
