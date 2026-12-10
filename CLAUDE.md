@@ -1748,8 +1748,7 @@ jobs (`where isodow between 1 and 5 and ET hour between 4 and 19`); jobs 19 (17:
 Grail page shows a price as live only if stamped within 2 h, so from ~22:00 ET to 04:00 ET it reads "as of 20:02" (amber), which is true.
 
 **Already DST-safe, deliberately untouched:** `overnight-level-scan` (gates on the ET hour; cron
-`*/2 0-9`), the `nvda-switch-*` jobs (dual UTC hours by design; the function checks New York time and
-records each event once per session), `data_integrity_check` / `session_pace_ratio` /
+`*/2 0-9`), the `nvda-switch-*` jobs (retired 10 Dec 2026; see the OPS entry of that date), `data_integrity_check` / `session_pace_ratio` /
 `shortlist_signal` / `hidden_levels_view` (all read the ET clock), `chop-price-refresh` (ET date), and
 `regime-classify` (02:00 UTC, after the close in both seasons).
 
@@ -1891,6 +1890,23 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### OPS — NVDA 200/20 switch alerts retired, all their data deleted (Dec 10 2026; no app version)
+
+**User request** (Thu 10 Dec, 17:30 ET), after asking what the NVDA switch jobs were: "No dont need it - cancel it and delete all its
+data". The system (built 25 Oct 2026; code in the research lab, `owner_tests/nvda_alerts/`) sent Telegram alerts for the NVDA 200/20
+switch rule; alerts only, no orders. Removed (SQL record: `docs/sql/2026-12-10-nvda-switch-retired.sql`):
+- pg_cron jobs 57-60 (`nvda-switch-plan`, `-preview`, `-decision`, `-close`) and their run log;
+- tables `nvda_switch_events`, `nvda_switch_daily`, `nvda_switch_state` (dropped; nothing else read them, no views, no keys);
+- `app_config` keys `nvda_switch_token`, `telegram_bot_token`, `telegram_chat_id` (only the NVDA function read them; the lab's Buy
+  the Close, CORS and momentum alerts read their own Telegram copies from `claude_vault`, untouched) and their rows in
+  `ops.app_config_history`;
+- the seven paused Claude scheduled tasks "NVDA 200/20 alert ..." (paused since 26 Oct);
+- Edge Function `nvda-switch` replaced by a stub that answers 410 and does nothing (version 4; the connector cannot delete a
+  function: delete it in the Supabase dashboard if wanted).
+Checked after: 0 jobs, tables, keys, key-history rows or run-log rows left; the function answers 410. Left: the Claude dashboard
+"NVDA 200/20 Switch" (it read the dropped tables) until Albert decides; `ops.app_config_validate` still lists a format rule for
+`nvda_switch_token` (harmless).
 
 ### v775 — Stock Selection: Optimal profit taker, the best profit taker in hindsight for each bot day (Dec 10 2026)
 
@@ -8531,7 +8547,7 @@ xargs -0` worked.)*
 Everything running without anyone present. **Re-verify with `./scripts/prod-check.sh` plus the cron
 query below; do not trust this list on its own.**
 
-**75 pg_cron jobs active, 77 in all (counted 10 Dec 2026 03:20 ET; job 40 `alert-dispatcher` and job 51 `overnight-level-scan` paused) (Dec 10 2026: job 104 `cycles-failure-check` added (a failed cycles run alerts and is re-run), job 103 `beta-live-dispatch` added for v771; Dec 9 2026: `purge_beta_returns` added for v767, `tracked-fill` also runs `ops.tracked_fill_beta`; Dec 7 2026: job 101 `chop-dispatch` added for v762; Dec 3 2026: job 100 `purge_signal_rth_bars` added, job 40 `alert-dispatcher` paused, job 54 `db-watchdog` every 5 minutes; Dec 2 2026: job 99 `gamma-dispatch` added for v760, job `tracked-fill` for v757, job 97 `freshness-check` for v756; Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
+**71 pg_cron jobs active, 73 in all (counted 10 Dec 2026 17:40 ET, after the NVDA switch jobs 57-60 were removed; job 40 `alert-dispatcher` and job 51 `overnight-level-scan` paused) (Dec 10 2026: job 104 `cycles-failure-check` added (a failed cycles run alerts and is re-run), job 103 `beta-live-dispatch` added for v771; Dec 9 2026: `purge_beta_returns` added for v767, `tracked-fill` also runs `ops.tracked_fill_beta`; Dec 7 2026: job 101 `chop-dispatch` added for v762; Dec 3 2026: job 100 `purge_signal_rth_bars` added, job 40 `alert-dispatcher` paused, job 54 `db-watchdog` every 5 minutes; Dec 2 2026: job 99 `gamma-dispatch` added for v760, job `tracked-fill` for v757, job 97 `freshness-check` for v756; Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
 and `cycles-weekly` were added for v700; 61 after
 job 88 `purge_hidden_levels` on Oct 31; 60 after removing `pipeline-nightly-onon` on Oct 29; 44 on
 Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in §8y. The ones most often relevant:
