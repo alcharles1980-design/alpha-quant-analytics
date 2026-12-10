@@ -267,6 +267,12 @@ Ask for a **fresh short-lived PAT** and tell the user to revoke it after the ses
 9. **Promote any durable lesson out of §9 and into §5.** If the entry contains
    something that will apply again — a trap, a wrong instrument, an API quirk, a
    verification technique — it belongs in §5 with a one-line pointer left in §9.
+10. **Stock Selection page: update its skill IN FULL in the same pass** (Albert, 10 Dec 2026: "update the skill for this page
+   entirely every time you do an update"). `.claude/skills/stock-selection-page/`: SKILL.md (version, counts, history, rules),
+   every `references/*.md` the change touches (architecture line ranges and counts, columns via `node scripts/catalog.mjs >
+   references/columns.md`, data sources, backend objects and cron jobs, rebuild steps, checks), `sql/MANIFEST.md` (new SQL files in
+   order), `sql/live_md5.txt` (recomputed for every function listed) and `scripts/doctor.sql` (new objects and jobs). Applies to backend
+   changes behind the page too (lists, jobs, Edge Functions, cron), not only app versions.
 
 > **Step 8 is not paperwork — it is the step that failed.** v644, v645 and v651
 > all shipped correctly, were verified, and had **zero mentions** in this document
@@ -1647,6 +1653,7 @@ order by l.id desc limit 20;      -- every row should reach 204 within 10 minute
 | `wholeday-nightly` | 01:23 Tue–Sat | `wholeday.yml` (v736): whole-day ranges for the list names; v740 adds the 5-minute path and swing counts; v751 keeps 260 sessions (12 months; path only for the last 25) with each row's previous close `pc` | ~3 min a night (+~1 min reading what is stored); the 12-month backfill 34 min (86,732 rows, 115,752 Alpaca requests); DB load = one ~340-row upsert | after the extended session ends at 20:00 ET in both seasons; minute 23 is free at 01 UTC |
 | `wholeday-usual-refresh` | 01:53, 04:53 daily | **not a GitHub workflow**: `select ops.wholeday_usual_refresh()` (v751): each list name's 12-month usual day (median whole-day true range of its last 252 sessions) into `wholeday_usual_cache`, which rpc `wholeday_usual` reads | ~1 s; DB load = one ~340-row upsert | 30 min after the 01:23 dispatch (the run takes ~4 min), before the 02:2x freeze window; 04:53 as a catch-all; minute 53 is clear of the */2 */3 */5 */10 jobs |
 | `purge_beta_returns` | 03:51 daily | **not a GitHub workflow** (v767): keeps the 60 newest bot days of `beta_returns`, raises if more remain. Beta return itself is computed inside `cycles-nightly` (02:11 UTC Tue-Sat) and by `cycles.yml` mode=beta from `ops.tracked_fill_beta`; `mode=beta` with `day` = `D1,D2,...` re-runs stored bot days (v769, after a settings change) | < 1 s | minute 51 at 03 UTC is clear of the */2 */3 */5 */10 jobs and the other 03:xx cleanups |
+| `cycles-failure-check` (job 104) | :01, :16, :31, :46 every hour | **not a GitHub workflow** (10 Dec 2026): `select count(*) from ops.cycles_failure_check()`: every `cycles.yml` run (pipeline_status mode `cycles`) that ended in `error` gets a phone push ("AQA cycles run failed (<mode> <day>)") and integrity_log WARN 'cycles run failed', and is re-run with the inputs it was dispatched with (`workflow_dispatch_log`; a nightly without a day is pinned to the session it was ranking) 15 minutes later: never 02:00-02:45 UTC (moved to 02:45), never while another cycles run is writing (+10 min), and a cycles.yml dispatch of the same mode after the failure by anything else (ops.freshness_check, a person) counts as the re-run. Recovered: a push. Failed again: one more re-run 60 minutes later; after 2 re-runs an urgent push and FAIL, nothing more. A re-run not finished in 4 hours: urgent. Unknown inputs (a backfill without days): urgent, left for a person. State: `ops.cycles_retry_log` (insert only), view `ops.cycles_retry`, `ops.cycles_retry_seen`; `ops.cycles_failure_check(now(), false)` reports what it would do | ~0.05 s; writes nothing while no run has failed | minutes 1/16/31/46 are clear of the */3 */5 */10 jobs, freshness-check (4/19/34/49) and tracked-fill (13/28/43/58) |
 | `beta-live-dispatch` (job 103) | :26 every hour | **dispatches `beta-live.yml`** (v771) through `select ops.beta_live_dispatch()`: the Beta return of the bot day in progress so far (`cycles/beta_live.py`) for every page name into `beta_live` / `beta_live_meta` (Edge Function `beta-publish`, live); nothing while no bot day is in progress (`ops.beta_live_day`: Friday 8 pm to Sunday 8 pm ET, holidays); `ops.beta_live_dispatch(t, false)` reports what it would do | ~50 s on GitHub (bars of the bot day so far, 306 names); DB load = one ~150 KB upsert | minute 26 is clear of the */2 */3 */5 */10 jobs, the :13 / :28 catch-up and the gamma / chop minutes; the 02:26 UTC run falls in the freeze window but is light |
 | `pipeline-earnings-edgar` | 13:17 / 14:17 and 22:17 / 23:17 Mon–Fri, ET-guarded to 9:17 and 18:17 ET | `pipeline.yml` mode earnings-edgar (v748): the newest SEC 8-K with Item 2.02 per list stock → `cached_earnings` | ~1 min (255 names, ~260 SEC requests); DB load = one 255-row upsert | 9:17 ET catches the before-the-open 8-Ks and those accepted after 5:30 pm the evening before (published at 6 am); 18:17 ET the after-the-close ones accepted up to 5:30 pm |
 | `earnings-crosscheck` (job 95) | 16:47 Mon, Wed, Fri | **not a GitHub workflow**: `net.http_post` to the Edge Function `earnings-crosscheck` (v749), header `x-dispatch-secret` read from `app_config` in SQL: Finnhub and the companies' announcements against the page's earnings dates → `earnings_crosscheck` | ~45 s (~60 Finnhub calls, ~50 news requests); DB load = one 255-row upsert | 11:47 am EST / 12:47 pm EDT: after the 9:17 ET EDGAR run and the 15:40 UTC Yahoo run in both seasons; light, so sharing the hour with the TipRanks sync is fine; minute 47 is clear of the `*/3`, `*/5` jobs and nvda-switch (46, 48) |
@@ -1884,6 +1891,33 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### OPS — a failed cycles run alerts and is re-run by itself; the Stock Selection skill is updated with every change (Dec 10 2026; no app version)
+
+**User requests** (Thu 10 Dec, 03:04-03:05 ET): "make sure you update the skill for this page entirely every time you do an update. Go
+ahead and do that now" and "when a cycle run fails, I want you to alert, but also schedule a follow-up to run it again".
+
+**Cycles failures** (SQL, tests and revert: `docs/sql/2026-12-10-cycles-failure-retry.sql`; migrations `cycles_failure_retry`,
+`cycles_failure_retry_grants`, `cycles_failure_retry_finished_runs`). `ops.cycles_failure_check` (pg_cron `cycles-failure-check`, job 104,
+minutes 1/16/31/46; §8y row): each `cycles.yml` run ending in `error` → push + integrity WARN → re-run with its own inputs 15 minutes later
+(`ops.cycles_run_inputs`: the cycles.yml dispatch in the 30 minutes before it started, a nightly without a day pinned to the session it
+ranked) → recovered (push) or failed again (one more re-run at +60 min, then an urgent push and FAIL). Never 02:00-02:45 UTC, never while
+another cycles run is writing; a re-run dispatched by something else (ops.freshness_check, a person) counts. Insert-only state
+(`ops.cycles_retry_log`, view `ops.cycles_retry`, `ops.cycles_retry_seen`); failures before 10 Dec 08:30 UTC are not picked up.
+- **Why both this and freshness_check:** freshness_check re-runs only the nightly reports when they are late; it never saw the Saturday
+  full run failing (5 Dec, 14 and 21 Nov), a Beta run or a backfill.
+- **Found on the way:** the nightly of Wed 9 Dec failed at 21:11 ET (publishing the 5-session report: statement timeout 57014, the
+  database slowing) and was re-run at 21:46 ET by ops.freshness_check (complete). The new check would have counted that as its re-run.
+- **Found on the way:** the Oct 30 default privileges for `ops` did not cover the new functions (anon and authenticated could execute
+  both right after creation); revoked explicitly, as for every other ops function. Check `has_function_privilege` after creating any.
+- **Tested** in rolled-back blocks with made-up runs on 14-19 Dec: 12 paths (pinned nightly, recovery, three failures → gave up, the
+  02:00-02:45 move, busy wait, a re-run started elsewhere, unknown inputs, not finished in 4 hours, a second failure while waiting, a
+  failure before p_since): every action as expected, 5 GitHub dispatches and 13 pushes queued exactly where expected, nothing sent.
+  First live runs: nothing to do (no failure since it went live).
+- **Backfill of 10 Dec** (run 48499651008, dispatched for v773): complete at 03:12 ET, 15 sessions (18 Nov to 9 Dec) re-ranked on the
+  current lists without the bond funds.
+
+**Skill rule:** CLAUDE.md §4 step 10 (update `.claude/skills/stock-selection-page/` in full in the same pass, backend changes included).
 
 ### v773 — Bond funds left out of the lists, like inverse ETFs; the Saturday cycles run's date bug fixed (Dec 10 2026)
 
@@ -7957,6 +7991,10 @@ simulator changes only when the user asks).
 > days old would have caught it on the first Sunday.
 > **It happened again on Sat 5 Dec 2026** (a TipRanks timestamp the date parser refused; fixed in v773): the 4 Dec lists were published,
 > no 52-week report, and the week's nightly reports ranked on the 27 Nov lists. Still no alarm.
+> **RESOLVED 10 Dec 2026 (Albert: "when a cycle run fails, I want you to alert, but also schedule a follow-up to run it again"):**
+> `ops.cycles_failure_check` (job 104, every 15 minutes) pushes an alert for every failed cycles run (nightly, full, weekly52, beta,
+> backfill), re-runs it with the same inputs 15 minutes later (twice at most), and says when it recovered or needs a person (§8y,
+> the OPS entry of 10 Dec).
 >
 > **NEW (Nov 22 2026) — the regime writer's token lives only in the research lab's container** (`regime_labels_publish`,
 > §9d). If that container is lost, the labels stop updating until a new token is made and its hash stored. The page shows
@@ -8384,7 +8422,7 @@ xargs -0` worked.)*
 Everything running without anyone present. **Re-verify with `./scripts/prod-check.sh` plus the cron
 query below; do not trust this list on its own.**
 
-**75 pg_cron jobs active (Dec 10 2026: job 103 `beta-live-dispatch` added for v771; Dec 9 2026: `purge_beta_returns` added for v767, `tracked-fill` also runs `ops.tracked_fill_beta`; Dec 7 2026: job 101 `chop-dispatch` added for v762; Dec 3 2026: job 100 `purge_signal_rth_bars` added, job 40 `alert-dispatcher` paused, job 54 `db-watchdog` every 5 minutes; Dec 2 2026: job 99 `gamma-dispatch` added for v760, job `tracked-fill` for v757, job 97 `freshness-check` for v756; Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
+**75 pg_cron jobs active, 77 in all (counted 10 Dec 2026 03:20 ET; job 40 `alert-dispatcher` and job 51 `overnight-level-scan` paused) (Dec 10 2026: job 104 `cycles-failure-check` added (a failed cycles run alerts and is re-run), job 103 `beta-live-dispatch` added for v771; Dec 9 2026: `purge_beta_returns` added for v767, `tracked-fill` also runs `ops.tracked_fill_beta`; Dec 7 2026: job 101 `chop-dispatch` added for v762; Dec 3 2026: job 100 `purge_signal_rth_bars` added, job 40 `alert-dispatcher` paused, job 54 `db-watchdog` every 5 minutes; Dec 2 2026: job 99 `gamma-dispatch` added for v760, job `tracked-fill` for v757, job 97 `freshness-check` for v756; Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
 and `cycles-weekly` were added for v700; 61 after
 job 88 `purge_hidden_levels` on Oct 31; 60 after removing `pipeline-nightly-onon` on Oct 29; 44 on
 Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in §8y. The ones most often relevant:
