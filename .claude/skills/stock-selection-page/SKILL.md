@@ -7,7 +7,7 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v767 (9 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v769 (9 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
@@ -17,16 +17,17 @@ $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **
 **★ Shortlist** (any names). 203 columns in 18 chooser groups (16 of them fold up on the table, v768); the built-in **Standard** view shows 123 of them, the user picks, orders,
 renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover and in
 "What the columns on screen mean"). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
-again by itself when a newer copy is stored.
+again by itself when a newer copy is stored. Since Nasdaq went 23/5 (Sun 6 Dec 2026) the night counts too: live prices follow one
+feed rule (below) and the whole day runs from 9 pm ET the evening before.
 
 | group (fold id) | columns in Standard | source |
 |---|---|---|
 | Market cap | Market cap (always first after Stock: the user's standing rule) | `market_universe_full` share counts × live Last |
-| Whole-day ATR (`wd`) | ATR20/5/3, previous day, last session, current session so far, relative | `wholeday_ranges` (night job, 4 am-8 pm, 3 trades or $100k rule) + the page's own tape read for the session in progress |
+| Whole-day ATR (`wd`) | ATR20/5/3, previous day, last session, current session so far, relative | `wholeday_ranges` (night job: 9 pm ET the evening before to 8 pm since 7 Dec 2026, 4 am-8 pm before; 3 trades or $100k rule outside regular hours) + the page's own tape read for the session in progress |
 | $ volume (`vol`), Trades (`tc`) | 20/5/3-day averages, previous day, last session, relative | Alpaca daily bars (`split,spin-off`) + the live snapshot |
 | Close → next-day high (`ch`) | 20/5/3 days, previous day, last session, relative | `wholeday_ranges` |
 | Overlap (`ov`), Efficiency (`ef`) | 20/10/5/3 days, previous day, last session, current session, usual (each group; across-days figures in the chooser) | `chop_levels` via rpc `chop_read` (lab code `choplab/`, job `chop.yml`); raw figures, coloured by rank among the page names, bond and cash funds greyed (v768) |
-| Beta return (`bt`) | previous day, last session (return after fees, cycles) | `beta_returns` via rpc `beta_read` (`cycles/beta_rank.py` in `cycles.yml`: the cycles bot simulator, 0.5% increment, 1.5% profit taker, $500 a level) |
+| Beta return (`bt`) | previous day, last session (return after fees, cycles) | `beta_returns` via rpc `beta_read` (`cycles/beta_rank.py` v2 in `cycles.yml`: the cycles bot simulator unchanged, 0.5% increment, 1.5% profit taker, $500 a level, 8 pm → 8 pm ET bot day, fee **$0.70 a completed cycle**, Beta only, v769) |
 | Price range (`px`) | Last, From peak, 52w/6m/3m/20d/5d/3d/previous day/today high-low | daily bars + live |
 | Moving averages (`ma`) | 200/100/50/20/10/5/3-day | daily bars + live Last |
 | Returns (`ret`) | 12m/6m/3m/20d/10d/5d/3d, previous day, last session | daily bars + live |
@@ -42,14 +43,14 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 
 | piece | where |
 |---|---|
-| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; ~2,150 lines; props `alpKey`, `alpSecret`, `onBack` |
-| shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*` (at v764); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; ~2,310 lines at v769; props `alpKey`, `alpSecret`, `onBack` |
+| shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*`, `aqaLiveFeed`, `AQA_235_MS` (21 at v769); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
 | database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
-| jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database |
+| jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database; the cycles kit's bars (`cycles/pull_boats.py`) also feed Beta return |
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v764, §5 (failure modes), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v769, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 
@@ -101,8 +102,18 @@ step ends with a check. In short:
 - Times: never a fixed UTC offset; ET from `Intl` (`cxEt`, `etIso`); trading days and early closes from the calendar
   (`ops.market_calendar` server side, Alpaca `/v2/calendar` on the page); every pg_cron job written for both UTC offsets.
 - Inverse ETFs never appear (`SS_INV_T`, `SS_INV`, `adv_list_exclusions`). Prices as traded (`adjustment=split,spin-off`).
+- **Nasdaq 23/5 feed rule (v765): never add Blue Ocean to the SIP.** The exchanges trade 21:00-04:00 ET and the SIP carries every
+  overnight trade (each Blue Ocean trade from 21:00 is also a SIP TRF print); 20:00-20:59 only the ATSs trade, and the SIP reports
+  their trades in one burst at 21:00. Live: Blue Ocean 20:00-20:59, the SIP otherwise (`aqaLiveFeed`); quotes 21:00-04:00 = the best
+  of the SIP NBBO and Blue Ocean's book; totals and counts from the SIP alone, the 21:00 minute's TRF burst left out where a minute
+  matters. Details and measurements: `CLAUDE.md` §5.9.
+- **Alpaca's SIP bar for 00:00 ET arrives about a day late.** Anything that reads the newest night's 1-minute bars the same evening
+  must build that minute from the tape when the bar is missing (done since v769 in `cycles/pull_boats.py` and `wholeday/wholeday.py`;
+  `scripts/ss-audit/midnight.py` checks the rule). The page's live whole day so far (`ssWdLive`) does not yet (`CLAUDE.md` §10).
 - Research figures (gamma, choppiness, regime) come from the research lab's code copied verbatim; their definitions change only
-  when Albert asks, with a new lab version recorded in both repos.
+  when Albert asks, with a new lab version recorded in both repos. Beta return's settings (increment, profit taker, lot, fee, bot day)
+  live in `cycles/beta_rank.py` (`BETA`, `LOT`, `CYCLE_FEE`, `VERSION`): change them only when Albert asks, then bump `VERSION`, re-run
+  the stored days (`cycles.yml` mode `beta`, `day` = `D1,D2,...`) and update the page's definitions; `botsim.py` itself never changes.
 
 ## Auditing
 
@@ -112,7 +123,8 @@ step ends with a check. In short:
 R=/home/claude/alpha-quant-analytics/scripts/ss-audit
 node $R/cap.js 1280 cap.json [dist] && python3 $R/check.py cap.json && python3 $R/fmtcheck.py cap.json && ZBACK=1 python3 $R/wdlive.py cap.json
 node $R/gxpage.js [dist] gx.json && python3 $R/gxcheck.py gx.json;  node $R/oepage.js [dist] oe.json;  node $R/smooth.js [dist]
-node $R/unit.js; node $R/gamma.js; node $R/wdmarks.js;  node $R/reg.js 1280   # build vs deployed on the same data
+node $R/btpage.js [dist] bt.json;  python3 $R/betarun.py out.json D1 D2 && python3 $R/betacheck.py out.json   # Beta return
+node $R/unit.js; node $R/gamma.js; node $R/wdmarks.js; node $R/wdnight.js;  python3 $R/midnight.py D1 D2;  node $R/reg.js 1280
 ```
 
 One browser run at a time (each page load reads ~3 MB from the database; the free instance freezes under load, `CLAUDE.md` §10).
@@ -127,6 +139,7 @@ One browser run at a time (each page load reads ~3 MB from the database; the fre
 - `references/rebuild.md`: the ordered runbook from empty accounts to the live page.
 - `references/verify.md`: the checks, the audit suite and the traps.
 - `sql/MANIFEST.md`: which SQL to apply, in order; `sql/base.sql`: the objects older than the `docs/sql/` change files (dumped from
-  the live database); `sql/live_md5.txt`: the live function bodies' md5 at v764.
-- `scripts/doctor.sql`: one read-only query, every object present / missing, access rules, cron jobs (all `ok` on 7 Dec 2026);
+  the live database); `sql/live_md5.txt`: the live function bodies' md5 (checked unchanged on 9 Dec 2026, v769).
+- `scripts/doctor.sql`: one read-only query, every object present / missing, access rules, cron jobs (9 Dec 2026: 81 rows, all `ok`
+  but two cron jobs with no run in the kept history: `cycles-weekly`, Saturdays only, and `purge_beta_returns`, new);
   `scripts/catalog.mjs`: regenerates `references/columns.md`; `scripts/extract_page.mjs`: the page block and its helpers for a port.

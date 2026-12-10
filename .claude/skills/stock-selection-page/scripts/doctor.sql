@@ -45,7 +45,7 @@ want_job(name) as (values ('wholeday-nightly'),('purge_wholeday_ranges'),('whole
   ('earnings-crosscheck'),('freshness-check'),('tracked-fill'),('gamma-dispatch'),('chop-dispatch'),('purge_beta_returns'),('cycles-weekly'),('cycles-nightly'),
   ('pipeline-sector-refresh'),('pipeline-yahoo-ratings'),('pipeline-tipranks'),('workflow-dispatch-check')),
 job as (
-  select w.name, j.jobid, j.active, j.schedule,
+  select w.name, j.jobid, j.active, j.schedule, (select min(d.start_time) from cron.job_run_details d) as kept_from,
          (select d.status from cron.job_run_details d where d.jobid = j.jobid and d.status in ('succeeded','failed')
            order by d.start_time desc nulls last limit 1) as last_status   -- the last finished run (a run in progress is 'connecting' / 'running')
   from want_job w left join cron.job j on j.jobname = w.name)
@@ -63,6 +63,7 @@ select 'function', name, case when signatures = 0 then 'MISSING' when signatures
 from fn
 union all
 select 'cron', name, case when jobid is null then 'MISSING' when not active then 'inactive'
-         when last_status is distinct from 'succeeded' then 'last run: ' || coalesce(last_status, 'never') else 'ok' end, schedule
+         when last_status is null then 'no finished run kept since ' || to_char(kept_from at time zone 'UTC', 'DD Mon HH24:MI') || ' UTC (normal for a weekly or new job)'
+         when last_status <> 'succeeded' then 'last run: ' || last_status else 'ok' end, schedule
 from job
 order by 1, 3 desc, 2;

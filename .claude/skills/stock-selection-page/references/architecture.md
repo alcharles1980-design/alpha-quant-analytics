@@ -1,9 +1,11 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (~2,150 lines at v764). `scripts/extract_page.mjs` prints the exact range and every outside helper it
-needs (at v764: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`, `cxEt`, `cxAddDays`, `cxCandleWhen`,
-`cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`), and with `--out file.jsx` writes the block plus those helpers as one file.
+`function StockSelectionPage` (lines 17114-19422 of `app_v769.jsx`, 2,309 lines). `scripts/extract_page.mjs` prints the exact range and
+every outside helper it needs (21 at v769: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
+`getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
+the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
+helpers as one file.
 The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the page uses `React.useState/useEffect/useRef` globals.
 
 ## Layers
@@ -13,19 +15,23 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
    `SS_GROUPS` (chooser groups, in order), `SS_FOLD` (16 fold-up groups: id, heading, short heading, lead column, members), `SS_STD`
    (the Standard view: 123 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_FUND`
    (ETF, ETV, ETN, ETS), the `SS_*_EXPLAIN` plain-words texts, thresholds (`SS_STALE_S` 300 s, `SS_SHARES_DAYS` 10, `SS_WU_MIN` 60,
-   `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px).
+   `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px), `SS_OE_BOND` (bond and cash funds by name, greyed in Overlap / Efficiency;
+   v768), `SS_WD_NIGHT` (the first session whose whole day includes the night, 2026-12-07; v766).
 2. **Formatters** (`ssPx`, `ssSp`, `ssPc`, `ssCap`, `ssBig`, `ssInt`, `ssRg`, `ssStrike`, `ssGxM`, `ssDay`, `ssDmy`, `ssEtHm`,
    `ssAgo`, ...). Rounding is JavaScript's (`toFixed` on the binary value, `toLocaleString` on the shortest decimal); the audit's
    formatter copies both (`CLAUDE.md` §5.5).
 3. **Pure computations**, all testable without a browser (the audit's `unit.js` builds them with `new Function` from the source):
    - `ssHist(bars)`: a name's finished daily bars into arrays `d, o, h, l, c, v, n, vw, dv` (dv = v × vw).
-   - `ssRow(base, H, L, Y, T, G, M, CAL, W, WL, EA, WU, GX, CP)`: **one row object per name**, every column's value plus its hover
+   - `ssRow(base, H, L, Y, T, G, M, CAL, W, WL, EA, WU, GX, CP, BT)`: **one row object per name**, every column's value plus its hover
      (`k+'Note'`), date (`dk`) and blank-cell reason. Inputs: list row, history, live, Yahoo, TipRanks, regime, market universe,
-     calendar, whole-day rows, whole day so far, earnings, usual day, gamma record, choppiness record. Each input is `false` when its
+     calendar, whole-day rows, whole day so far, earnings, usual day, gamma record, choppiness record, Beta return (v767). Each input is `false` when its
      read failed, `null` while loading, missing when the source has nothing for the name, so every blank cell can say which.
    - `ssWdLive(E, env)`: the whole day so far of the session in progress (the night job's rule, ported line by line from
      `wholeday/wholeday.py side()`): extended-hours 1-minute bars (new minutes only), the tape only for candidate minutes, per-name
-     read marks (`E.up[tk]`, `E.dn[tk]`), names on screen first, partial results every 2.5 s.
+     read marks (`E.up[tk]`, `E.dn[tk]`), names on screen first, partial results every 2.5 s. Since v766 a `night` window
+     (21:00-03:59 ET, the session's night from 9 pm the evening before; `ssWdSession` moves "so far" to the next session at 9 pm) with
+     the 21:00 minute's TRF prints (exchange D, the 8-9 pm report burst) skipped. It does not yet build the 00:00 ET minute when
+     Alpaca's bar is late (the night job does, v769).
    - `ssEarn`, `ssEarnAnnOk`, `ssEarnCheck`: the last and next earnings dates and the cross-check marks. **Shared with the Edge
      Function `earnings-crosscheck`**: `scripts/build-ssearn.js` copies them into `supabase/functions/earnings-crosscheck/ssearn.js`;
      preflight fails on a stale copy. After changing them: rebuild the copy and redeploy the function.
@@ -34,11 +40,12 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 4. **Status components**: `SsLiveLine` (live prices: green / amber / red / grey) and `SsHealthLine` (every source's date and level).
 5. **`StockSelectionPage(p)`**: state, loaders (effects), the row table, rendering.
 
-## State (useState, at v764)
+## State (useState, at v769)
 
 `lists` (segmented_lists rows + meta), `names` (Other / Shortlist rows), `hist` (per-name history), `live` (per-name trade, quote,
 snapshot), `regm`, `anl` (Yahoo + TipRanks), `mu` (market universe rows), `wdm` (whole-day rows), `wdu` (usual day), `wdl` (whole day so
-far), `earn`, `gam` (gamma_read), `chp` (chop_read), `cal` / `calS` (session closes, from Alpaca's calendar), `fresh` (data_freshness),
+far), `earn`, `gam` (gamma_read), `chp` (chop_read), `bt` (beta_read), `rowsSt` (the built rows, committed in a transition), `cal` /
+`calS` (session closes, from Alpaca's calendar), `fresh` (data_freshness),
 `poke` (per-source reload counters), `stat` (per-source status text), `liveSt` (the live pull's state), `endKey`, `listO` (tab), `q`
 (filter), `views` / `work` (saved views and the one being edited), `foldSet` (device), `winW`. Refs keep the device caches, the
 whole-day-so-far engine state and retry counters.
@@ -60,6 +67,7 @@ whole-day-so-far engine state and retry counters.
 | calendar | Alpaca `/v2/calendar` (trading API) | open, `endKey` | 4 pm assumed, status line |
 | gamma | rpc `gamma_read` | open, freshness (newer `ver`) | status line, every gamma cell says so |
 | choppiness | rpc `chop_read` | open, freshness | status line |
+| Beta return | rpc `beta_read` (one JSON value: meta, the two newest stored bot days, one array per name and day) | open, freshness (newer `ver` = `beta_meta.published_at`) | status line; every Beta cell says "could not be loaded" |
 | data health | rpc `data_freshness` | open, every 10 min while visible, page shown | amber "could not be checked" |
 | views | `stock_selector_views` | open | localStorage copy; failed saves / deletes queued (`ss_views_pend`, `ss_views_gone`) and replayed |
 
@@ -83,11 +91,11 @@ heading cell with Fold / Expand; folded leaves the lead column; the state is per
 Stock frozen. Each header carries its definition as `title` and, for dated columns, the most common date among the tab's names
 (`DK[dk]`); a cell whose own date differs shows it in gold.
 
-`renderCell` switches on the column's format `f` (36 formats at v764; `references/columns.md` gives each column's): numbers (`int`, `big`,
+`renderCell` switches on the column's format `f` (36 formats at v769; `references/columns.md` gives each column's): numbers (`int`, `big`,
 `cap`, `px`, `usd`, `p0`, `p2`, `sp1`, `susd`, `x2`), prices (`last`, `lastt`, `quote`, `spread`, `hl`, `peak`, `prange`), two-line cells
 (`hlp` high / low / range, `mav` distance over the average, `chp` / `chd` close → high, `oe` an overlap or efficiency figure coloured by its page rank (v768; was `cps` / `cpu`),
  `gpx` distance over a gamma strike, `pm1` implied move over its $ range, `vote` count over share, `tgt` distance over
-target), words (`txt`, `toplist`, `reg`, `shift`, `gst`, `rating`), and `gmu`, `ivp`, `edate`. After the switch, every blank cell (`–`) gets a hover: its group's miss text or the row's `k+'Note'` (v764: no blank cell
+target, `btr` Beta return after fees over its cycles), words (`txt`, `toplist`, `reg`, `shift`, `gst`, `rating`), and `gmu`, `ivp`, `edate`. After the switch, every blank cell (`–`) gets a hover: its group's miss text or the row's `k+'Note'` (v764: no blank cell
 without a reason).
 
 ## Other and Shortlist (v757)
@@ -117,7 +125,10 @@ stored figures within about an hour.
   is today after 8 pm: v720). Before 9:30 am the snapshot's daily bar is still the previous session (`CLAUDE.md` §5.9).
 - Early closes (1 pm) come from the calendar; the session ends at 5 pm on those days.
 - Stored whole-day rows exist for finished sessions only; the session in progress comes from `ssWdLive` until the night job's row
-  (about 8:23-8:30 pm ET) takes over.
+  (about 8:23-8:30 pm ET) takes over. From the session of Mon 7 Dec 2026 a session's whole day starts at 9 pm ET the evening before
+  (the exchanges' night session; v766); a night extreme is labelled "overnight" with its time (`ssWdWhere`).
+- Beta return's bot day runs 8 pm ET the evening before to 8 pm ET; Last session = the newest stored bot day, Previous day = the one
+  before it, the same two for every name (from `beta_read`'s `sessions`).
 
 ## Device storage
 

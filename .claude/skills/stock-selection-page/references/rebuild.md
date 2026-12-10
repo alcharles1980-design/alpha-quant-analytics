@@ -59,6 +59,7 @@ four nested lists **with the public key** (no inverse ETF), and `stock_selection
 | f | MANIFEST 4 | the research lab's `regime/aqa.py` publish with its token (store only the token's sha256 in `app_config.regime_writer_sha256`) | `cached_regime_meta.asof` = the last session; without the lab, skip: the columns say why they are blank |
 | g | MANIFEST 18 | Edge Function `gamma-publish` (audience `aqa-gamma`); dispatch `gamma.yml` (`dry=yes` first) | `gamma_read()` ~0.6 MB, ~98% of names with figures |
 | h | MANIFEST 20, 21 | Edge Function `chop-publish` (audience `aqa-chop`); dispatch `chop.yml` (`dry=yes` first; the first run fills the bar cache, ~2.5 min) | `chop_read()` 306 rows, 0 errors; equal to the lab's own engine on a sample |
+| i | MANIFEST 23, 24 | Edge Function `beta-publish` (audience `aqa-beta`, workflow `cycles.yml`; reads the body before any reply); dispatch `cycles.yml` mode `beta` (no `day`: the last two finished bot days; ~1.5 min) | `beta_read()` shows the two newest bot days with ~306 rows each; every row's `fees` = 0.70 × `cycles`; `scripts/ss-audit/betarun.py` + `betacheck.py` 0 mismatches |
 
 Every writer of a protected table follows one pattern (`CLAUDE.md` §8): the job sends its GitHub OIDC token to an Edge Function that
 verifies it against GitHub's JWKS (audience, repository, workflow_ref, ref) and calls a SECURITY INVOKER, additive writer with the
@@ -80,7 +81,8 @@ reads the body before any early reply (`CLAUDE.md` §5.4).
 | `wholeday-usual-refresh` | 01:53, 04:53 | `ops.wholeday_usual_refresh()` |
 | `purge_wholeday_ranges` | 03:53 | keep 270 sessions, raise if more |
 | `pipeline-sector-refresh` | 02:45 Tue-Sat | share counts |
-| `cycles-nightly` / `cycles-weekly` | 02:11 Tue-Sat / 13:11 Sat | reports / lists (weekly publishes the lists) |
+| `cycles-nightly` / `cycles-weekly` | 02:11 Tue-Sat / 13:11 Sat | reports and Beta return / lists (weekly publishes the lists) |
+| `purge_beta_returns` | 03:51 | keep 60 bot days of `beta_returns`, raise if more |
 | `pipeline-yahoo-ratings` | 15:40 daily | Yahoo |
 | `pipeline-tipranks` | 16:10 Mon-Fri | TipRanks (~140 min) |
 | `pipeline-earnings-edgar` | 13:17 / 14:17 and 22:17 / 23:17 Mon-Fri, ET-guarded | SEC at 9:17 am and 6:17 pm ET |
@@ -93,6 +95,14 @@ reads the body before any early reply (`CLAUDE.md` §5.4).
 
 When adding a job, check what else fires in that minute (`:00` is the busiest) and write ET times for both UTC offsets with an
 ET-hour guard (`CLAUDE.md` §5.3).
+
+## 7b. Overnight data since Nasdaq 23/5 (Sun 6 Dec 2026)
+
+Every job that reads the night must follow the feed rule (`CLAUDE.md` §5.9 "Nasdaq 23/5"): Blue Ocean 20:00-20:59 ET, the SIP
+21:00-03:59 (every venue), never both for one minute; the SIP's 21:00 minute holds the dark venues' 8-9 pm trades in one burst of TRF
+prints (left out where a minute's range matters: `cycles/pull_boats.py` rebuilds that bar, `wholeday.py` skips those prints); and
+Alpaca's 00:00 ET bar arrives about a day late, so build that minute from the tape when it is missing (`pull_boats.rebuild_minute`,
+`wholeday.minute_bars`; check with `scripts/ss-audit/midnight.py`). Sessions before Mon 7 Dec 2026 keep Blue Ocean 20:00-04:00.
 
 ## 8. The page
 

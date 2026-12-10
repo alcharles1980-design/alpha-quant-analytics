@@ -1,6 +1,7 @@
 # Backend inventory: every object the page depends on
 
-Supabase project `haeqzegdlwryvaecanrn` ("oscillation-analytics") at v764. "File" = where the definition lives (`sql/MANIFEST.md`
+Supabase project `haeqzegdlwryvaecanrn` ("oscillation-analytics") at v769 (v769 changed no database object: the live function md5s
+equal `sql/live_md5.txt`, checked 9 Dec 2026). "File" = where the definition lives (`sql/MANIFEST.md`
 gives the order; `sql/base.sql` holds the objects older than the change files). `scripts/doctor.sql` checks all of it.
 
 ## Tables
@@ -24,7 +25,7 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `earnings_crosscheck` | ~255 | read; service role writes | Edge Function `earnings-crosscheck` | 2026-11-30-earnings-crosscheck-v749 |
 | `gamma_levels`, `gamma_meta`, `gamma_runs` | ~306 / 1 / ~15 a day | read-only | `gamma_publish` | 2026-12-02-gamma-levels-v760 |
 | `chop_levels`, `chop_meta`, `chop_runs` | ~306 / 1 / ~13 a day | read-only | `chop_publish` | 2026-12-07-choppiness-v762 |
-| `beta_returns`, `beta_meta` | ~306 a bot day (60 kept) / 1 | read-only | `beta_publish` | 2026-12-09-beta-return-v767 |
+| `beta_returns`, `beta_meta` | ~306 a bot day (60 kept) / 1 | read-only (anon select) | `beta_publish` (fee $0.70 a cycle since v769: every stored row restated on 9 Dec) | 2026-12-09-beta-return-v767 |
 | `ops.market_calendar` | 2024-01-02 to 2029-12-24 | owner | rows file (from Alpaca `/v2/calendar`) | 2026-12-02-data-freshness-v756, -market-calendar-rows |
 | `ops.freshness_rules`, `ops.freshness_state` | one per source | owner | the SQL file / `ops.freshness_check` | 2026-12-02-data-freshness-v756 (+ v757, v760, v762) |
 | `ops.tracked_fill_log` | 60 days | owner | `ops.tracked_fill` | v757 |
@@ -82,7 +83,7 @@ anon may call them, RLS refuses its writes, only the service role (the Edge Func
 
 | workflow | runs | needs |
 |---|---|---|
-| `cycles.yml` | `cycles/run_cycles.py` (nightly / full / lists / backfill / beta; nightly and beta publish Beta return) | `id-token: write`, Polygon key, Supabase URL + anon key |
+| `cycles.yml` | `cycles/run_cycles.py` (nightly / full / lists / backfill / beta; nightly and beta publish Beta return; `beta` with `day` = `D1,D2,...` re-runs stored days) | `id-token: write`, Polygon key, Supabase URL + anon key |
 | `wholeday.yml` | `wholeday/wholeday.py` | `id-token: write` |
 | `gamma.yml` | `gammalab/run.py` | `id-token: write` |
 | `chop.yml` | `choplab/run.py` (+ Actions cache `chop-bars-*`) | `id-token: write` |

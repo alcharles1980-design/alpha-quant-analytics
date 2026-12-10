@@ -1,4 +1,4 @@
-# md5(pg_get_functiondef(oid)) of the live functions on 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), as scripts/doctor.sql prints them in its detail column.
+# md5(pg_get_functiondef(oid)) of the live functions, as scripts/doctor.sql prints them in its detail column: written 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), checked unchanged 9 Dec 2026 (v769).
 # A different md5 later means the function changed: find the change file in docs/sql/ (or write one from pg_get_functiondef).
 ops.app_config_validate          e82e858f4ffe3632c8a68c90034fad36
 ops.chop_dispatch                9fc2e12ba0007f14c53608e35119e989

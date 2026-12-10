@@ -37,7 +37,9 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 | 24 | `docs/sql/2026-12-09-beta-return-v767-freshness.sql` | `data_freshness` with the Beta rule (the live version; revert = row 21's file) |
 | 25 | `docs/sql/2026-12-09-stock-selector-views-cols-250.sql` | `stock_selector_views_cols_check`: a saved view may hold up to 250 columns (was 120; the Standard view has 123 since v768) |
 
-After applying: `scripts/doctor.sql` must report every row `ok`. Its detail column carries each function's md5; `sql/live_md5.txt` holds
-the md5s of the live functions on 7 Dec 2026. On the original project a different md5 means the function changed since (find its file
+v768 and v769 added no SQL beyond row 25 (v769's Beta fee and midnight minute are in `cycles/` and `wholeday/`).
+
+After applying: `scripts/doctor.sql` must report every row `ok` (a weekly or brand-new cron job can show "no finished run kept"). Its
+detail column carries each function's md5; `sql/live_md5.txt` holds the md5s of the live functions (last checked 9 Dec 2026, v769). On the original project a different md5 means the function changed since (find its file
 in `docs/sql/`, or dump the live body with `pg_get_functiondef` and add one); on a rebuilt project it means a file was skipped or
 edited.
