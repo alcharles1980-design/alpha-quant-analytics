@@ -1948,6 +1948,9 @@ current day = **every hour, round the clock** while a bot day is in progress.
 - Overnight the current day is blank for most names (00:26 ET: 118 of 306 with bars; "only N 1-minute bars in this bot day so far (needs 10)" or
   none): thin night trading, said in each hover; it fills in from pre-market.
 
+- **Live**, deployed v771 (merge `c750a37`; live `version.json` hash `481b07440a3e` = the tested build): `btpage.js` 23 of 23 at 1280 px
+  (2,448 cells), 12 of 12 at 390 px; `prod-check.sh` all green.
+
 FULL SWEEP: app_v770 → app_v771, banner v771, package.json 7.7.1 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
 ### v770 — Stock Selection: "Every column explained" (what each column means and how to use it) (Dec 9 2026)
