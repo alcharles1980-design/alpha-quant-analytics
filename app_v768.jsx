@@ -18859,7 +18859,10 @@ function StockSelectionPage(p){
   var viewPost=async function(v){try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?on_conflict=id',{method:'POST',
       headers:sbH({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),
       body:JSON.stringify({id:v.id,name:v.name,cols:v.cols,sort:v.sort||null,updated_at:v.updated_at||new Date().toISOString()})});
-      if(!rs.ok)return 'HTTP '+rs.status;var back=await rs.json();return back&&back.length?null:'nothing saved';}catch(ex){return ex.message||'no answer';}};
+      // v768: a refusal (4xx other than 408 / 429) is final and says so with the database's reason; only a missing answer is queued for later
+      if(!rs.ok){var rt='';try{var rj=await rs.json();rt=rj&&(rj.message||rj.details)||'';}catch(e1){}
+        return (rs.status>=400&&rs.status<500&&rs.status!==408&&rs.status!==429?'refused: ':'')+'HTTP '+rs.status+(rt?': '+rt:'');}
+      var back=await rs.json();return back&&back.length?null:'nothing saved';}catch(ex){return ex.message||'no answer';}};
   var viewDel=async function(id){try{var rs=await fetch(SB_URL+'/rest/v1/stock_selector_views?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:sbH()});
       return rs.ok?null:'HTTP '+rs.status;}catch(ex){return ex.message||'no answer';}};
   var qAdd=function(key,id){var a=ssLs(key)||[];if(a.indexOf(id)<0)a.push(id);ssLs(key,a);};
@@ -18871,7 +18874,7 @@ function StockSelectionPage(p){
       var out=rows.filter(function(r){return gone.indexOf(r.id)<0&&pend.indexOf(r.id)<0;}).concat(mine);
       ssLs('ss_views',out);applyViews(out,sel);
       var left=0;
-      for(var i=0;i<mine.length;i++){if(await viewPost(mine[i]))left++;else qDel('ss_views_pend',mine[i].id);}
+      for(var i=0;i<mine.length;i++){var pe=await viewPost(mine[i]);if(pe&&pe.indexOf('refused: ')!==0)left++;else qDel('ss_views_pend',mine[i].id);}
       for(var j=0;j<gone.length;j++){if(await viewDel(gone[j]))left++;else qDel('ss_views_gone',gone[j]);}
       setViewsLocal(left>0);})
       .catch(function(){setViewsLocal(true);applyViews(ssLs('ss_views')||[],sel);});},[]);
@@ -18880,6 +18883,7 @@ function StockSelectionPage(p){
   var putView=async function(v){var body={id:v.id,name:v.name,cols:v.cols,sort:v.sort||null,updated_at:new Date().toISOString()};
     var arr=(views||[]).filter(function(x){return x.id!==v.id;}).concat([body]);
     var err=await viewPost(body);
+    if(err&&err.indexOf('refused: ')===0){setViewMsg('Not saved: the database refused “'+v.name+'” ('+err.slice(9)+').');return;}
     if(!err){qDel('ss_views_pend',v.id);setViewsLocal(false);setViewMsg('Saved “'+v.name+'”.');}
     else{qAdd('ss_views_pend',v.id);setViewsLocal(true);setViewMsg('Saved “'+v.name+'” on this device: the database did not answer ('+err+'). It is written there the next time the page opens.');}
     // keep the saved order (by creation) stable: replace in place when it existed
@@ -18990,9 +18994,11 @@ function StockSelectionPage(p){
         if(e.fin&&e.finBase===e.base&&e.sig===sig)fin[tk]=e.fin;else{fin[tk]=rk?Object.assign({},e.base,rk):e.base;e.fin=fin[tk];e.finBase=e.base;e.sig=sig;}});
       Object.keys(C0).forEach(function(tk){if(!base.hasOwnProperty(tk))delete C0[tk];});
       setSt('rows',bad?'A row could not be worked out ('+bad+'): it shows the name only. ↻ Refresh tries again.':'');
-      try{window.__ssRows=fin;}catch(e3){}
       React.startTransition(function(){setRowsSt(fin);});};
     step();},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu,gam,chp,bt]);
+  // the rows the table shows, for checks: set when React commits them, so a probe that reads them and the table in one moment sees the same
+  // pull (set before the commit, a live pull landing mid-check gave the probe newer rows than the table on screen)
+  React.useLayoutEffect(function(){if(rowsSt){try{window.__ssRows=rowsSt;}catch(e3){}}},[rowsSt]);
   var allRows=rowsSt||SS_O0;
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all

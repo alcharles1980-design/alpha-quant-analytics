@@ -867,6 +867,7 @@ reports (`consist_report`, split-adjusted) show **HON Peak $496.08, From peak âˆ
   the same session when a run could not read it; `gammalab/run.py` compared every stored row with what the run sent, so the first two
   scheduled runs exited 1 with the data stored exactly as designed. When a writer merges, keeps or fills, check that the stored row is
   what the rule says, not what was sent, and give the check a positive control for each branch.
+- **A database limit on what the page saves must grow with the page, and a refusal is not an outage** (v768). `stock_selector_views` allowed at most 120 columns a view; v768's Standard view has 123, so every view saved from it got HTTP 400, and the page called that "the database did not answer" and queued it to replay, where it would be refused at every load. Found only by `ui.js` actually saving a view. Raised to 250; a 4xx (other than 408 / 429) now shows "Not saved" with the database's reason and is never queued. When a page gains columns, grep the database for limits on what it writes (`pg_constraint` on its tables).
 - **A device fallback for a failed write must be queued and replayed, or the next load erases it** (v724). Stock Selection saved a
   view to localStorage when the database refused ("saved on this device only"), and the next page load replaced the device's copy with
   the database's: the view was gone. Queue the failed save / delete (`ss_views_pend` / `ss_views_gone`), let the device's copy win on

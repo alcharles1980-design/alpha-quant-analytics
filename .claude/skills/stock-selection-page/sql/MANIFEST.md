@@ -35,6 +35,7 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 | 22 | `docs/sql/2026-12-07-tracked-fill-list-names.sql` | `ops.tracked_fill` (the live version) |
 | 23 | `docs/sql/2026-12-09-beta-return-v767.sql` | `beta_returns` / `beta_meta`, `beta_publish` (execute revoked from public/anon/authenticated), `beta_read`, cron `purge_beta_returns`; PART B: the `beta` freshness rule, `ops.tracked_fill_beta`, the `tracked-fill` cron command running both |
 | 24 | `docs/sql/2026-12-09-beta-return-v767-freshness.sql` | `data_freshness` with the Beta rule (the live version; revert = row 21's file) |
+| 25 | `docs/sql/2026-12-09-stock-selector-views-cols-250.sql` | `stock_selector_views_cols_check`: a saved view may hold up to 250 columns (was 120; the Standard view has 123 since v768) |
 
 After applying: `scripts/doctor.sql` must report every row `ok`. Its detail column carries each function's md5; `sql/live_md5.txt` holds
 the md5s of the live functions on 7 Dec 2026. On the original project a different md5 means the function changed since (find its file
