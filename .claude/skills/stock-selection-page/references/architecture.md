@@ -1,8 +1,8 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 17114-19791 of `app_v773.jsx`, 2,678 lines). `scripts/extract_page.mjs` prints the exact range and
-every outside helper it needs (21 at v773: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
+`function StockSelectionPage` (lines 17114-19797 of `app_v774.jsx`, 2,684 lines). `scripts/extract_page.mjs` prints the exact range and
+every outside helper it needs (21 at v774: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
 helpers as one file.
@@ -12,7 +12,8 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 
 1. **Constants** (`SS_*`): `SS_LISTS` (tabs: 1-4 bands, 5 All, 6 Other, 7 Shortlist), `SS_OWN` (limits of Other / Shortlist: 100 each),
    `SS_COLS` (217 columns at v773: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
-   `SS_GROUPS` (19 chooser groups, in order), `SS_FOLD` (17 fold-up groups: id, heading, short heading, lead column, members), `SS_STD`
+   `SS_GROUPS` (19 chooser groups, in order), `SS_FOLD` (17 fold-up groups: id, heading, short heading, lead column, members, and an optional `note`: a line under the heading
+   while the group is open; only `bt` has one, v774), `SS_STD`
    (the Standard view: 137 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
    (ETF, ETV, ETN, ETS), the `SS_*_EXPLAIN` plain-words texts, thresholds (`SS_STALE_S` 300 s, `SS_SHARES_DAYS` 10, `SS_WU_MIN` 60,
    `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px), `SS_OE_SRC` (Overlap / Efficiency keys → the lab's fields) and `SS_CPP_RK`
@@ -93,11 +94,13 @@ per-name cache keyed on that name’s inputs plus the minute, so a live pull reb
 anyway, or a name whose day spans a cent or two, `row.cpTick`: usual overlap ≥ `SS_CP_TICK`), `window.__ssRows` is set and the result is committed with
 `React.startTransition` (`rowsSt`; "Working out the table…" until the first one). A failed build shows a status line. Then
 `rows of the tab` → filter (`q`) → sort (`ssSortVal`, three clicks: desc / asc / list order; a text column, or one marked `asc`, asc first;
-blanks last both ways; ties by list rank from the `rankOf` map, never by copying rows) → render through the memoised row component
+blanks last both ways; ties by list rank from the `rankOf` map, never by copying rows; the Beta return columns sort by the return %,
+Relative by its ratio, never by the cycles under them, pinned in `ssSortVal`, v774) → render through the memoised row component
 `SsTr` (re-renders a row only when its row object, position, columns, header dates, theme or frozen widths change; the live and
 whole-day-so-far loaders keep the old objects when nothing changed so unchanged rows stay the same object). render. Columns come from the view (`work` or the selected saved view or `SS_STD`), filtered by
 `SS_BYK` (a removed column in a saved view is dropped). Fold groups: a run of two or more adjacent columns of one `SS_FOLD` group gets a
-heading cell with Fold / Expand; folded leaves the lead column; the state is per device (`ss_fold`), default folded on a phone
+heading cell with Fold / Expand (and, open, the group's `note` line under the heading: width 0 + min-width 100% so it never widens the
+columns, ending in … if they are narrow; v774); folded leaves the lead column; the state is per device (`ss_fold`), default folded on a phone
 (`ssPhoneScreen()`: the screen's shortest side under 600 px). Two sticky header rows (the heading row 40 px high, never wraps), `#` and
 Stock frozen. Each header carries its definition as `title` and, for dated columns, the most common date among the tab's names
 (`DK[dk]`); a cell whose own date differs shows it in gold.

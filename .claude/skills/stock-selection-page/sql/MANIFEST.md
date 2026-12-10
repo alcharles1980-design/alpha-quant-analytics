@@ -42,7 +42,7 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 | 29 | `docs/sql/2026-12-10-bond-funds-out-v773.sql` | v773: the 14 bond funds on the lists into `adv_list_exclusions` (reason 'bond fund ...'); `ops.stock_selector_names_check` refuses bond funds (table or name rule, funds only) with their own message |
 | 30 | `docs/sql/2026-12-10-cycles-failure-retry.sql` | not v773 itself (10 Dec 2026, for the cycles jobs behind the lists and Beta return): `ops.cycles_retry_log` / view `ops.cycles_retry` / `ops.cycles_retry_seen` / sequence `ops.cycles_retry_chain`, `ops.cycles_run_inputs`, `ops.cycles_failure_check` (execute revoked from public / anon / authenticated: the ops default privileges did not cover them), cron `cycles-failure-check` (job 104) |
 
-v768 and v769 added no SQL beyond row 25 (v769's Beta fee and midnight minute are in `cycles/` and `wholeday/`).
+v768, v769 and v774 added no SQL beyond row 25 (v769's Beta fee and midnight minute are in `cycles/` and `wholeday/`).
 
 After applying: `scripts/doctor.sql` must report every row `ok` (a weekly or brand-new cron job can show "no finished run kept"). Its
 detail column carries each function's md5; `sql/live_md5.txt` holds the md5s of the live functions (recomputed 10 Dec 2026 after v773 and row 30). On the original project a different md5 means the function changed since (find its file
