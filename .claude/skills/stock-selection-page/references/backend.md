@@ -89,7 +89,7 @@ anon may call them, RLS refuses its writes, only the service role (the Edge Func
 | `cycles.yml` | `cycles/run_cycles.py` (nightly / full / lists / backfill / beta; nightly and beta publish Beta return; `beta` with `day` = `D1,D2,...` re-runs stored days, v771 `names` = `A,B` for named names; `beta_live` the bot day in progress, from `beta-live.yml`) | `id-token: write`, Polygon key, Supabase URL + anon key |
 | `wholeday.yml` | `wholeday/wholeday.py` | `id-token: write` |
 | `gamma.yml` | `gammalab/run.py` | `id-token: write` |
-| `chop.yml` | `choplab/run.py` (+ Actions cache `chop-bars-*`) | `id-token: write` |
+| `chop.yml` | `choplab/run.py` (+ `choplab/chopct.py` for chop %, v772; Actions cache `chop-bars-*` holds both bar caches) | `id-token: write` |
 | `pipeline.yml` | `pipeline.js` modes `sector-refresh`, `yahoo-ratings`, `earnings-edgar` (and others for other pages) | Polygon key |
 | `tipranks-pipeline.yml` | `pipeline.js --tipranks-sync` | Polygon key |
 | `deploy.yml` | build + `wrangler deploy` of the app and the Workers on every push to main | Cloudflare secrets |

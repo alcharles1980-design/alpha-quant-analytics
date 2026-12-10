@@ -7,14 +7,14 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v771 (10 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v772 (10 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
 
 One table of ~306 US stocks and ETFs: the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
 $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
-**★ Shortlist** (any names). 209 columns in 18 chooser groups (16 of them fold up on the table, v768); the built-in **Standard** view shows 129 of them, the user picks, orders,
+**★ Shortlist** (any names). 217 columns in 19 chooser groups (17 of them fold up on the table, v768; Chop % v772); the built-in **Standard** view shows 137 of them, the user picks, orders,
 renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover) and, in
 **"Every column explained"** at the foot of the page (v770, closed by default behind a +), what it means and how to use it (`SS_XP`). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
 again by itself when a newer copy is stored. Since Nasdaq went 23/5 (Sun 6 Dec 2026) the night counts too: live prices follow one
@@ -27,6 +27,7 @@ feed rule (below) and the whole day runs from 9 pm ET the evening before.
 | $ volume (`vol`), Trades (`tc`) | 20/5/3-day averages, previous day, last session, relative | Alpaca daily bars (`split,spin-off`) + the live snapshot |
 | Close → next-day high (`ch`) | 20/5/3 days, previous day, last session, relative | `wholeday_ranges` |
 | Overlap (`ov`), Efficiency (`ef`) | 20/10/5/3 days, previous day, last session, current session, usual (each group; across-days figures in the chooser) | `chop_levels` via rpc `chop_read` (lab code `choplab/`, job `chop.yml`); raw figures, coloured by rank among the page names, bond and cash funds greyed (v768) |
+| Chop % (`cpp`) | 20/10/5/3 days, previous day, last session, current session so far, relative (v772) | `chop_levels` `r.aqa_cpct` + `chop_meta.bars.min1` via rpc `chop_read` (Albert's chop-percent skill: `choplab/chopct.py` in the same `chop.yml` run, 1-minute SIP bars of each full regular session, its own bar cache); raw %, coloured by rank among the page names, bond and cash funds greyed |
 | Beta return (`bt`) | 20 / 10 / 5 / 3 bot days (the average daily return, cycles a day), previous day, last session, current day so far, relative (v771) | `beta_returns` + `beta_live` (the bot day in progress, every hour at :26 by `beta-live.yml`, `cycles/beta_live.py`) via rpc `beta_read` (`cycles/beta_rank.py` v2 in `cycles.yml`: the cycles bot simulator unchanged, 0.5% increment, 1.5% profit taker, $500 a level, 8 pm → 8 pm ET bot day, fee **$0.70 a completed cycle**, Beta only, v769) |
 | Price range (`px`) | Last, From peak, 52w/6m/3m/20d/5d/3d/previous day/today high-low | daily bars + live |
 | Moving averages (`ma`) | 200/100/50/20/10/5/3-day | daily bars + live Last |
@@ -50,7 +51,7 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v771, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v772, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 
