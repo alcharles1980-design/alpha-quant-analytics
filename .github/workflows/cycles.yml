@@ -15,7 +15,8 @@ name: Cycles Returns Lists
 # (comma-separated) on the current lists. lists=skip builds the lists without publishing them.
 # Since 9 Dec 2026 (v767) the nightly run also computes Beta return for Stock Selection (cycles/beta_rank.py: the simulator with
 # increment 0.5%, profit taker 1.5%, $500 a level, the last two bot days, every page name) and publishes it through the Edge Function
-# beta-publish (the same OIDC token, audience aqa-beta); mode=beta does only that (started by ops.tracked_fill_beta for names just added).
+# beta-publish (the same OIDC token, audience aqa-beta); mode=beta does only that (started by ops.tracked_fill_beta for names just added:
+# since v771 with names = those names and day = the 20 newest stored bot days, so their window columns are complete).
 on:
   workflow_dispatch:
     inputs:
@@ -31,6 +32,10 @@ on:
         description: 'publish | skip (publish the lists to adv_tier_lists on weekly / full runs)'
         required: false
         default: 'publish'
+      names:
+        description: 'mode=beta only: comma-separated names instead of every page name (v771: ops.tracked_fill_beta for names just added)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -51,6 +56,7 @@ jobs:
       SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
       POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
       ADV_LISTS: ${{ inputs.lists || 'publish' }}
+      BETA_NAMES: ${{ inputs.names }}            # passed through the environment, never pasted into the shell line
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -81,7 +87,7 @@ jobs:
           restore-keys: cycles-bars-
 
       - name: Run
-        run: python3 cycles/run_cycles.py ${{ inputs.mode || 'nightly' }} ${{ inputs.day && format('--day {0}', inputs.day) || '' }}
+        run: python3 cycles/run_cycles.py ${{ inputs.mode || 'nightly' }} ${{ inputs.day && format('--day {0}', inputs.day) || '' }} ${BETA_NAMES:+--names "$BETA_NAMES"}
 
       - name: Save bar store
         if: ${{ success() && (inputs.mode == 'weekly52' || inputs.mode == 'full' || hashFiles('cycles_data/reports/.built_weekly52') != '') }}

@@ -9,6 +9,7 @@
   python3 run_cycles.py beta [--day YYYY-MM-DD]         Beta return (beta_rank.py) for every Stock Selection name, the last two bot days,
                                                        published to beta_returns (GitHub Actions only: OIDC); the nightly run does it too
   python3 run_cycles.py beta --day D1,D2,...            the same for these finished bot days (re-runs stored days after a settings change)
+  python3 run_cycles.py beta --day D1,... --names A,B    only these names (ops.tracked_fill_beta: the 20 newest bot days of names just added)
   python3 run_cycles.py beta_live [--day YYYY-MM-DD]    Beta current day (beta_live.py): the bot day in progress so far, to beta_live
                                                        (.github/workflows/beta-live.yml, hourly while a bot day is in progress; v771)
 
@@ -279,10 +280,11 @@ def beta_payload(meta, rows):
     return dict(meta=meta, rows=out)
 
 
-def beta(day_arg=None):
+def beta(day_arg=None, names_arg=None):
     """Beta return for every Stock Selection name, published and read back. day_arg = one day (the last two finished bot days ending
     on it; the nightly run and mode=beta) or several comma-separated finished bot days (mode=beta --day D1,D2,...: re-run stored days,
-    e.g. after a settings change; v769)."""
+    e.g. after a settings change; v769). names_arg = comma-separated names instead of every page name (v771: ops.tracked_fill_beta fills
+    the 20 newest bot days for names just added, so their Beta return windows are complete)."""
     import beta_rank as BR
     days = [x.strip() for x in (day_arg or '').split(',') if x.strip()]
     if len(days) > 1:
@@ -290,7 +292,8 @@ def beta(day_arg=None):
         if not set(sessions) <= set(done): raise RuntimeError(f'beta: {sorted(set(sessions) - set(done))} are not finished bot days')
     else:
         sessions = last_done(days[0] if days else None)[2][-2:]
-    names = BR.page_names()
+    names = [x.strip().upper() for x in names_arg.split(',') if x.strip()] if names_arg else BR.page_names()
+    if len(names) * len(sessions) > 3000: raise RuntimeError(f'beta: {len(names)} names x {len(sessions)} bot days is over the writer\'s 3,000 rows a call')
     status('running', f'Beta return {", ".join(sessions)}: {len(names)} names', 92)
     meta, rows = BR.compute(sessions, names)
     body = beta_payload(meta, rows); url = os.environ['SUPABASE_URL']
@@ -441,7 +444,7 @@ def nightly(day_arg=None, refresh=True, final=True):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['nightly', 'weekly52', 'full', 'backfill', 'lists', 'beta', 'beta_live'])
-    ap.add_argument('--day'); ap.add_argument('--end-week'); a = ap.parse_args()
+    ap.add_argument('--day'); ap.add_argument('--end-week'); ap.add_argument('--names'); a = ap.parse_args()
     load_keys()
     if a.mode == 'beta_live':                # v771: hourly, no pipeline_status row (see beta_live)
         beta_live(a.day); sys.exit(0)
@@ -464,7 +467,7 @@ if __name__ == '__main__':
             publish_lists(snap)
             status('complete', f'lists {snap} published to adv_tier_lists', 100)
         if a.mode == 'beta':
-            bm = beta(a.day)
+            bm = beta(a.day, a.names)
             status('complete', f'Beta return published: {", ".join(bm["sessions"])}, {bm["counts"]["with_figures"]} of {bm["counts"]["rows"]} rows with figures', 100)
         if LIST_ERR: raise RuntimeError(LIST_ERR)
         if BETA_ERR: raise RuntimeError(BETA_ERR)
