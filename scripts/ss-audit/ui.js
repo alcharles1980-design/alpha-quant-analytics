@@ -180,14 +180,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok((await rowsOrder()).length === 0 && !!(await page.$('text=No name on this list matches “zzzz”.')), 'filter zzzz: no rows, message');
     await inp.fill(''); await page.waitForTimeout(400); ok((await rowsOrder()).length === Object.keys(rows).length, 'filter cleared');
   }
-  // ---------- G. definitions box ----------
+  // ---------- G. the explainer (v770: every column, closed by default; scripts/ss-audit/xp.js checks its text word for word) ----------
   if (!ONLY || ONLY.includes('G')) {
+    ok(!(await page.$('[data-testid="ss-defs"]')), 'explainer closed by default');
     await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(400);
+    await page.click('[data-testid="ss-xp-all"]'); await page.waitForTimeout(800);
+    const all = await page.evaluate(() => [...document.querySelectorAll('[data-ss-def]')].length);
+    ok(all > 190, 'explainer, Open all: every column (' + all + ')');
+    await page.click('[data-testid="ss-xp-scr"]'); await page.waitForTimeout(500);
     const dk = await page.evaluate(() => [...document.querySelectorAll('[data-ss-def]')].map(e => e.getAttribute('data-ss-def'))), hk = await hdrKeys();
-    ok(dk.join() === hk.join(), 'definitions = the columns on screen, in order (' + dk.length + ')');
-    const ex = await page.evaluate(() => ['ss-tr-explain', 'ss-wd-explain', 'ss-ch-explain', 'ss-oe-explain', 'ss-earn-explain', 'ss-an-explain', 'ss-ret-explain']   /* v762: Choppiness's box replaced Back and forth's */.filter(id => document.querySelector(`[data-testid="${id}"]`)));
-    ok(ex.length === 7, 'plain-words boxes: ' + ex.join(','));
-    await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); ok(!(await page.$('[data-ss-def]')), 'definitions close again');
+    ok(JSON.stringify([...dk].sort()) === JSON.stringify([...hk].sort()), 'Only this view = the columns on screen (' + dk.length + ')');
+    await page.click('[data-testid="ss-xp-scr"]'); await page.waitForTimeout(400);
+    const ex = await page.evaluate(() => ['ss-tr-explain', 'ss-wd-explain', 'ss-ch-explain', 'ss-oe-explain', 'ss-earn-explain', 'ss-an-explain', 'ss-ret-explain', 'ss-bt-explain', 'ss-gx-explain', 'ss-iv-explain'].filter(id => document.querySelector(`[data-testid="${id}"]`)));
+    ok(ex.length === 10, 'plain-words texts: ' + ex.join(','));
+    await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); ok(!(await page.$('[data-ss-def]')), 'explainer closes again');
   }
   // ---------- H. the 30 s pull, hidden tab, visible again, Refresh ----------
   if (!ONLY || ONLY.includes('H')) {

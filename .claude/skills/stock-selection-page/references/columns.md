@@ -1,6 +1,6 @@
 # Stock Selection: column catalogue
 
-Generated from `app_v769.jsx` by `scripts/catalog.mjs` (203 columns, 123 in the Standard view, 16 fold groups). Do not edit by hand: change `SS_COLS` / `SS_STD` / `SS_FOLD` in the app and run the script again.
+Generated from `app_v770.jsx` by `scripts/catalog.mjs` (203 columns, 123 in the Standard view, 16 fold groups). Do not edit by hand: change `SS_COLS` / `SS_STD` / `SS_FOLD` in the app and run the script again.
 
 **Std** = position in the built-in Standard view (blank = chooser only). **Fold** = the fold-up group (`SS_FOLD` id; lead = the column left
 when the group is folded). **f** = the cell format (`renderCell` switch in `StockSelectionPage`). **dk** = the row key holding the date shown
@@ -42,6 +42,14 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `adv20l` | ADV20 (list snapshot) | big |  | vol |  | 20-day average daily $ volume at the lists’ snapshot (its date and window are in the line under the tabs): the figure the lists are built on. Blank for a name off the lists: Avg daily $ volume (20 days) is the same figure, current. |
 | `trades20l` | Avg daily trades (list snapshot) | int |  | tc |  | 20-day average number of trades a day at the lists’ snapshot. Blank for a name off the lists. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `name` **Name**: The company or fund behind the ticker. *Use:* Check it is the security you mean before comparing: some tickers look alike, and a fund’s name tells you what it holds (an index, a sector, a commodity, or a leveraged multiple of one).
+- `toplist` **Band**: The name’s size class by the money traded in it a day, at the lists’ weekly snapshot. Bigger bands trade more money, so orders fill more easily and quotes are tighter. *Use:* Read it on All, Other and the Shortlist to see each name’s class, and compare names within a band: a $500m-a-day name and a $10bn-a-day name behave differently.
+- `typeL` **Type**: Stock = a company; ADR = a foreign company’s shares traded in the US; ETF = a fund tracking an index, sector or theme (some are leveraged, moving 2 or 3 times their index); ETV = a trust holding a commodity such as gold. *Use:* Keep like with like: funds have no earnings or analyst ratings, and a leveraged fund moves several times its index, so sort or filter by type before comparing volatility or returns.
+- `adv20l` **ADV20 (list snapshot)**: The figure that put the name on its list. It stays fixed until the next Saturday rebuild. *Use:* Compare with Avg daily $ volume (20 days), the same figure today: a big gap shows trading has picked up or dried up since the snapshot, and the name may change band at the next rebuild.
+- `trades20l` **Avg daily trades (list snapshot)**: How many separate trades a day the name had at the lists’ snapshot. *Use:* Compare with Avg daily trades (20 days) to see whether activity has risen or fallen since the snapshot.
+
 ## Size and liquidity
 
 | key | header | f | Std | Fold | extra | definition |
@@ -61,6 +69,23 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `ntr` | Last session trades | int | 19 | tc | dk=lsDate | Number of trades in the latest session (4 am–8 pm ET, since Mon 7 Dec 2026 also the night before it, from 9 pm ET (Nasdaq 23/5; the 8–9 pm dark-venue trades are reported at 9 pm), so these figures run a few % higher than before; its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded; called Trades (latest session) until v731): the figure Relative trades divides by Avg daily trades (20 days). Live while the session trades. |
 | `rvol` | Relative $ volume | x2 | 14 | vol | dk=rvolDate | Last session $ volume ÷ Avg daily $ volume (20 days), the two columns before it. While the session trades, the 20-day average is the 20 sessions before it; after 8 pm and on days the market is shut the last session is finished and is one of the 20 (its day and date are under the header). 1.00x = an ordinary day; gold from 1.50x. Not adjusted for the time of day: while the session trades it is the share done so far. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `mcap` **Market cap**: What the market values the whole company at (for a fund, roughly the money in it). It moves with the price. *Use:* A quick size check, first in the table so a name can be placed at a glance. Big companies usually move less in % than small ones; a fund’s size shows how established it is.
+- `adv20` **Avg daily $ volume (20 days)**: How much money changes hands in the name on a typical day over the last month. The more money, the easier it is to trade in size without moving the price. *Use:* Rank names by liquidity and judge how much size a name can take. It is the figure the lists use: a name whose 20-day figure falls below its band’s floor can move down a band at the next Saturday rebuild.
+- `adv5` **Avg daily $ volume (5 days)**: The money traded a day over the last 5 (or 3) sessions: the recent level of trading. *Use:* Compare with the 20-day average: well above it = a busy spell (news, earnings, a big move); well below = interest fading.
+- `adv3` **Avg daily $ volume (3 days)**: The money traded a day over the last 5 (or 3) sessions: the recent level of trading. *Use:* Compare with the 20-day average: well above it = a busy spell (news, earnings, a big move); well below = interest fading.
+- `dvprev` **Previous day $ volume**: The money traded in the session before the last one. *Use:* Read with Last session $ volume to see whether trading is building or fading from one day to the next.
+- `tr20` **Avg daily trades (20 days)**: How many separate trades print in the name on a typical day over the last month. Many trades = many participants and a continuous tape; the same money in fewer trades = bigger orders. *Use:* Read with Avg daily $ volume (20 days): a thin tape (few trades) can jump past prices, a busy one trades through them.
+- `tc5` **Avg daily trades (5 days)**: The number of trades a day over the last 5 (or 3) sessions: the recent level of activity. *Use:* Compare with the 20-day average to see whether more or fewer participants are trading it lately.
+- `tc3` **Avg daily trades (3 days)**: The number of trades a day over the last 5 (or 3) sessions: the recent level of activity. *Use:* Compare with the 20-day average to see whether more or fewer participants are trading it lately.
+- `tcprev` **Previous day trades**: The number of trades in the session before the last one. *Use:* Read with Last session trades to see activity building or fading day to day.
+- `rtc` **Relative trades**: How busy the latest session is in number of trades against a normal day: 1.00x = normal. Like Relative $ volume, it counts the session so far while it trades. *Use:* Read with Relative $ volume: both high = a busy day all round; trades up but $ volume flat = many small orders; $ volume up but trades flat = a few large orders.
+- `vol` **Last session volume**: The number of shares traded in the latest session. *Use:* Shares depend on the price (a $10 stock trades more shares than a $500 one for the same money), so compare names by $ volume and use shares to compare a name with itself.
+- `dvol` **Last session $ volume**: The money traded in the latest session, so far while it trades. *Use:* On its own it spots one unusually heavy day; it is also the top of Relative $ volume.
+- `ntr` **Last session trades**: The number of trades in the latest session, so far while it trades. *Use:* The top of Relative trades; on its own it spots an unusually busy day.
+- `rvol` **Relative $ volume**: How busy the latest session is in money traded against a normal day for this name: 1.00x = normal, 2.00x = twice the usual. While the session trades it counts only the money traded so far, so it starts low in the morning and climbs through the day. *Use:* Find names in play: high relative volume often comes with news, earnings or a breakout, and with wider ranges (gold from 1.50x). Early in the day compare names with each other rather than with 1.00x.
+
 ## Live price and day move
 
 | key | header | f | Std | Fold | extra | definition |
@@ -77,6 +102,21 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `bid` | Bid | quote |  |  |  | Best bid. 4 am–8 pm: the consolidated quote; 8–9 pm: Blue Ocean (the only venue open); 9 pm–4 am: the higher of the exchanges' best bid and Blue Ocean's (two separate books). Greyed when older than 5 minutes. |
 | `ask` | Ask | quote |  |  |  | Best ask, from the same quote as Bid. |
 | `spread` | Spread | spread |  |  |  | (Ask − Bid) ÷ the midpoint, in %. |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `last` **Last**: The most recent price anyone paid. It is greyed when older than 5 minutes: a quiet name, or the market is shut. *Use:* The reference for every column measured from Last (moving-average distances, target upsides, gamma distances, market cap). Check it is not greyed before trusting a live figure.
+- `lastt` **Last trade time**: How fresh Last is. *Use:* Confirms whether Last is current; a Blue Ocean print (8 to 9 pm, when only that venue trades) is marked overnight.
+- `close` **Close**: The official closing price that today’s move is measured from. *Use:* The base of Change since close; after the close the move since then is the after-hours and overnight move.
+- `since` **Change since close**: How far the price has moved since the official close: during regular hours today’s move, after 4 pm the after-hours and overnight move. *Use:* Spot names moving outside regular hours: a report after the close shows up here first.
+- `sinced` **Change since close $**: The same move in dollars per share. *Use:* Compare it with dollar figures such as an ATR $ column or a level spacing.
+- `dayret` **Daily return**: The latest regular session’s move, close to close. *Use:* A quick read of who is up and who is down today; set it against the stock’s ATR to judge whether the move is large for that stock.
+- `open` **Open**: The first price of the regular session at 9:30 am. *Use:* With Gap, it shows how much of the day’s move came before the open.
+- `gap` **Gap**: How far the price jumped from the previous close to the 9:30 open: the move made after-hours, overnight and pre-market. *Use:* Large gaps usually follow news or earnings. A gap is part of true range, which is why the ATR columns count it.
+- `drange` **Day’s range**: How wide the regular session has been, high to low, as % of the previous close; any gap is left out. *Use:* Compare with the stock’s ATR: a day’s range well above it is an unusually wide day.
+- `bid` **Bid**: The highest price a buyer is offering right now. *Use:* You sell at the bid and buy at the ask; together they set what it costs to trade now.
+- `ask` **Ask**: The lowest price a seller is asking right now. *Use:* You buy at the ask; see Spread for the cost of crossing from one to the other.
+- `spread` **Spread**: The gap between ask and bid as % of the middle: what crossing the market once costs. In regular hours liquid stocks usually quote a few hundredths of a percent apart or less; outside regular hours spreads are often far wider (over 1% is common overnight). *Use:* Check it before trading outside regular hours. When the profit per trade is small, a wide spread can eat it.
 
 ## Price range
 
@@ -108,6 +148,34 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `hi` | Today’s high | px |  | px | dk=hlDate | High of the latest regular session (9:30 am to the close), live while it trades. Its day and date are under the header, so after 8 pm and on days the market is shut it is the last session that traded. |
 | `lo` | Today’s low | px |  | px | dk=hlDate | Low of the latest regular session (9:30 am to the close), live while it trades; dated like Today’s high. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `frompeak` **From peak**: How far the price is below its highest close of the past year: −20% = 20% under that peak; 0% at the peak. *Use:* Separate names near their highs from deep pullbacks. With Peak (date) it shows how long ago the top was.
+- `rg252` **52-week high / low**: The highest and lowest regular-session prices of the window, and under ↕ how far the high is above the low: how much ground the stock covered in that time. *Use:* See where Last sits inside the window’s range and which prices it turned at, and compare how much ground different names cover over the same window. Sorting goes by the high; add the separate low column to sort by the low.
+- `rg126` **6-month high / low**: The highest and lowest regular-session prices of the window, and under ↕ how far the high is above the low: how much ground the stock covered in that time. *Use:* See where Last sits inside the window’s range and which prices it turned at, and compare how much ground different names cover over the same window. Sorting goes by the high; add the separate low column to sort by the low.
+- `rg63` **3-month high / low**: The highest and lowest regular-session prices of the window, and under ↕ how far the high is above the low: how much ground the stock covered in that time. *Use:* See where Last sits inside the window’s range and which prices it turned at, and compare how much ground different names cover over the same window. Sorting goes by the high; add the separate low column to sort by the low.
+- `rg20` **20-day high / low**: The highest and lowest regular-session prices of the window, and under ↕ how far the high is above the low: how much ground the stock covered in that time. *Use:* See where Last sits inside the window’s range and which prices it turned at, and compare how much ground different names cover over the same window. Sorting goes by the high; add the separate low column to sort by the low.
+- `rg5` **5-day high / low**: The highest and lowest regular-session prices of the window, and under ↕ how far the high is above the low: how much ground the stock covered in that time. *Use:* See where Last sits inside the window’s range and which prices it turned at, and compare how much ground different names cover over the same window. Sorting goes by the high; add the separate low column to sort by the low.
+- `rg3` **3-day high / low**: The highest and lowest regular-session prices of the window, and under ↕ how far the high is above the low: how much ground the stock covered in that time. *Use:* See where Last sits inside the window’s range and which prices it turned at, and compare how much ground different names cover over the same window. Sorting goes by the high; add the separate low column to sort by the low.
+- `rgp` **Previous day high / low**: The previous session’s high and low and how wide that day was. *Use:* Yesterday’s high and low are levels many traders watch: see whether today has broken above or below them.
+- `rgt` **Today’s high / low**: Today’s high and low so far and how wide the day has been. *Use:* Set it against Previous day high / low and the ATR to judge how much of a usual day’s move has already happened.
+- `hi252` **52-week high**: The highest regular-session price of the window, on its own. *Use:* The same high as the two-line column; on its own it can be sorted and moved separately.
+- `lo252` **52-week low**: The lowest regular-session price of the window, on its own. *Use:* Sort by it (the two-line column sorts by the high), for example to find names trading near their lows.
+- `hi126` **6-month high**: The highest regular-session price of the window, on its own. *Use:* The same high as the two-line column; on its own it can be sorted and moved separately.
+- `lo126` **6-month low**: The lowest regular-session price of the window, on its own. *Use:* Sort by it (the two-line column sorts by the high), for example to find names trading near their lows.
+- `hi63` **3-month high**: The highest regular-session price of the window, on its own. *Use:* The same high as the two-line column; on its own it can be sorted and moved separately.
+- `lo63` **3-month low**: The lowest regular-session price of the window, on its own. *Use:* Sort by it (the two-line column sorts by the high), for example to find names trading near their lows.
+- `hi20` **20-day high**: The highest regular-session price of the window, on its own. *Use:* The same high as the two-line column; on its own it can be sorted and moved separately.
+- `lo20` **20-day low**: The lowest regular-session price of the window, on its own. *Use:* Sort by it (the two-line column sorts by the high), for example to find names trading near their lows.
+- `hi5` **5-day high**: The highest regular-session price of the window, on its own. *Use:* The same high as the two-line column; on its own it can be sorted and moved separately.
+- `lo5` **5-day low**: The lowest regular-session price of the window, on its own. *Use:* Sort by it (the two-line column sorts by the high), for example to find names trading near their lows.
+- `hi3` **3-day high**: The highest regular-session price of the window, on its own. *Use:* The same high as the two-line column; on its own it can be sorted and moved separately.
+- `lo3` **3-day low**: The lowest regular-session price of the window, on its own. *Use:* Sort by it (the two-line column sorts by the high), for example to find names trading near their lows.
+- `hip` **Previous day high**: The previous session’s high (or low) on its own. *Use:* The same price as Previous day high / low, as a separate sortable column.
+- `lop` **Previous day low**: The previous session’s high (or low) on its own. *Use:* The same price as Previous day high / low, as a separate sortable column.
+- `hi` **Today’s high**: Today’s high (or low) so far, on its own. *Use:* The same price as Today’s high / low, as a separate sortable column.
+- `lo` **Today’s low**: Today’s high (or low) so far, on its own. *Use:* The same price as Today’s high / low, as a separate sortable column.
+
 ## Moving averages
 
 | key | header | f | Std | Fold | extra | definition |
@@ -129,6 +197,25 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `ma200` | 200-day moving average | px |  | ma |  | Simple average of the last 200 finished closes. |
 | `above` | Above moving averages (of 4) | int |  | ma |  | How many of the 20-, 50-, 100- and 200-day averages Last is above. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `mv200` **200-day MA**: Where the price sits against its long-term trend: above (green) or below (red) the average close of the last 200 (or 100) sessions. The 200-day is the most watched long-term trend line. *Use:* A broad trend filter: names well above a long average are in long uptrends, names well below in downtrends. Very large distances mean a stretched price.
+- `mv100` **100-day MA**: Where the price sits against its long-term trend: above (green) or below (red) the average close of the last 200 (or 100) sessions. The 200-day is the most watched long-term trend line. *Use:* A broad trend filter: names well above a long average are in long uptrends, names well below in downtrends. Very large distances mean a stretched price.
+- `mv50` **50-day MA**: Where the price sits against its medium-term (50-day) or one-month (20-day) trend. *Use:* Read with the long averages: above the 50-day but below the 200-day = a recovery inside a longer fall, and the reverse.
+- `mv20` **20-day MA**: Where the price sits against its medium-term (50-day) or one-month (20-day) trend. *Use:* Read with the long averages: above the 50-day but below the 200-day = a recovery inside a longer fall, and the reverse.
+- `mv10` **10-day MA**: The price against the average of its last few closes: a short-term reading of momentum. *Use:* Spot near-term pullbacks and bursts: far below the 5-day average after a sharp drop, far above it after a spike.
+- `mv5` **5-day MA**: The price against the average of its last few closes: a short-term reading of momentum. *Use:* Spot near-term pullbacks and bursts: far below the 5-day average after a sharp drop, far above it after a spike.
+- `mv3` **3-day MA**: The price against the average of its last few closes: a short-term reading of momentum. *Use:* Spot near-term pullbacks and bursts: far below the 5-day average after a sharp drop, far above it after a spike.
+- `vs20` **Price difference vs 20-day moving average**: The distance from the average alone, in %. *Use:* The same number as the top line of the MA column, for views that want the distance without the average under it.
+- `vs50` **Price difference vs 50-day moving average**: The distance from the average alone, in %. *Use:* The same number as the top line of the MA column, for views that want the distance without the average under it.
+- `vs100` **Price difference vs 100-day moving average**: The distance from the average alone, in %. *Use:* The same number as the top line of the MA column, for views that want the distance without the average under it.
+- `vs200` **Price difference vs 200-day moving average**: The distance from the average alone, in %. *Use:* The same number as the top line of the MA column, for views that want the distance without the average under it.
+- `ma20` **20-day moving average**: The average price itself. *Use:* A price level to compare Last with; the MA columns show it together with the distance.
+- `ma50` **50-day moving average**: The average price itself. *Use:* A price level to compare Last with; the MA columns show it together with the distance.
+- `ma100` **100-day moving average**: The average price itself. *Use:* A price level to compare Last with; the MA columns show it together with the distance.
+- `ma200` **200-day moving average**: The average price itself. *Use:* A price level to compare Last with; the MA columns show it together with the distance.
+- `above` **Above moving averages (of 4)**: How many of the 20-, 50-, 100- and 200-day averages the price is above: 0 = below all four (down on every horizon), 4 = above all four (up on every horizon). *Use:* Group names by trend at a glance. 1 to 3 means the trends disagree across horizons.
+
 ## Returns
 
 | key | header | f | Std | Fold | extra | definition |
@@ -145,11 +232,25 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `r21` | 1-month return | sp1 |  | ret |  | How much the price changed over the last 21 sessions (about 1 month): the Last session’s close (live while it trades) ÷ the close 21 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Measured from Last until v739. |
 | `r84` | 4-mo return | sp1 |  | ret |  | How much the price changed over the last 84 sessions (about 4 months; the lists’ momentum score): the Last session’s close (live while it trades) ÷ the close 84 sessions before it − 1. Hover for the two closes and their dates. A price change: dividends are not added back; closes as traded (adjusted for splits and spin-offs). Measured from Last until v739. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `r252` **12-month return**: How much the price has changed over the window, to the latest close. Positive = higher than then. *Use:* Compare performance over the same window. Read several windows together: up over 12 months but down over 20 days is a pullback inside a longer rise. The 4-month return is the momentum figure of the lists’ reports.
+- `r126` **6-month return**: How much the price has changed over the window, to the latest close. Positive = higher than then. *Use:* Compare performance over the same window. Read several windows together: up over 12 months but down over 20 days is a pullback inside a longer rise. The 4-month return is the momentum figure of the lists’ reports.
+- `r63` **3-month return**: How much the price has changed over the window, to the latest close. Positive = higher than then. *Use:* Compare performance over the same window. Read several windows together: up over 12 months but down over 20 days is a pullback inside a longer rise. The 4-month return is the momentum figure of the lists’ reports.
+- `r20` **20-day return**: How much the price has changed over the last few weeks or days. *Use:* Spot recent movers, and set a short window against the long ones to see whether a move is new or part of a trend.
+- `r10` **10-day return**: How much the price has changed over the last few weeks or days. *Use:* Spot recent movers, and set a short window against the long ones to see whether a move is new or part of a trend.
+- `r5` **5-day return**: How much the price has changed over the last few weeks or days. *Use:* Spot recent movers, and set a short window against the long ones to see whether a move is new or part of a trend.
+- `r3` **3-day return**: How much the price has changed over the last few weeks or days. *Use:* Spot recent movers, and set a short window against the long ones to see whether a move is new or part of a trend.
+- `rprev` **Previous day return**: One session’s move, close to close. *Use:* Yesterday and today side by side: back-to-back large moves, or a reversal.
+- `rls` **Last session return**: One session’s move, close to close. *Use:* Yesterday and today side by side: back-to-back large moves, or a reversal.
+- `r21` **1-month return**: How much the price has changed over the window, to the latest close. Positive = higher than then. *Use:* Compare performance over the same window. Read several windows together: up over 12 months but down over 20 days is a pullback inside a longer rise. The 4-month return is the momentum figure of the lists’ reports.
+- `r84` **4-mo return**: How much the price has changed over the window, to the latest close. Positive = higher than then. *Use:* Compare performance over the same window. Read several windows together: up over 12 months but down over 20 days is a pullback inside a longer rise. The 4-month return is the momentum figure of the lists’ reports.
+
 ## Whole-day ATR
 
 | key | header | f | Std | Fold | extra | definition |
 |---|---|---|---|---|---|---|
-| `watr20` | Whole-day ATR20 | p2 | 2 | wd (lead) |  | Average true range over the last 20 finished sessions with each day’s high and low taken from the whole day, 4 am to 8 pm ET (pre-market, regular hours and after-hours) (since Mon 7 Dec 2026 from 9 pm ET the evening before: the night session, every venue) instead of the regular session only, as % of the close of the last of them. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. The previous close is the official close, as in ATR20, so it is never below the regular ATR over the same sessions. Finished sessions only: a night job adds each one (about 8:30 pm ET, 9:30 pm in summer), so during the day these columns end on yesterday. |
+| `watr20` | Whole-day ATR20 | p2 | 2 | wd (lead) |  | Average true range over the last 20 finished sessions with each day’s high and low taken from the whole day, 4 am to 8 pm ET (pre-market, regular hours and after-hours) (since Mon 7 Dec 2026 from 9 pm ET the evening before: the night session, every venue) instead of the regular session only, as % of the close of the last of them. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. The previous close is the official close, so it is never below the regular-session ATR over the same sessions. Finished sessions only: a night job adds each one (about 8:30 pm ET, 9:30 pm in summer), so during the day these columns end on yesterday. |
 | `watr14` | Whole-day ATR14 | p2 |  | wd |  | The same as Whole-day ATR20 over the last 14 finished sessions. |
 | `watr5` | Whole-day ATR5 | p2 | 3 | wd |  | Whole-day average true range over the last 5 finished sessions (about a week): highs and lows from 4 am to 8 pm ET (since Mon 7 Dec 2026 from 9 pm ET the evening before: the night session, every venue) with the thin-trade rule, as % of the last of their closes. |
 | `watr3` | Whole-day ATR3 | p2 | 4 | wd |  | Whole-day average true range over the last 3 finished sessions, as % of the last of their closes. |
@@ -164,6 +265,24 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `wtrprevd` | Whole-day previous day true range $ | usd |  | wd | dk=wtrprevDate | Whole-day previous day true range, in dollars. |
 | `wtrd` | Whole-day last session true range $ | usd |  | wd | dk=wtrDate | Whole-day last session true range, in dollars. |
 | `wcsd` | Whole-day current session true range $ | usd |  | wd | dk=wcsDate | Whole-day current session true range, in dollars. |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `watr20` **Whole-day ATR20**: The size of a typical day for this stock over the window, counting pre-market and after-hours (and since 7 Dec the night session), as % of the price. A large, calm stock often moves 1 to 2% a day; leveraged funds and small, volatile stocks 5 to 10% or more. *Use:* The page’s main yardstick of how much a stock moves: compare names, and size level spacings, profit takers or stops against it.
+- `watr14` **Whole-day ATR14**: The size of a typical day for this stock over the window, counting pre-market and after-hours (and since 7 Dec the night session), as % of the price. A large, calm stock often moves 1 to 2% a day; leveraged funds and small, volatile stocks 5 to 10% or more. *Use:* The page’s main yardstick of how much a stock moves: compare names, and size level spacings, profit takers or stops against it.
+- `watr5` **Whole-day ATR5**: The size of a typical day over the last week (or 3 days). *Use:* Set it against Whole-day ATR20: higher = the stock has got wilder lately, lower = calmer.
+- `watr3` **Whole-day ATR3**: The size of a typical day over the last week (or 3 days). *Use:* Set it against Whole-day ATR20: higher = the stock has got wilder lately, lower = calmer.
+- `wtrprev` **Whole-day previous day true range**: One day’s whole-day move, as % of the close before it. *Use:* Set it against Whole-day ATR20: well above = an unusually wide day.
+- `wtr` **Whole-day last session true range**: One day’s whole-day move, as % of the close before it. *Use:* Set it against Whole-day ATR20: well above = an unusually wide day.
+- `wcs` **Whole-day current session true range**: Today’s whole-day move so far, updated every 30 seconds. *Use:* Judge how much of a usual day is already used: well below the ATR with hours to go leaves room to move; at or above it the day is already wide.
+- `wrtr` **Whole-day relative true range**: The last session’s move against a typical day: 1.00x = ordinary, 2.00x = twice as wide. *Use:* Find names that have just had an unusually wide day (gold from 1.50x), often on news.
+- `watr20d` **Whole-day ATR20 $**: The same typical day in dollars per share. *Use:* Compare directly with settings in dollars or cents, such as a level spacing or a dollar target.
+- `watr14d` **Whole-day ATR14 $**: The same typical day in dollars per share. *Use:* Compare directly with settings in dollars or cents, such as a level spacing or a dollar target.
+- `watr5d` **Whole-day ATR5 $**: The same typical day in dollars per share. *Use:* Compare directly with settings in dollars or cents, such as a level spacing or a dollar target.
+- `watr3d` **Whole-day ATR3 $**: The same typical day in dollars per share. *Use:* Compare directly with settings in dollars or cents, such as a level spacing or a dollar target.
+- `wtrprevd` **Whole-day previous day true range $**: The same day’s move in dollars per share. *Use:* Compare with dollar settings or with the ATR $ columns.
+- `wtrd` **Whole-day last session true range $**: The same day’s move in dollars per share. *Use:* Compare with dollar settings or with the ATR $ columns.
+- `wcsd` **Whole-day current session true range $**: Today’s whole-day move so far, in dollars per share. *Use:* Compare with Whole-day ATR20 $ to see how much of a usual day has been used.
 
 ## Close to next-day high
 
@@ -180,6 +299,20 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `wch3d` | Close → high (3 days) $ | chd |  | ch |  | The same over 3 sessions, in dollars. |
 | `wchprevd` | Previous day close → high $ | chd |  | ch | dk=wtrprevDate | Previous day close → high, in dollars. |
 | `wchd` | Last session close → high $ | chd |  | ch | dk=wtrDate | Last session close → high, in dollars. |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `wch20` **Close → high (20 days)**: On a typical day in the window, how far the price rose above the previous close at its best point, pre-market and after-hours included. *Use:* The usual reach above the close: useful for setting a sell level or profit taker after a buy at or near the close, and for comparing names on upside reach rather than total range. It is the best price touched, not where the day ended.
+- `wch5` **Close → high (5 days)**: On a typical day in the window, how far the price rose above the previous close at its best point, pre-market and after-hours included. *Use:* The usual reach above the close: useful for setting a sell level or profit taker after a buy at or near the close, and for comparing names on upside reach rather than total range. It is the best price touched, not where the day ended.
+- `wch3` **Close → high (3 days)**: On a typical day in the window, how far the price rose above the previous close at its best point, pre-market and after-hours included. *Use:* The usual reach above the close: useful for setting a sell level or profit taker after a buy at or near the close, and for comparing names on upside reach rather than total range. It is the best price touched, not where the day ended.
+- `wchprev` **Previous day close → high**: How far one day’s high rose above the close before it; negative when the high never got back to that close. *Use:* Set it against the 20-day average to see whether the day reached more or less than usual.
+- `wch` **Last session close → high**: How far one day’s high rose above the close before it; negative when the high never got back to that close. *Use:* Set it against the 20-day average to see whether the day reached more or less than usual.
+- `wrch` **Relative close → high**: The last session’s reach against the 20-day average: 1.00x = ordinary; negative = the high stayed under the previous close. *Use:* Spot days of unusual upside reach (gold from 1.50x) and days that never recovered the close.
+- `wch20d` **Close → high (20 days) $**: The same reach in dollars per share. *Use:* Compare with a profit taker or level spacing set in dollars or cents.
+- `wch5d` **Close → high (5 days) $**: The same reach in dollars per share. *Use:* Compare with a profit taker or level spacing set in dollars or cents.
+- `wch3d` **Close → high (3 days) $**: The same reach in dollars per share. *Use:* Compare with a profit taker or level spacing set in dollars or cents.
+- `wchprevd` **Previous day close → high $**: The same reach in dollars per share. *Use:* Compare with a profit taker or level spacing set in dollars or cents.
+- `wchd` **Last session close → high $**: The same reach in dollars per share. *Use:* Compare with a profit taker or level spacing set in dollars or cents.
 
 ## Overlap
 
@@ -198,6 +331,21 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `ova5` | Overlap across days (5 days) | oe |  | ov |  | The same across the last 5 finished sessions (1 to 5). |
 | `ova3` | Overlap across days (3 days) | oe |  | ov |  | The same across the last 3 finished sessions (1 to 3). |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `ov20` **Overlap (20 days)**: How much the stock went back and forth inside each day over the window: higher = the same prices were crossed again and again (choppier); 1 = one-way days. *Use:* Tell names whose price keeps revisiting the same levels within the day from names that trend through it. A ladder that buys lower and sells higher, such as the cycles bot, completes more cycles when prices are revisited. Earlier tests found a stock’s choppiness barely carries over from one period to the next: read it as what happened, not what will.
+- `ov10` **Overlap (10 days)**: How much the stock went back and forth inside each day over the window: higher = the same prices were crossed again and again (choppier); 1 = one-way days. *Use:* Tell names whose price keeps revisiting the same levels within the day from names that trend through it. A ladder that buys lower and sells higher, such as the cycles bot, completes more cycles when prices are revisited. Earlier tests found a stock’s choppiness barely carries over from one period to the next: read it as what happened, not what will.
+- `ov5` **Overlap (5 days)**: How much the stock went back and forth inside each day over the window: higher = the same prices were crossed again and again (choppier); 1 = one-way days. *Use:* Tell names whose price keeps revisiting the same levels within the day from names that trend through it. A ladder that buys lower and sells higher, such as the cycles bot, completes more cycles when prices are revisited. Earlier tests found a stock’s choppiness barely carries over from one period to the next: read it as what happened, not what will.
+- `ov3` **Overlap (3 days)**: How much the stock went back and forth inside each day over the window: higher = the same prices were crossed again and again (choppier); 1 = one-way days. *Use:* Tell names whose price keeps revisiting the same levels within the day from names that trend through it. A ladder that buys lower and sells higher, such as the cycles bot, completes more cycles when prices are revisited. Earlier tests found a stock’s choppiness barely carries over from one period to the next: read it as what happened, not what will.
+- `ovprev` **Previous day overlap**: The back-and-forth of one finished day. *Use:* Set it against the stock’s usual overlap (hover) and the rest of the page. The lab found a choppy day was followed by a wider range than that day’s own range suggests.
+- `ovls` **Last session overlap**: The back-and-forth of one finished day. *Use:* Set it against the stock’s usual overlap (hover) and the rest of the page. The lab found a choppy day was followed by a wider range than that day’s own range suggests.
+- `ovcs` **Current session overlap**: The back-and-forth of today so far, from the completed half-hours. *Use:* Compare names at the same point of the day (the colours do this); the hover gives the stock’s usual overlap by this time of day.
+- `ovu` **Usual overlap**: How choppy this stock is by nature: the median of its last 250 full days. *Use:* Separate names that are choppy by nature from names having an unusually choppy spell (a window figure well above their usual).
+- `ova20` **Overlap across days (20 days)**: Whether the days themselves kept covering the same prices (higher) or each day moved the stretch to new prices (near 1 = a steady trend). *Use:* Read with the inside-the-day figure: a stock can chop inside each day yet trend across days, or the reverse.
+- `ova10` **Overlap across days (10 days)**: Whether the days themselves kept covering the same prices (higher) or each day moved the stretch to new prices (near 1 = a steady trend). *Use:* Read with the inside-the-day figure: a stock can chop inside each day yet trend across days, or the reverse.
+- `ova5` **Overlap across days (5 days)**: Whether the days themselves kept covering the same prices (higher) or each day moved the stretch to new prices (near 1 = a steady trend). *Use:* Read with the inside-the-day figure: a stock can chop inside each day yet trend across days, or the reverse.
+- `ova3` **Overlap across days (3 days)**: Whether the days themselves kept covering the same prices (higher) or each day moved the stretch to new prices (near 1 = a steady trend). *Use:* Read with the inside-the-day figure: a stock can chop inside each day yet trend across days, or the reverse.
+
 ## Efficiency
 
 | key | header | f | Std | Fold | extra | definition |
@@ -215,12 +363,32 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `efa5` | Efficiency across days (5 days) | oe |  | ef |  | The same across the last 5 finished sessions. |
 | `efa3` | Efficiency across days (3 days) | oe |  | ef |  | The same across the last 3 finished sessions. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `ef20` **Efficiency (20 days)**: How directly the price moved inside each day over the window: 1 = a straight line from open to close, near 0 = a lot of travel that ended near the open. Lower is choppier. *Use:* Low efficiency marks back-and-forth days, high efficiency trend days. Read with Overlap: they usually agree; when they do not (a V-shaped day has low efficiency and low overlap), overlap is the better guide to real back-and-forth.
+- `ef10` **Efficiency (10 days)**: How directly the price moved inside each day over the window: 1 = a straight line from open to close, near 0 = a lot of travel that ended near the open. Lower is choppier. *Use:* Low efficiency marks back-and-forth days, high efficiency trend days. Read with Overlap: they usually agree; when they do not (a V-shaped day has low efficiency and low overlap), overlap is the better guide to real back-and-forth.
+- `ef5` **Efficiency (5 days)**: How directly the price moved inside each day over the window: 1 = a straight line from open to close, near 0 = a lot of travel that ended near the open. Lower is choppier. *Use:* Low efficiency marks back-and-forth days, high efficiency trend days. Read with Overlap: they usually agree; when they do not (a V-shaped day has low efficiency and low overlap), overlap is the better guide to real back-and-forth.
+- `ef3` **Efficiency (3 days)**: How directly the price moved inside each day over the window: 1 = a straight line from open to close, near 0 = a lot of travel that ended near the open. Lower is choppier. *Use:* Low efficiency marks back-and-forth days, high efficiency trend days. Read with Overlap: they usually agree; when they do not (a V-shaped day has low efficiency and low overlap), overlap is the better guide to real back-and-forth.
+- `efprev` **Previous day efficiency**: How directly the price moved on one finished day. *Use:* Set it against the stock’s usual efficiency (hover) and the rest of the page.
+- `efls` **Last session efficiency**: How directly the price moved on one finished day. *Use:* Set it against the stock’s usual efficiency (hover) and the rest of the page.
+- `efcs` **Current session efficiency**: How directly the price has moved today so far, from the completed half-hours. *Use:* Compare names at the same point of the day; the hover gives the stock’s usual efficiency by this time of day.
+- `efu` **Usual efficiency**: How directly this stock moves by nature: the median of its last 250 full days. *Use:* Find the names that by nature travel the furthest for the least net move (low), and the trenders (high).
+- `efa20` **Efficiency across days (20 days)**: Whether the closes moved steadily one way across the days (near 1) or cancelled out (near 0). *Use:* Read with the inside-the-day figure to tell a stock that trends across days from one that ranges.
+- `efa10` **Efficiency across days (10 days)**: Whether the closes moved steadily one way across the days (near 1) or cancelled out (near 0). *Use:* Read with the inside-the-day figure to tell a stock that trends across days from one that ranges.
+- `efa5` **Efficiency across days (5 days)**: Whether the closes moved steadily one way across the days (near 1) or cancelled out (near 0). *Use:* Read with the inside-the-day figure to tell a stock that trends across days from one that ranges.
+- `efa3` **Efficiency across days (3 days)**: Whether the closes moved steadily one way across the days (near 1) or cancelled out (near 0). *Use:* Read with the inside-the-day figure to tell a stock that trends across days from one that ranges.
+
 ## Beta return
 
 | key | header | f | Std | Fold | extra | definition |
 |---|---|---|---|---|---|---|
 | `btprev` | Previous day beta return | btr | 43 | bt | dk=btPrevDate | The same as Last session beta return for the bot day before it (its day and date are under the header): the return on top, the cycles under it. |
 | `btls` | Last session beta return | btr | 44 | bt (lead) | dk=btLsDate | What the cycles bot would have made over the last finished bot day (its day and date are under the header; a bot day runs from 8 pm ET the evening before to 8 pm ET, so during the trading day it is yesterday), starting fresh at 8 pm with the Beta settings: a buy level every 0.5% of price, both ways from the first price (whole cents), each lot sold 1.5% above its buy level, $500 bought at each level, never a sale below the buy price. On top: the return = profit from the completed cycles, less a fee of $0.70 for each cycle (a buy and its sale), ÷ the average capital in use over the 24 hours (the cycles bot’s definition). Under it: the number of cycles (a buy and its sale). Lots still open at 8 pm are not in the return: hover for how many, their cost and their gain or loss at the last price. Needs at least $250 in use on average. Overnight (since 7 Dec 2026 Blue Ocean 8-9 pm and the consolidated tape from 9 pm), pre-market, regular hours and after-hours all count, from 1-minute bars. Worked out each night with the cycles reports, about 9:15 pm ET (10:15 in summer). |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `btprev` **Previous day beta return**: The same simulation for the bot day before. *Use:* Set it beside the last bot day: two good days in a row are more telling than one.
+- `btls` **Last session beta return**: What the cycles bot with the Beta settings (a level every 0.5%, sold 1.5% higher, $500 a level, $0.70 a cycle in fees) would have earned in the last bot day, as a return on the capital it tied up, with the number of completed cycles under it. Many names make nothing on a quiet day: no level got to its target. *Use:* Compare how names suited these settings on recent days: a high return with many cycles means the price swung 1.5% and more up and down again and again. Check the hover for lots still open at 8 pm with a paper loss: a falling day can show a return and leave losing lots behind. Two days is a small sample; read it with the ATR and Overlap columns.
 
 ## Volatility regime
 
@@ -233,6 +401,16 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `wusual` | Usual whole-day true range (12 months) | p2 |  | rg |  | The stock’s usual day: the median whole-day true range (4 am–8 pm, from 7 Dec 2026 from 9 pm the evening before, each day against its own previous official close) of its last 252 finished sessions, the baseline of Last session × usual and Current regime × usual. Greyed (and the two × columns too) when it rests on fewer than 252 sessions. |
 | `regs` | Shift | shift |  | rg |  | ↑ / ↓: the odds of a higher (↑) or lower (↓) label have passed 50% but not yet the 80% that switches it; steady otherwise. On 518 names the lab had not fitted, 61% of ↑ days moved up a label within 5 sessions and 67% of ↓ days moved down, against 12–13% of steady days. |
 | `rego` | Odds lower in 5 sessions | p0 |  | rg |  | The lab’s odds that the label is lower within 5 sessions (from the label’s odds and age, the options market’s implied move and SPY’s shift). Published only for the lab’s first 34 names; on the other list names it added no confirmed skill. |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `reg` **Regime**: Whether the stock is currently unusually quiet (compression), normal, elevated or extreme for itself. It describes how wild, not which way. *Use:* Compare names in the same state and watch for changes: compression to elevated is a pick-up in movement; extreme names are having unusually wide days for themselves. The label confirms a change about 2 to 3 sessions late.
+- `regd` **Days in regime**: How many sessions the current label has held. *Use:* 21 or more = established: in the lab’s test those labels ended about half as often per day as newer ones. A label only a few days old may still be settling.
+- `wrx1` **Last session × usual**: How wide the last session was against this stock’s usual day over the past year: 1.00x = typical, 2.00x = twice as wide. *Use:* Spot names having an unusually wide day for themselves, whatever their usual size (gold from 1.50x).
+- `wrxl` **Current regime × usual**: How wide the stock’s days have been, on average, since its label last changed, against its usual day. *Use:* Puts a number on the label: an elevated label with 1.4x days is clearly wilder than usual, one with 1.1x only slightly.
+- `wusual` **Usual whole-day true range (12 months)**: This stock’s usual day over the past year, as %. *Use:* The baseline of the two × columns. Set it against Whole-day ATR20: a higher ATR = the last month has been wilder than the stock’s year.
+- `regs` **Shift**: Whether the label is about to change: ↑ = the odds of a higher label have passed 50%, ↓ = a lower one; steady otherwise. *Use:* An early warning: in the lab’s test 61% of ↑ days moved up a label within 5 sessions and 67% of ↓ days moved down, against 12 to 13% of steady days.
+- `rego` **Odds lower in 5 sessions**: The lab’s odds that the label is lower within 5 sessions. *Use:* Shown only for the lab’s first 34 names: on the other names it added no confirmed skill, so it is blank there.
 
 ## GEX & gamma
 
@@ -270,6 +448,40 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `g2p2` | Put level 2, second expiry | gpx | 96 | gx | dk=g2Exp pk=g2p2P hn=Put level 2 | The second expiry’s strike near the price with the second-most put gamma (at least 0.15 of the day’s forecast range from put level 1). On top: distance from Last; under it: the strike. |
 | `g2p3` | Put level 3, second expiry | gpx | 97 | gx | dk=g2Exp pk=g2p3P hn=Put level 3 | The second expiry’s strike near the price with the third-most put gamma (at least 0.15 of the day’s forecast range from put levels 1 and 2). On top: distance from Last; under it: the strike. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `gxs` **Gamma state**: Whether options market makers’ hedging is expected to calm the stock (positive) or push its moves further (negative), for that expiry, assuming they are long calls and short puts. "flip crossed" = the price has crossed the flip since the levels were worked out, so the state has changed. *Use:* Positive: trading tends to be tighter and to hold near big strikes. Negative: moves can run further. Compare the two expiries: when they agree the picture is clearer. A description, not a tested signal.
+- `gxf` **Gamma flip**: The price where the gamma state switches from positive to negative. *Use:* Watch the distance: close to the flip the stock can move between calm and amplified hedging. Blue = Last is above the flip (positive side), red = below.
+- `gx1` **Gamma level 1**: The strikes near the price where options hedging is largest, calls and puts together; level 1 is the biggest. *Use:* Prices the stock may be drawn to or stick at, mainly in positive gamma; the top line shows how far each is from Last.
+- `gx2` **Gamma level 2**: The strikes near the price where options hedging is largest, calls and puts together; level 1 is the biggest. *Use:* Prices the stock may be drawn to or stick at, mainly in positive gamma; the top line shows how far each is from Last.
+- `gx3` **Gamma level 3**: The strikes near the price where options hedging is largest, calls and puts together; level 1 is the biggest. *Use:* Prices the stock may be drawn to or stick at, mainly in positive gamma; the top line shows how far each is from Last.
+- `gxp` **Put wall**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+- `gxc` **Call wall**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `gxc1` **Call level 1**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `gxc2` **Call level 2**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `gxc3` **Call level 3**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `gxp1` **Put level 1**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+- `gxp2` **Put level 2**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+- `gxp3` **Put level 3**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+- `gxn` **Net gamma**: How much stock dealers would trade per 1% move ($m), and which way: positive = against the move (damping), negative = with it. Under it, that hedging as % of a normal day’s trading. *Use:* The % says whether the hedging matters: a few % of normal trading barely moves the price; tens of % can.
+- `gxt` **Total gamma**: All the hedging around the price, calls and puts added, $m per 1% move. *Use:* How much options activity surrounds the stock; the gamma levels carry more weight when the total is large.
+- `gxa` **All expiries**: The same state worked out from every expiry out to 60 days. *Use:* A broader reading to set against the nearest expiry.
+- `gxaf` **Flip, all expiries**: The price where the gamma state switches from positive to negative. *Use:* Watch the distance: close to the flip the stock can move between calm and amplified hedging. Blue = Last is above the flip (positive side), red = below.
+- `gxW` **Day range used**: The day range the levels are built around: the lab’s forecast of today’s range from the options and recent days. *Use:* Levels are looked for within 1.5 of these either side of the price; it also reads as an expected day range to set against the ATR.
+- `g2s` **Gamma state, second expiry**: Whether options market makers’ hedging is expected to calm the stock (positive) or push its moves further (negative), for that expiry, assuming they are long calls and short puts. "flip crossed" = the price has crossed the flip since the levels were worked out, so the state has changed. *Use:* Positive: trading tends to be tighter and to hold near big strikes. Negative: moves can run further. Compare the two expiries: when they agree the picture is clearer. A description, not a tested signal.
+- `g2f` **Gamma flip, second expiry**: The price where the gamma state switches from positive to negative. *Use:* Watch the distance: close to the flip the stock can move between calm and amplified hedging. Blue = Last is above the flip (positive side), red = below.
+- `g21` **Level 1, second expiry**: The strikes near the price where options hedging is largest, calls and puts together; level 1 is the biggest. *Use:* Prices the stock may be drawn to or stick at, mainly in positive gamma; the top line shows how far each is from Last.
+- `g22` **Level 2, second expiry**: The strikes near the price where options hedging is largest, calls and puts together; level 1 is the biggest. *Use:* Prices the stock may be drawn to or stick at, mainly in positive gamma; the top line shows how far each is from Last.
+- `g23` **Level 3, second expiry**: The strikes near the price where options hedging is largest, calls and puts together; level 1 is the biggest. *Use:* Prices the stock may be drawn to or stick at, mainly in positive gamma; the top line shows how far each is from Last.
+- `g2p` **Put wall, second expiry**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+- `g2c` **Call wall, second expiry**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `g2c1` **Call level 1, second expiry**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `g2c2` **Call level 2, second expiry**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `g2c3` **Call level 3, second expiry**: The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance. *Use:* Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.
+- `g2p1` **Put level 1, second expiry**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+- `g2p2` **Put level 2, second expiry**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+- `g2p3` **Put level 3, second expiry**: The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support. *Use:* Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.
+
 ## Options implied volatility
 
 | key | header | f | Std | Fold | extra | definition |
@@ -281,6 +493,15 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `iv2sd` | 1 SD move, second expiry | pm1 | 102 | iv | dk=iv2Exp | Price × implied vol × √(time to the second expiry): about 68% of outcomes inside if returns were normal. On top: ± the move in %; under it: the range to that expiry’s 4 pm close. |
 | `iv2st` | Straddle move, second expiry | pm1 | 103 | iv | dk=iv2Exp | The at-the-money call + put price, second expiry, as a % of the price. Under it: the range, the price when computed minus to plus the straddle. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `ivn` **Implied vol**: How much movement the options price in, as a yearly figure: 35% is about 2.2% a day (÷ √252). *Use:* Set it against the stock’s ATR: implied above realised = options price bigger moves than recent days have shown, below = smaller. Compare the two expiries: when a report falls before one of them, that expiry usually prices a bigger move.
+- `ivsd` **1 SD move**: The move the options price by that expiry at one standard deviation: about two closes in three would land inside the range if returns were normal. *Use:* A range to the expiry: set gamma levels, recent highs and lows against it, or gauge how far the price may travel by then.
+- `ivst` **Straddle move**: What an at-the-money straddle (a call plus a put) costs: the move the market charges for to that expiry. *Use:* The market’s price of the move: if the stock usually moves more than this by the expiry, the options look cheap, and the reverse (a description, not tested here).
+- `iv2` **Implied vol, second expiry**: How much movement the options price in, as a yearly figure: 35% is about 2.2% a day (÷ √252). *Use:* Set it against the stock’s ATR: implied above realised = options price bigger moves than recent days have shown, below = smaller. Compare the two expiries: when a report falls before one of them, that expiry usually prices a bigger move.
+- `iv2sd` **1 SD move, second expiry**: The move the options price by that expiry at one standard deviation: about two closes in three would land inside the range if returns were normal. *Use:* A range to the expiry: set gamma levels, recent highs and lows against it, or gauge how far the price may travel by then.
+- `iv2st` **Straddle move, second expiry**: What an at-the-money straddle (a call plus a put) costs: the move the market charges for to that expiry. *Use:* The market’s price of the move: if the stock usually moves more than this by the expiry, the options look cheap, and the reverse (a description, not tested here).
+
 ## Trend and position
 
 | key | header | f | Std | Fold | extra | definition |
@@ -290,12 +511,24 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `rpos` | 52-week range position | p0 |  |  |  | Where Last sits between the 52-week low close (0%) and high close (100%). |
 | `fromlow` | From 52-week low | sp1 |  |  |  | Last ÷ the lowest close of the last 52 weeks − 1. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `peak` **Peak (date)**: The highest close of the past year, and when. *Use:* How long ago the top was: a recent peak = near the highs; a peak months back = a long pullback.
+- `prange` **Price range**: The year’s lowest and highest closes, and how far apart they are. *Use:* How much ground the stock covered in a year of closes.
+- `rpos` **52-week range position**: Where the price sits in the year’s range of closes: 0% at the low, 100% at the high. *Use:* Group names by position: near 100% at the top of their year, near 0% at the bottom.
+- `fromlow` **From 52-week low**: How far the price is above the year’s lowest close. *Use:* Pair it with From peak to place the price within its year.
+
 ## Earnings dates
 
 | key | header | f | Std | Fold | extra | definition |
 |---|---|---|---|---|---|---|
 | `enext` | Next earnings | edate | 104 | ed (lead) |  | The next report day, then before the open / after the close and how many days away; gold within a week. From Yahoo’s earnings calendar, marked "est." while it is Yahoo’s estimate (no marker once Yahoo marks it confirmed); when Yahoo has no date, the company’s own announcement of the day (found in the news by the cross-check on Mondays, Wednesdays and Fridays; the date then links to it). The mark after the day: ✓2 or ✓3 = that many sources give the same day (Yahoo, the company’s announcement, Finnhub; Finnhub’s far-off dates often fall a day early and count as the same), ≠ = the company or Finnhub gives another day (gold when the company does, or within three weeks). Hover for every source and the earnings-call time. A blank: no source has a date after the last report yet. Sorting sorts by date; the first click puts the soonest first. |
 | `elast` | Last earnings | edate | 105 | ed |  | When the company last released its quarterly results: the day, then before the open / after the close (ET) and how long ago. US companies: the 8-K with Item 2.02 (Results of Operations and Financial Condition) that SEC received with the release, checked against Yahoo; the date links to the filing. A filing accepted after 5:30 pm ET counts for the next business day, before the open (EDGAR publishes it at 6 am that day). When Yahoo dates the release 1–4 days before the 8-K (filed the next morning, or a Saturday release such as Berkshire’s), Yahoo’s day is shown. Foreign companies that file 6-K reports (TSM, ASML, ARM …): Yahoo’s day. Hover for the times, the report before and the cross-check. The mark after the day: ✓2 or ✓3 = that many sources have the same report (SEC, Yahoo, Finnhub), ≠ = a source has a later report than this one. Sorting sorts by date. |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `enext` **Next earnings**: When the next quarterly report is due, before the open or after the close, how many days away, and how many sources agree on the day. *Use:* Earnings days are usually among the widest of the quarter, often with big gaps: check before leaning on recent volatility figures or holding through the date. Gold within a week.
+- `elast` **Last earnings**: When the last quarterly report came out. *Use:* Recent volume and range figures may include the report day: a report a few days ago explains a wide day or a gap.
 
 ## Yahoo analysts
 
@@ -311,6 +544,18 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `yalo` | Yahoo lowest target | tgt | 113 | ya |  | How far the lowest Yahoo analyst price target is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance. |
 | `yahi` | Yahoo highest target | tgt | 114 | ya |  | How far the highest Yahoo analyst price target is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance. |
 
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `yr` **Yahoo consensus**: Analysts’ overall view as Yahoo sums it up, from Strong Buy to Sell. *Use:* A quick read of analyst sentiment. Read it with the number of ratings: a consensus of 3 analysts means less than one of 40. Opinions, not forecasts tested here.
+- `yan` **Yahoo ratings**: How many analysts Yahoo counts this month. *Use:* More ratings make a more representative consensus.
+- `yab` **Yahoo buy**: How many analysts rate it buy (or hold, or sell) in Yahoo’s count, and what share of all ratings that is. *Use:* The split behind the consensus: a large hold or sell share shows caution or disagreement.
+- `yah` **Yahoo hold**: How many analysts rate it buy (or hold, or sell) in Yahoo’s count, and what share of all ratings that is. *Use:* The split behind the consensus: a large hold or sell share shows caution or disagreement.
+- `yas` **Yahoo sell**: How many analysts rate it buy (or hold, or sell) in Yahoo’s count, and what share of all ratings that is. *Use:* The split behind the consensus: a large hold or sell share shows caution or disagreement.
+- `ytg` **Yahoo avg target**: The average of Yahoo analysts’ 12-month price targets. *Use:* Set against Last through Yahoo upside.
+- `yup` **Yahoo upside**: How far Yahoo’s average target is from the current price: positive = above it. *Use:* Rank names by analyst upside. Average targets usually sit above the price, so compare names rather than reading one figure alone.
+- `yalo` **Yahoo lowest target**: How far the lowest (or highest) Yahoo target is from the current price, with the target under it. *Use:* The gap between the lowest and highest targets shows how much analysts disagree; a lowest target above the price means even the most cautious analyst sees it higher.
+- `yahi` **Yahoo highest target**: How far the lowest (or highest) Yahoo target is from the current price, with the target under it. *Use:* The gap between the lowest and highest targets shows how much analysts disagree; a lowest target above the price means even the most cautious analyst sees it higher.
+
 ## TipRanks analysts
 
 | key | header | f | Std | Fold | extra | definition |
@@ -324,4 +569,16 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | `trup` | TipRanks upside | sp1 | 121 | tpa |  | TipRanks avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Measured from Close until v738. |
 | `tplo` | TipRanks lowest target | tgt | 122 | tpa |  | How far the lowest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance. |
 | `tphi` | TipRanks highest target | tgt | 123 | tpa |  | How far the highest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance. |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `trr` **TipRanks consensus**: Analysts’ overall view as TipRanks sums it up over the last 3 months, from Strong Buy to Strong Sell. *Use:* A second read of analyst sentiment, over a longer window than Yahoo’s month, so the two can differ. Read it with the number of ratings.
+- `tpn` **TipRanks ratings**: How many analysts TipRanks counts over the last 3 months. *Use:* More ratings make a more representative consensus.
+- `tpb` **TipRanks buy**: How many analysts rate it buy (or hold, or sell) on TipRanks over 3 months, and what share of all ratings that is. *Use:* The split behind the consensus; set it beside Yahoo’s split.
+- `tph` **TipRanks hold**: How many analysts rate it buy (or hold, or sell) on TipRanks over 3 months, and what share of all ratings that is. *Use:* The split behind the consensus; set it beside Yahoo’s split.
+- `tps` **TipRanks sell**: How many analysts rate it buy (or hold, or sell) on TipRanks over 3 months, and what share of all ratings that is. *Use:* The split behind the consensus; set it beside Yahoo’s split.
+- `trt` **TipRanks avg target**: The average of TipRanks analysts’ price targets over the last 3 months. *Use:* Set against Last through TipRanks upside.
+- `trup` **TipRanks upside**: How far TipRanks’ average target is from the current price: positive = above it. *Use:* Compare with Yahoo upside: when both agree the analyst picture is consistent.
+- `tplo` **TipRanks lowest target**: How far the lowest (or highest) TipRanks target is from the current price, with the target under it. *Use:* The spread between the two shows how much analysts disagree.
+- `tphi` **TipRanks highest target**: How far the lowest (or highest) TipRanks target is from the current price, with the target under it. *Use:* The spread between the two shows how much analysts disagree.
 

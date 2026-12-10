@@ -1,8 +1,8 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 17114-19422 of `app_v769.jsx`, 2,309 lines). `scripts/extract_page.mjs` prints the exact range and
-every outside helper it needs (21 at v769: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
+`function StockSelectionPage` (lines 17114-19624 of `app_v770.jsx`, 2,511 lines). `scripts/extract_page.mjs` prints the exact range and
+every outside helper it needs (21 at v770: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
 helpers as one file.
@@ -38,6 +38,15 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
    - `ssMkt` (market state from the calendar: pre-market, regular, after-hours, overnight, closed, early close), `ssBoWanted` (Blue
      Ocean hours, 8 pm-4 am ET), `ssEnd()` (the end of the finished history: today until 8 pm ET, then tomorrow), `ssSortVal`.
 4. **Status components**: `SsLiveLine` (live prices: green / amber / red / grey) and `SsHealthLine` (every source's date and level).
+   **The explainer** (v770): `SS_XP_INTRO` (seven page notes: times, which day, prices, live and stored, reading a cell, colours,
+   what it is not), `SS_XP_G` (each chooser group's plain-words text; the long ones are the `SS_*_EXPLAIN` constants, keeping their
+   `data-testid`s `ss-tr-explain` ... `ss-ret-explain`), `SS_XP` (per column `{m: what it means, u: how to use it}`, written with
+   `ssXp('k1 k2', m, u)` for families), `ssXpHow(d)` (a definition without its "called ... until vNNN" notes) and the memoised
+   component `SsXpBox` at the foot of the page: closed by default behind a + (`ss-defs-btn`), opened it lists "Reading this page" and
+   the 18 groups, each behind its own +; Open all / Close all (`ss-xp-all`), "Only this view (N)" (`ss-xp-scr`), a search box
+   (`ss-xp-q`) that filters and opens. Its own state (it re-renders on its own; the page passes only `onKeys`, the view's columns and
+   renamed headers as one string, and the theme). Each entry: `data-ss-def=key`, header, an "in this view" tag (with the renamed header),
+   How it's worked out (`ssXpHow(SS_COLS[].d)`), What it means, How to use it. It replaced v718's "What the columns on screen mean".
 5. **`StockSelectionPage(p)`**: state, loaders (effects), the row table, rendering.
 
 ## State (useState, at v769)

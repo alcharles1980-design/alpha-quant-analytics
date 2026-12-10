@@ -42,7 +42,7 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxc1', 'gxc2', 'gxc3', 'gxp1', 
       health: window.__ssFresh && window.__ssFresh.rows && window.__ssFresh.rows.gamma || null, todayEt: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()) };
   });
   // the definitions box shows the plain-words boxes only when opened
-  await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300);
+  await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); await page.click('[data-testid="ss-xp-all"]'); await page.waitForTimeout(600);   // v770: the explainer, every group open
   const ex = await page.evaluate(() => ({ gx: !!document.querySelector('[data-testid="ss-gx-explain"]'), iv: !!document.querySelector('[data-testid="ss-iv-explain"]') }));
   const G = JSON.parse(gamReply || 'null');
   ok(G && G.meta && G.rows && G.rows.length > 300, 'gamma_read answered: ' + (G ? G.rows.length + ' rows, run ' + (G.meta && G.meta.made) : 'nothing'));

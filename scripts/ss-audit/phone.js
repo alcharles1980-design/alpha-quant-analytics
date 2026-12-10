@@ -1,4 +1,4 @@
-// Audit: the page's controls on a phone (320 and 390 px, touch): the view bar, the column chooser open, the definitions open, the
+// Audit: the page's controls on a phone (320 and 390 px, touch): the view bar, the column chooser open, the explainer open (every group too), the
 // Save as new name box. Each must fit the screen (no sideways page scroll, every button inside the viewport and at least 24 px tall
 // to tap), and a screenshot of each is saved. Supabase writes blocked (nothing is saved). node phone.js [dist]
 const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
@@ -40,7 +40,9 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
     await page.screenshot({ path: `phone${W}_saveas.png` });
     await page.keyboard.press('Escape').catch(() => {});
     await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(600);
-    await fit('[data-testid="ss-defs"]', 'definitions');
+    await fit('[data-testid="ss-defs"]', 'explainer');
+    await page.click('[data-testid="ss-xp-all"]'); await page.waitForTimeout(800);   // v770: every group open
+    await fit('[data-testid="ss-defs"]', 'explainer, every group open');
     ok(errs.length === 0, `${W}: page errors ${errs.length} ${errs.slice(0, 1)}`);
     await br.close();
   }
