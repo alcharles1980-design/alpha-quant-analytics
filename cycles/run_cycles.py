@@ -19,7 +19,7 @@ Inverse ETFs are left out of the lists and of every report (exclusions.py).
 Since 9 Dec 2026 (v767) the nightly run (and mode=beta on its own) also computes Beta return for Stock Selection: the cycles bot simulator,
 unchanged, with increment 0.5%, profit taker 1.5% and $500 a level over the 8 pm -> 8 pm ET bot day (beta_rank.py), published through the
 Edge Function beta-publish (this job's OIDC token, audience aqa-beta) and read back with the app's key."""
-import os, sys, glob, json, shutil, argparse, subprocess, datetime as dt
+import os, sys, glob, json, time, shutil, argparse, subprocess, datetime as dt
 import requests, pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -172,7 +172,17 @@ def publish(kind, chat, m, weeks, period_start, period_end, extra=None):
                price_date=str(m['last_date']), title=title, md=md, generated_at=pd.Timestamp.now(tz='UTC').isoformat(),
                meta=dict(extra or {}, md_bytes=len(md.encode()), run_tag=m['tag'], github_run=os.environ.get('GITHUB_RUN_ID')))
     h = dict(sb_headers(), Prefer='resolution=merge-duplicates,return=minimal')
-    r = requests.post(f'{url}/rest/v1/cached_cycles_reports?on_conflict=kind,period_end', headers=h, json=row, timeout=120)
+    # the upsert is idempotent, so a server error or a timeout (the public key's 3 s statement limit, 57014: the nightly roll5 publish of
+    # 9 Dec 2026 hit it at 02:15 UTC and the run stopped) is tried again twice, 10 s and 30 s later; a refusal (4xx) is not
+    for i, wait in enumerate((10, 30, None)):
+        try:
+            r = requests.post(f'{url}/rest/v1/cached_cycles_reports?on_conflict=kind,period_end', headers=h, json=row, timeout=120)
+            if r.ok or r.status_code < 500 or wait is None: break
+            why = f'HTTP {r.status_code} {r.text[:120]}'
+        except requests.RequestException as ex:
+            if wait is None: raise
+            why = repr(ex)[:160]
+        print(f'publish {kind} {period_end}: {why}; trying again in {wait} s', flush=True); time.sleep(wait)
     if not r.ok: raise RuntimeError(f'publish {kind} {period_end}: HTTP {r.status_code} {r.text[:200]}')
     # read back: the stored text must be the text rendered
     g = requests.get(f'{url}/rest/v1/cached_cycles_reports', headers=sb_headers(), timeout=60,
