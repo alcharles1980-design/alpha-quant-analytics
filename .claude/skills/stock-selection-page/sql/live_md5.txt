@@ -1,4 +1,4 @@
-# md5(pg_get_functiondef(oid)) of the live functions, as scripts/doctor.sql prints them in its detail column: written 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), checked unchanged 9 Dec 2026 (v769); v771 (10 Dec 2026): beta_read, data_freshness, ops.tracked_fill_beta changed, beta_live_publish, ops.beta_live_day, ops.beta_live_dispatch added; v773 (10 Dec 2026): ops.stock_selector_names_check (bond funds refused).
+# md5(pg_get_functiondef(oid)) of the live functions, as scripts/doctor.sql prints them in its detail column: written 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), checked unchanged 9 Dec 2026 (v769); v771 (10 Dec 2026): beta_read, data_freshness, ops.tracked_fill_beta changed, beta_live_publish, ops.beta_live_day, ops.beta_live_dispatch added; v773 (10 Dec 2026): ops.stock_selector_names_check (bond funds refused); 10 Dec 2026 03:2x ET: all recomputed with scripts/doctor.sql, every one below matched, ops.cycles_failure_check and ops.cycles_run_inputs added (the cycles failure check, MANIFEST 30).
 # A different md5 later means the function changed: find the change file in docs/sql/ (or write one from pg_get_functiondef).
 ops.app_config_validate          e82e858f4ffe3632c8a68c90034fad36
 ops.chop_dispatch                9fc2e12ba0007f14c53608e35119e989
@@ -36,3 +36,5 @@ public.beta_live_publish         6653cfe684e977689f149acf808e4c0d
 ops.beta_live_day                35a6598e3977f40551440a5c3dfd16bd
 ops.beta_live_dispatch           2b108cc44134aaf161f699b1069832fa
 ops.tracked_fill_beta            091abaa0b19a18da8b3688d46e317746
+ops.cycles_failure_check         595447169e2ead1c1f44f0b1a161a4d8
+ops.cycles_run_inputs            0ec615be6584bf481cc11d43188279bf

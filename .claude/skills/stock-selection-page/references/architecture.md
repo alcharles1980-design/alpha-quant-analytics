@@ -1,8 +1,8 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 17114-19624 of `app_v770.jsx`, 2,511 lines). `scripts/extract_page.mjs` prints the exact range and
-every outside helper it needs (21 at v770: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
+`function StockSelectionPage` (lines 17114-19791 of `app_v773.jsx`, 2,678 lines). `scripts/extract_page.mjs` prints the exact range and
+every outside helper it needs (21 at v773: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
 helpers as one file.
@@ -11,12 +11,12 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 ## Layers
 
 1. **Constants** (`SS_*`): `SS_LISTS` (tabs: 1-4 bands, 5 All, 6 Other, 7 Shortlist), `SS_OWN` (limits of Other / Shortlist: 100 each),
-   `SS_COLS` (203 columns at v768: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
-   `SS_GROUPS` (chooser groups, in order), `SS_FOLD` (16 fold-up groups: id, heading, short heading, lead column, members), `SS_STD`
-   (the Standard view: 123 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
+   `SS_COLS` (217 columns at v773: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
+   `SS_GROUPS` (19 chooser groups, in order), `SS_FOLD` (17 fold-up groups: id, heading, short heading, lead column, members), `SS_STD`
+   (the Standard view: 137 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
    (ETF, ETV, ETN, ETS), the `SS_*_EXPLAIN` plain-words texts, thresholds (`SS_STALE_S` 300 s, `SS_SHARES_DAYS` 10, `SS_WU_MIN` 60,
-   `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px), `SS_OE_BOND` (bond and cash funds by name, greyed in Overlap / Efficiency;
-   v768), `SS_WD_NIGHT` (the first session whose whole day includes the night, 2026-12-07; v766).
+   `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px), `SS_OE_SRC` (Overlap / Efficiency keys → the lab's fields) and `SS_CPP_RK`
+   (the Chop % keys ranked across the page, v772), `SS_WD_NIGHT` (the first session whose whole day includes the night, 2026-12-07; v766).
 2. **Formatters** (`ssPx`, `ssSp`, `ssPc`, `ssCap`, `ssBig`, `ssInt`, `ssRg`, `ssStrike`, `ssGxM`, `ssDay`, `ssDmy`, `ssEtHm`,
    `ssAgo`, ...). Rounding is JavaScript's (`toFixed` on the binary value, `toLocaleString` on the shortest decimal); the audit's
    formatter copies both (`CLAUDE.md` §5.5).
@@ -43,13 +43,13 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
    `data-testid`s `ss-tr-explain` ... `ss-ret-explain`), `SS_XP` (per column `{m: what it means, u: how to use it}`, written with
    `ssXp('k1 k2', m, u)` for families), `ssXpHow(d)` (a definition without its "called ... until vNNN" notes) and the memoised
    component `SsXpBox` at the foot of the page: closed by default behind a + (`ss-defs-btn`), opened it lists "Reading this page" and
-   the 18 groups, each behind its own +; Open all / Close all (`ss-xp-all`), "Only this view (N)" (`ss-xp-scr`), a search box
+   the 19 groups, each behind its own +; Open all / Close all (`ss-xp-all`), "Only this view (N)" (`ss-xp-scr`), a search box
    (`ss-xp-q`) that filters and opens. Its own state (it re-renders on its own; the page passes only `onKeys`, the view's columns and
    renamed headers as one string, and the theme). Each entry: `data-ss-def=key`, header, an "in this view" tag (with the renamed header),
    How it's worked out (`ssXpHow(SS_COLS[].d)`), What it means, How to use it. It replaced v718's "What the columns on screen mean".
 5. **`StockSelectionPage(p)`**: state, loaders (effects), the row table, rendering.
 
-## State (useState, at v769)
+## State (useState, at v773)
 
 `lists` (segmented_lists rows + meta), `names` (Other / Shortlist rows), `hist` (per-name history), `live` (per-name trade, quote,
 snapshot), `regm`, `anl` (Yahoo + TipRanks), `mu` (market universe rows), `wdm` (whole-day rows), `wdu` (usual day), `wdl` (whole day so
@@ -88,7 +88,9 @@ content (a new array with the same names must not restart the effects: `CLAUDE.m
 
 Rows (v768): one effect builds every name’s row with `ssRow(...)` in **8 ms slices** (yielding through a `MessageChannel`), keeping a
 per-name cache keyed on that name’s inputs plus the minute, so a live pull rebuilds only the names whose data changed; then
-`ssOeRanks` ranks the Overlap / Efficiency figures across the page names, `window.__ssRows` is set and the result is committed with
+`ssOeRanks` ranks the Overlap / Efficiency and Chop % figures (`SS_OE_SRC`, `SS_CPP_RK`) across the page names,
+(`row.oeBond` names are left out of the ranks, greyed and sorted last: a bond fund by `ssBondFund`, which v773 keeps off the page
+anyway, or a name whose day spans a cent or two, `row.cpTick`: usual overlap ≥ `SS_CP_TICK`), `window.__ssRows` is set and the result is committed with
 `React.startTransition` (`rowsSt`; "Working out the table…" until the first one). A failed build shows a status line. Then
 `rows of the tab` → filter (`q`) → sort (`ssSortVal`, three clicks: desc / asc / list order; a text column, or one marked `asc`, asc first;
 blanks last both ways; ties by list rank from the `rankOf` map, never by copying rows) → render through the memoised row component
@@ -100,18 +102,19 @@ heading cell with Fold / Expand; folded leaves the lead column; the state is per
 Stock frozen. Each header carries its definition as `title` and, for dated columns, the most common date among the tab's names
 (`DK[dk]`); a cell whose own date differs shows it in gold.
 
-`renderCell` switches on the column's format `f` (36 formats at v769; `references/columns.md` gives each column's): numbers (`int`, `big`,
+`renderCell` switches on the column's format `f` (38 formats at v773; `references/columns.md` gives each column's): numbers (`int`, `big`,
 `cap`, `px`, `usd`, `p0`, `p2`, `sp1`, `susd`, `x2`), prices (`last`, `lastt`, `quote`, `spread`, `hl`, `peak`, `prange`), two-line cells
-(`hlp` high / low / range, `mav` distance over the average, `chp` / `chd` close → high, `oe` an overlap or efficiency figure coloured by its page rank (v768; was `cps` / `cpu`),
+(`hlp` high / low / range, `mav` distance over the average, `chp` / `chd` close → high, `oe` an overlap or efficiency figure coloured by its page rank (v768; was `cps` / `cpu`), `cpp` a chop % coloured by its page rank (v772),
  `gpx` distance over a gamma strike, `pm1` implied move over its $ range, `vote` count over share, `tgt` distance over
-target, `btr` Beta return after fees over its cycles), words (`txt`, `toplist`, `reg`, `shift`, `gst`, `rating`), and `gmu`, `ivp`, `edate`. After the switch, every blank cell (`–`) gets a hover: its group's miss text or the row's `k+'Note'` (v764: no blank cell
+target, `btr` Beta return after fees over its cycles, `btw` a window's average daily Beta return over its cycles a day (v771)), words (`txt`, `toplist`, `reg`, `shift`, `gst`, `rating`), and `gmu`, `ivp`, `edate`. After the switch, every blank cell (`–`) gets a hover: its group's miss text or the row's `k+'Note'` (v764: no blank cell
 without a reason).
 
 ## Other and Shortlist (v757)
 
 `stock_selector_names` (list 'other' | 'shortlist', ticker, name, added_at): read, insert and delete with the public key; every insert
 checked by the trigger `ops.stock_selector_names_check` (format, Alpaca's form of the ticker, on the lists → refused for Other with the
-band named, inverse funds, bond funds (v773), 100 a list). The page checks first (format, already there, on the lists, inverse, bond fund), then Alpaca's asset check
+band named, inverse funds, bond funds (v773: `adv_list_exclusions` reason 'bond fund…' or the fund name rule; message "Not added: X is
+a bond fund, and bond funds are left out of every list."), 100 a list). The page checks first (format, already there, on the lists, inverse, bond fund), then Alpaca's asset check
 (`/v2/assets/{sym}`: us_equity, active, not OTC), then the database. Rows of names off the lists come from the same `ssRow` (band "Other"
 or "Not on a list"); only the new names' daily bars are read. `ops.tracked_fill` (every 15 min) starts the jobs that fill a new name's
 stored figures within about an hour.

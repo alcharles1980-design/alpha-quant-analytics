@@ -45,7 +45,9 @@ Check: `select count(*) from app_config` shows the keys (lengths only), and
 repository, `workflow_ref` = `cycles.yml@refs/heads/main`), the cycles cron jobs. Then `market_universe_full` and a first
 `pipeline.yml` mode `sector-refresh` run. Then `stock_selector_names`, `stock_selector_views`, view `stock_selection_names`.
 Run `cycles.yml` mode `full` once (18 min on an empty cache). Check: `select list, count(*) from segmented_lists group by 1` gives
-four nested lists **with the public key** (no inverse ETF, no bond fund), and `stock_selection_names` has ~306 rows.
+four nested lists **with the public key** (no inverse ETF, no bond fund; 15 / 24 / 138 / 292 on 10 Dec 2026), and `stock_selection_names`
+has one row per list name plus Other / Shortlist (~292-300). `select * from ops.stock_selector_names_check` is a trigger: test it by
+inserting TLT into Other in a rolled-back block (refused: "is a bond fund").
 
 ## 5. Stored sources, one at a time (each: SQL, then its Edge Function / job, then one run, then its check)
 
@@ -58,8 +60,8 @@ four nested lists **with the public key** (no inverse ETF, no bond fund), and `s
 | e | MANIFEST 12 | Edge Function `earnings-crosscheck` (rebuild `ssearn.js` with `node scripts/build-ssearn.js` first); call once with `{"dry_run":true}` | `earnings_crosscheck` rows after a real call |
 | f | MANIFEST 4 | the research lab's `regime/aqa.py` publish with its token (store only the token's sha256 in `app_config.regime_writer_sha256`) | `cached_regime_meta.asof` = the last session; without the lab, skip: the columns say why they are blank |
 | g | MANIFEST 18 | Edge Function `gamma-publish` (audience `aqa-gamma`); dispatch `gamma.yml` (`dry=yes` first) | `gamma_read()` ~0.6 MB, ~98% of names with figures |
-| h | MANIFEST 20, 21 | Edge Function `chop-publish` (audience `aqa-chop`); dispatch `chop.yml` (`dry=yes` first; the first run fills the bar cache, ~2.5 min) | `chop_read()` 306 rows, 0 errors; equal to the lab's own engine on a sample |
-| i | MANIFEST 23, 24 | Edge Function `beta-publish` (audience `aqa-beta`, workflow `cycles.yml`; reads the body before any reply); dispatch `cycles.yml` mode `beta` (no `day`: the last two finished bot days; ~1.5 min) | `beta_read()` shows the two newest bot days with ~306 rows each; every row's `fees` = 0.70 × `cycles`; `scripts/ss-audit/betarun.py` + `betacheck.py` 0 mismatches |
+| h | MANIFEST 20, 21 | Edge Function `chop-publish` (audience `aqa-chop`); dispatch `chop.yml` (`dry=yes` first; the first run fills the bar cache, ~2.5 min) | `chop_read()` one row per page name (292 on 10 Dec 2026), 0 errors; equal to the lab's own engine on a sample |
+| i | MANIFEST 23, 24 | Edge Function `beta-publish` (audience `aqa-beta`, workflow `cycles.yml`; reads the body before any reply); dispatch `cycles.yml` mode `beta` (no `day`: the last two finished bot days; ~1.5 min) | `beta_read()` shows the two newest bot days with one row per page name each; every row's `fees` = 0.70 × `cycles`; `scripts/ss-audit/betarun.py` + `betacheck.py` 0 mismatches |
 | j | MANIFEST 26, 27 (v771) | Edge Function `beta-publish` v2 (also `beta-live.yml`, `live: true`); `beta-live.yml` by hand with `day` = the bot day in progress; then cron `beta-live-dispatch` (`26 * * * *`, `select ops.beta_live_dispatch();`); fill the windows: `cycles.yml` mode `beta` with `day` = the 20 newest bot days | `beta_read()` `live` has a row per page name and `hist` 20 days per name; `ops.tracked_fill_beta(now(), false)` returns nothing |
 
 Every writer of a protected table follows one pattern (`CLAUDE.md` §8): the job sends its GitHub OIDC token to an Edge Function that
@@ -70,9 +72,11 @@ reads the body before any early reply (`CLAUDE.md` §5.4).
 ## 6. Freshness and catch-up (MANIFEST 16, 17, 21, 22)
 
 `ops.freshness_rules` (a row per source: its job's UTC slot, due offset, re-run workflow / function, budget, `page` flag),
-`data_freshness`, `ops.freshness_check` (cron at :04 :19 :34 :49), `ops.tracked_fill` (cron at :13 :28 :43 :58). Check:
+`data_freshness`, `ops.freshness_check` (cron at :04 :19 :34 :49), `ops.tracked_fill` (cron at :13 :28 :43 :58), and for the cycles
+jobs `ops.cycles_failure_check` (MANIFEST 30, cron at :01 :16 :31 :46; revoke execute from anon / authenticated after creating: the
+ops default privileges do not cover new functions). Check:
 `select src, state, level from data_freshness() order by sort` all green after the first runs; `ops.freshness_check(now(), false)` and
-`ops.tracked_fill(now(), false)` report nothing to do.
+`ops.tracked_fill(now(), false)` report nothing to do, and `ops.cycles_failure_check(now(), false)` returns no rows.
 
 ## 7. Schedule (pg_cron, `CLAUDE.md` §8y)
 
@@ -94,6 +98,7 @@ reads the body before any early reply (`CLAUDE.md` §5.4).
 | `freshness-check` | :04 :19 :34 :49 | `ops.freshness_check()` |
 | `tracked-fill` | :13 :28 :43 :58 | `ops.tracked_fill()` |
 | `workflow-dispatch-check` | every 10 min | alerts on a dispatch GitHub did not accept |
+| `cycles-failure-check` (10 Dec 2026, job 104) | :01 :16 :31 :46 | `ops.cycles_failure_check()`: a failed `cycles.yml` run → push, re-run with its own inputs 15 min later (twice at most), recovered / still failing pushes (MANIFEST 30) |
 
 When adding a job, check what else fires in that minute (`:00` is the busiest) and write ET times for both UTC offsets with an
 ET-hour guard (`CLAUDE.md` §5.3).

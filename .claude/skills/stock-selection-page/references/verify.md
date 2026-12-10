@@ -13,7 +13,9 @@ select * from ops.freshness_check(now(), false);                                
 select jobname, schedule, active from cron.job where jobname in
   ('wholeday-nightly','purge_wholeday_ranges','wholeday-usual-refresh','pipeline-earnings-edgar','earnings-crosscheck','freshness-check',
    'tracked-fill','gamma-dispatch','chop-dispatch','cycles-weekly','cycles-nightly','pipeline-sector-refresh','pipeline-yahoo-ratings',
-   'pipeline-tipranks','workflow-dispatch-check','purge_beta_returns','beta-live-dispatch');
+   'pipeline-tipranks','workflow-dispatch-check','purge_beta_returns','beta-live-dispatch','cycles-failure-check');
+select * from ops.cycles_failure_check(now(), false);                                  -- a failed cycles run waiting for its re-run?
+select chain, state, attempts, mode, inputs->>'day' day, next_at, what from ops.cycles_retry order by chain desc limit 10;
 select l.at, l.workflow, s.status_code from workflow_dispatch_log l left join workflow_dispatch_status s on s.log_id = l.id
  order by l.id desc limit 20;                                                         -- every dispatch should reach 204
 ```
@@ -30,7 +32,7 @@ under load). Add `dist` to test the local build served at the live origin (real 
 | script | proves | passing |
 |---|---|---|
 | `cap.js 1280 cap.json [dist]` | captures every row value, every rendered cell, headers, payloads of one moment | `errs 0`, `blocked 0` |
-| `check.py cap.json` (`--control`) | every value recomputed from its definition with Python's own reads and Alpaca bars | mismatches only in `wcs` (checked by `wdlive.py`) |
+| `check.py cap.json` (`--control`) | every value recomputed from its definition with Python's own reads and Alpaca bars; inverse ETFs and bond funds left out like the page (v773) | mismatches only in `wcs` (checked by `wdlive.py`); 75,642 values on 292 names on 10 Dec 2026 |
 | `fmtcheck.py cap.json` (`--control`) | every rendered cell from an independent formatter with JS rounding; colours; links | 0 mismatches (gamma formats are `gxcheck.py`'s) |
 | `ZBACK=1 wdlive.py cap.json` (`raw` = control) | the whole day so far against the night job's own code at the page's moment | `mismatches 0`; minute bounds inside except Form T prints |
 | `gxpage.js [dist] gx.json` + `gxcheck.py gx.json` (`CONTROL=1`) | every gamma / implied-vol cell from the `gamma_read` reply the page used | 37 checks; 0 mismatches |

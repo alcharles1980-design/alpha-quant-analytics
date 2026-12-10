@@ -1,7 +1,7 @@
 # Backend inventory: every object the page depends on
 
-Supabase project `haeqzegdlwryvaecanrn` ("oscillation-analytics") at v769 (v769 changed no database object: the live function md5s
-equal `sql/live_md5.txt`, checked 9 Dec 2026). "File" = where the definition lives (`sql/MANIFEST.md`
+Supabase project `haeqzegdlwryvaecanrn` ("oscillation-analytics") at v773 and the 10 Dec 2026 cycles failure check (the live function
+md5s equal `sql/live_md5.txt`, recomputed 10 Dec 2026). "File" = where the definition lives (`sql/MANIFEST.md`
 gives the order; `sql/base.sql` holds the objects older than the change files). `scripts/doctor.sql` checks all of it.
 
 ## Tables
@@ -12,7 +12,7 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `ops.app_config_history` | per change | owner only | trigger | 2026-11-29-app-config-history |
 | `pipeline_status` | per run | RLS off (jobs report progress with the anon key) | every job | base |
 | `adv_tier_lists` | one row per (snapshot, list, ticker) | RLS read-only | `adv_lists_publish` (service role) | base, 2026-11-25-adv-lists-publish |
-| `adv_list_exclusions` | 7 | anon read policy (the view joins it) | by hand | base, 2026-11-25-stock-selector-views |
+| `adv_list_exclusions` | 21 (7 inverse ETFs: NVD, PSQ, QID, RWM, SOXS, SPDN, SQQQ; 14 bond funds since 10 Dec 2026; `reason` says which) | anon read policy (the view joins it) | by hand | base, 2026-11-25-stock-selector-views, 2026-12-10-bond-funds-out-v773 |
 | `market_universe_full` | ~12,600 | RLS off (the jobs write with the anon key) | sector-refresh, build-universe | base, 2026-11-25-market-universe-shares-as-of |
 | `stock_selector_names` | user's names | anon read / insert / delete; trigger check | the page | 2026-12-02-stock-selection-own-lists-v757 |
 | `stock_selector_views` | user's views | anon read / write | the page | 2026-11-25-stock-selector-views |
@@ -23,20 +23,21 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `tipranks_cache` | ~400 (jsonb ~55 KB each) | RLS off; trigger `tipranks_strip_unread` | tipranks sync | base, 2026-12-03 |
 | `cached_earnings` | ~255 | anon select / insert / update, no delete | `earnings_edgar.js` | 2026-11-30-earnings-dates-v748 |
 | `earnings_crosscheck` | ~255 | read; service role writes | Edge Function `earnings-crosscheck` | 2026-11-30-earnings-crosscheck-v749 |
-| `gamma_levels`, `gamma_meta`, `gamma_runs` | ~306 / 1 / ~15 a day | read-only | `gamma_publish` | 2026-12-02-gamma-levels-v760 |
-| `chop_levels`, `chop_meta`, `chop_runs` | ~306 / 1 / ~13 a day | read-only | `chop_publish` | 2026-12-07-choppiness-v762 |
+| `gamma_levels`, `gamma_meta`, `gamma_runs` | one per page name (~292-306; rows of names that left the lists stay, unread) / 1 / ~15 a day | read-only | `gamma_publish` | 2026-12-02-gamma-levels-v760 |
+| `chop_levels`, `chop_meta`, `chop_runs` | one per page name (as gamma) / 1 / ~13 a day | read-only | `chop_publish` | 2026-12-07-choppiness-v762 |
 | `beta_live`, `beta_live_meta` (v771) | one per page name / 1 | read-only (anon select) | `beta_live_publish` | 2026-12-10-beta-windows-live-v771 |
-| `beta_returns`, `beta_meta` | ~306 a bot day (60 kept) / 1 | read-only (anon select) | `beta_publish` (fee $0.70 a cycle since v769: every stored row restated on 9 Dec) | 2026-12-09-beta-return-v767 |
+| `beta_returns`, `beta_meta` | one per page name and bot day (306 before 10 Dec, 292 after) (60 kept) / 1 | read-only (anon select) | `beta_publish` (fee $0.70 a cycle since v769: every stored row restated on 9 Dec) | 2026-12-09-beta-return-v767 |
 | `ops.market_calendar` | 2024-01-02 to 2029-12-24 | owner | rows file (from Alpaca `/v2/calendar`) | 2026-12-02-data-freshness-v756, -market-calendar-rows |
 | `ops.freshness_rules`, `ops.freshness_state` | one per source | owner | the SQL file / `ops.freshness_check` | 2026-12-02-data-freshness-v756 (+ v757, v760, v762) |
 | `ops.tracked_fill_log` | 60 days | owner | `ops.tracked_fill` | v757 |
+| `ops.cycles_retry_log` (+ view `ops.cycles_retry`, `ops.cycles_retry_seen`, sequence `ops.cycles_retry_chain`) | per change of a failure chain (insert only) | owner, no grants | `ops.cycles_failure_check` | 2026-12-10-cycles-failure-retry |
 | `workflow_dispatch_log`, `workflow_dispatch_status` | per dispatch | RLS on, no policy (nothing readable with the public key) | `ops.dispatch_workflow`, `ops.workflow_dispatch_check` | 2026-10-29-dispatch-and-schedule |
 
 ## Views
 
 | view | what |
 |---|---|
-| `segmented_lists` | security_invoker: `adv_tier_lists` at the latest `snapshot_date` minus `adv_list_exclusions`, with list order and rank |
+| `segmented_lists` | security_invoker: `adv_tier_lists` at the latest `snapshot_date` minus `adv_list_exclusions` (inverse ETFs, bond funds), with list order and `rank_in_list` renumbered without them |
 | `stock_selection_names` | security_invoker: every name the page shows (the lists' names first, then Other and Shortlist names not on them), `on_lists`, type and name from `market_universe_full` |
 
 ## Functions (public = reachable through PostgREST; ops = not exposed, not executable by anon)
@@ -61,8 +62,9 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `ops.freshness_check(p_now, p_act)`, `ops.last_slot(...)`, `ops.last_session(...)`, `ops.et_fmt`, `ops.d_fmt` | owner | cron |
 | `ops.gamma_slots(day)`, `ops.gamma_dispatch(t, act)`, `ops.chop_slots(day)`, `ops.chop_dispatch(t, act)` | owner | cron |
 | `ops.tracked_fill(t, act)`, `ops.tracked_fill_untried(...)` | owner | cron |
-| `ops.stock_selector_names_check()` | trigger, definer | inserts into `stock_selector_names` |
+| `ops.stock_selector_names_check()` | trigger, definer (refuses: bad format, Other on the lists, inverse funds, v773 bond funds by `adv_list_exclusions` reason or the fund name rule = `cycles/exclusions.py` BOND_NAME = the page's `SS_BOND`, 100 a list) | inserts into `stock_selector_names` |
 | `ops.dispatch_workflow(workflow, inputs)`, `ops.workflow_dispatch_check()` | owner | cron |
+| `ops.cycles_failure_check(p_now, p_act, p_since)`, `ops.cycles_run_inputs(run)` (10 Dec 2026) | owner (definer; anon / authenticated revoked explicitly: the ops default privileges did not cover them) | cron `cycles-failure-check` (job 104): a failed `cycles.yml` run → push + re-run with its own inputs |
 | `public.ops_push(title, body, priority)` | definer; owner and service role only | checks, jobs (ntfy) |
 | `ops.app_config_validate()`, `ops.app_config_audit()`, `ops.app_config_no_truncate()` | triggers | `app_config` |
 | `ops.tipranks_strip_unread()` | trigger | `tipranks_cache` |
@@ -70,6 +72,9 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 Grants: Postgres grants EXECUTE to PUBLIC by default. Every `ops` function and every SECURITY DEFINER writer has PUBLIC / anon /
 authenticated revoked and `service_role` granted (`CLAUDE.md` §8). The publish functions are SECURITY INVOKER on RLS read-only tables:
 anon may call them, RLS refuses its writes, only the service role (the Edge Functions) passes. `scripts/doctor.sql` checks each rule.
+**Revoke after every new function**: on 10 Dec 2026 two new `ops` functions were executable by anon and authenticated right after
+creation (the Oct 30 default privileges did not cover them); `has_function_privilege('anon', oid, 'execute')` after creating, and a
+`revoke` / `grant` (on 10 Dec the connector cancelled the migration that carried them with the rest; on their own they went through).
 
 ## Edge Functions (`supabase/functions/`, deploy with the Supabase connector or CLI; verify_jwt off where noted)
 

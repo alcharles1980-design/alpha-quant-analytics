@@ -13,6 +13,7 @@ want_rel(kind, name, anon_read) as (values
   ('table','public.beta_returns',true), ('table','public.beta_meta',true), ('table','public.beta_live',true), ('table','public.beta_live_meta',true),
   ('table','ops.market_calendar',false), ('table','ops.freshness_rules',false), ('table','ops.freshness_state',false),
   ('table','ops.tracked_fill_log',false), ('table','ops.app_config_history',false),
+  ('table','ops.cycles_retry_log',false), ('table','ops.cycles_retry_seen',false), ('view','ops.cycles_retry',false),
   ('table','public.workflow_dispatch_log',false), ('table','public.workflow_dispatch_status',false),
   ('view','public.segmented_lists',true), ('view','public.stock_selection_names',true)),
 rel as (
@@ -33,7 +34,7 @@ want_fn(name, anon_exec) as (values
   ('ops.last_session',false), ('ops.gamma_slots',false), ('ops.gamma_dispatch',false), ('ops.chop_slots',false), ('ops.chop_dispatch',false),
   ('ops.tracked_fill',false), ('ops.stock_selector_names_check',false), ('ops.dispatch_workflow',false), ('ops.workflow_dispatch_check',false),
   ('ops.wholeday_usual_compute',false), ('ops.wholeday_usual_refresh',false), ('ops.app_config_validate',false),
-  ('ops.tipranks_strip_unread',false), ('public.ops_push',false)),
+  ('ops.tipranks_strip_unread',false), ('public.ops_push',false), ('ops.cycles_failure_check',false), ('ops.cycles_run_inputs',false)),
 fn as (
   select w.name, w.anon_exec, count(p.oid) as signatures,
          bool_or(has_function_privilege('anon', p.oid, 'execute')) as anon_can_exec, bool_or(p.prosecdef) as definer,
@@ -43,7 +44,7 @@ fn as (
   group by w.name, w.anon_exec),
 want_job(name) as (values ('wholeday-nightly'),('purge_wholeday_ranges'),('wholeday-usual-refresh'),('pipeline-earnings-edgar'),
   ('earnings-crosscheck'),('freshness-check'),('tracked-fill'),('gamma-dispatch'),('chop-dispatch'),('purge_beta_returns'),('beta-live-dispatch'),('cycles-weekly'),('cycles-nightly'),
-  ('pipeline-sector-refresh'),('pipeline-yahoo-ratings'),('pipeline-tipranks'),('workflow-dispatch-check')),
+  ('pipeline-sector-refresh'),('pipeline-yahoo-ratings'),('pipeline-tipranks'),('workflow-dispatch-check'),('cycles-failure-check')),
 job as (
   select w.name, j.jobid, j.active, j.schedule, (select min(d.start_time) from cron.job_run_details d) as kept_from,
          (select d.status from cron.job_run_details d where d.jobid = j.jobid and d.status in ('succeeded','failed')

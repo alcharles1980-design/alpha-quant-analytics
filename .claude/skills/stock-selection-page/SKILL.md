@@ -7,12 +7,12 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v773 (10 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v773 (10 Dec 2026)** and the cycles failure check added the same day; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
 
-One table of ~290 US stocks and ETFs (no inverse ETFs, no bond funds, v773): the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
+One table of 292 US stocks and ETFs on 10 Dec 2026 (no inverse ETFs, no bond funds, v773): the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
 $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
 **★ Shortlist** (any names). 217 columns in 19 chooser groups (17 of them fold up on the table, v768; Chop % v772); the built-in **Standard** view shows 137 of them, the user picks, orders,
 renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover) and, in
@@ -44,14 +44,14 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 
 | piece | where |
 |---|---|
-| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; ~2,310 lines at v769; props `alpKey`, `alpSecret`, `onBack` |
-| shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*`, `aqaLiveFeed`, `AQA_235_MS` (21 at v769); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; lines 17114-19791 of `app_v773.jsx` (2,678 lines); props `alpKey`, `alpSecret`, `onBack` |
+| shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*`, `aqaLiveFeed`, `AQA_235_MS` (21 at v773); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
 | database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
-| jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database; the cycles kit's bars (`cycles/pull_boats.py`) also feed Beta return |
+| jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `beta-live.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database; the cycles kit's bars (`cycles/pull_boats.py`) also feed Beta return; a failed `cycles.yml` run (lists, reports, Beta return) is alerted and re-run by `ops.cycles_failure_check` (job 104, 10 Dec 2026) |
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v773, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v773 and the OPS entries (10 Dec 2026: the cycles failure check), §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 
@@ -69,8 +69,9 @@ step ends with a check. In short:
    `stock_selector_views`.
 4. **Each stored source** with its table, writer, Edge Function (GitHub OIDC for the protected tables), job and cron schedule, in the
    order of `references/data-sources.md`.
-5. **Freshness and catch-up**: `ops.freshness_rules`, `ops.last_slot`, `public.data_freshness`, `ops.freshness_check` (cron every 15
-   min), `ops.tracked_fill` (cron every 15 min).
+5. **Freshness, catch-up and failed runs**: `ops.freshness_rules`, `ops.last_slot`, `public.data_freshness`, `ops.freshness_check` (cron
+   every 15 min), `ops.tracked_fill` (cron every 15 min), `ops.cycles_failure_check` (cron every 15 min: a failed `cycles.yml` run →
+   push and a re-run with its own inputs; MANIFEST 30).
 6. **The proxy**: Cloudflare Worker `alpaca-proxy` (`alpaca-proxy-worker.js`, `wrangler-alpaca.toml`). The browser cannot call
    Alpaca directly (CORS), so it sends the request path in `X-Alpaca-Path`, `X-Alpaca-Base: data` for market data (none = the trading
    API, e.g. `/v2/calendar`, `/v2/assets`), and the keys it read from `get_app_client_keys` in the `APCA-API-*` headers; the Worker
@@ -82,6 +83,12 @@ step ends with a check. In short:
 
 ## Changing the page (the rules that keep it right)
 
+- **Update this skill in full in the same pass, with every change to the page or anything behind it** (Albert, 10 Dec 2026: "update
+  the skill for this page entirely every time you do an update"; `CLAUDE.md` §4 step 10): SKILL.md (version, counts, line range,
+  history, rules), every `references/*.md` the change touches, `references/columns.md` regenerated (`node
+  .claude/skills/stock-selection-page/scripts/catalog.mjs > .claude/skills/stock-selection-page/references/columns.md`),
+  `sql/MANIFEST.md` (each new SQL file, in order), `scripts/doctor.sql` (each new table, function and cron job) and `sql/live_md5.txt`
+  (run doctor.sql and record every md5). Backend-only changes (lists, jobs, Edge Functions, cron) count too.
 - **Full sweep on every app change** (`CLAUDE.md` §4): copy `app_vN.jsx` to `app_vN+1.jsx`, bump `build.js`'s banner,
   `package.json` and both versions in `package-lock.json`, build, `npm run preflight`, verify, push with a full commit message, write
   the §9 entry in the same pass.
@@ -131,6 +138,7 @@ node $R/cap.js 1280 cap.json [dist] && python3 $R/check.py cap.json && python3 $
 node $R/gxpage.js [dist] gx.json && python3 $R/gxcheck.py gx.json;  node $R/oepage.js [dist] oe.json;  node $R/smooth.js [dist]
 node $R/xp.js [dist] 390;  node $R/btpage.js [dist] bt.json;  node $R/btunit.js;  python3 $R/betarun.py out.json D1 D2 && python3 $R/betacheck.py out.json   # Beta return
 node $R/unit.js; node $R/gamma.js; node $R/wdmarks.js; node $R/wdnight.js;  python3 $R/midnight.py D1 D2;  node $R/reg.js 1280
+node $R/cyclespage.js [dist] 390   # the Cycles Returns page: no inverse ETF or bond fund in any stored report (v773)
 ```
 
 One browser run at a time (each page load reads ~3 MB from the database; the free instance freezes under load, `CLAUDE.md` §10).
@@ -144,8 +152,9 @@ One browser run at a time (each page load reads ~3 MB from the database; the fre
 - `references/backend.md`: every database object, Edge Function, workflow, Worker and key, with the file that creates it.
 - `references/rebuild.md`: the ordered runbook from empty accounts to the live page.
 - `references/verify.md`: the checks, the audit suite and the traps.
-- `sql/MANIFEST.md`: which SQL to apply, in order; `sql/base.sql`: the objects older than the `docs/sql/` change files (dumped from
-  the live database); `sql/live_md5.txt`: the live function bodies' md5 (checked unchanged on 9 Dec 2026, v769).
-- `scripts/doctor.sql`: one read-only query, every object present / missing, access rules, cron jobs (9 Dec 2026: 81 rows, all `ok`
-  but two cron jobs with no run in the kept history: `cycles-weekly`, Saturdays only, and `purge_beta_returns`, new);
+- `sql/MANIFEST.md`: which SQL to apply, in order (30 rows); `sql/base.sql`: the objects older than the `docs/sql/` change files (dumped
+  from the live database); `sql/live_md5.txt`: the live function bodies' md5 (38 functions, all recomputed and matching on 10 Dec 2026).
+- `scripts/doctor.sql`: one read-only query, every object present / missing, access rules, cron jobs (10 Dec 2026 03:2x ET: 93 rows,
+  all `ok` but two cron jobs with no finished run in the kept history: `cycles-weekly`, Saturdays only, and `cycles-failure-check`,
+  created that night);
   `scripts/catalog.mjs`: regenerates `references/columns.md`; `scripts/extract_page.mjs`: the page block and its helpers for a port.
