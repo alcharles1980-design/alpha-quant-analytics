@@ -9,6 +9,8 @@
   python3 run_cycles.py beta [--day YYYY-MM-DD]         Beta return (beta_rank.py) for every Stock Selection name, the last two bot days,
                                                        published to beta_returns (GitHub Actions only: OIDC); the nightly run does it too
   python3 run_cycles.py beta --day D1,D2,...            the same for these finished bot days (re-runs stored days after a settings change)
+  python3 run_cycles.py beta_live [--day YYYY-MM-DD]    Beta current day (beta_live.py): the bot day in progress so far, to beta_live
+                                                       (.github/workflows/beta-live.yml, hourly while a bot day is in progress; v771)
 
 Environment: SUPABASE_URL + SUPABASE_KEY (the app's project; also used as the analyst source), POLYGON_API_KEY, ADV_KIT_DATA.
 Alpaca keys are read from the app (rpc get_app_client_keys, AQA's Algo Trader Plus account) into this process's environment only;
@@ -323,6 +325,50 @@ def beta(day_arg=None):
     return meta
 
 
+def beta_live(day_arg=None):
+    """Beta current day (v771): the bot day in progress so far (beta_live.py) for every Stock Selection name, published to beta_live through
+    beta-publish (live=true) and read back by the writer's own rule. Writes no pipeline_status row (it runs every hour; a failure shows
+    as the run's own error and in data_freshness, source beta_live)."""
+    import beta_live as BL, beta_rank as BR
+    now = pd.Timestamp.now(tz='UTC')
+    D = pd.Timestamp(day_arg) if day_arg else BL.bot_day(now)
+    if D is None: print('no bot day in progress at', now.tz_convert('America/New_York'), flush=True); return None
+    if BL.bot_day(now) != D:
+        # a run dispatched at 19:26 that GitHub starts after 20:00 finishes its own bot day (to 20:00, = the finished day) rather than fail;
+        # runs are one at a time (concurrency group beta-live), so the next bot day's run still publishes after it
+        end = (D + pd.Timedelta(hours=20)).tz_localize('America/New_York').tz_convert('UTC')
+        if not (end <= now < end + pd.Timedelta(hours=2)):
+            raise RuntimeError(f'beta_live: the bot day of {D:%Y-%m-%d} is not in progress at {now.tz_convert("America/New_York")}')
+        now = end + pd.Timedelta(seconds=30)
+    names = BR.page_names()
+    meta, rows = BL.compute(D, names, now)
+    body = dict(beta_payload(meta, rows), live=True); url = os.environ['SUPABASE_URL']
+    r = requests.post(f'{url}/functions/v1/{BETA_FN}', headers=dict(sb_headers(), **{'x-github-oidc': oidc_token(BETA_AUD)}), json=body, timeout=180)
+    if not r.ok: raise RuntimeError(f'beta-publish (live) HTTP {r.status_code} {r.text[:300]}')
+    print('beta live published:', r.text[:300], flush=True)
+    got, off = {}, 0
+    while True:
+        g = requests.get(f'{url}/rest/v1/beta_live', headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}),
+                         params={'select': 'sym,session,upto,err,run_made,' + ','.join(BETA_NUM)}, timeout=60)
+        g.raise_for_status(); pg = g.json(); got.update({a['sym']: a for a in pg})
+        if len(pg) < 1000: break
+        off += 1000
+    bad = []; day = f'{D:%Y-%m-%d}'
+    for x in body['rows']:
+        a = got.get(x['sym'])
+        if a is None: bad.append(f'{x["sym"]} missing'); continue
+        if x.get('err'):                     # the writer keeps figures of the same bot day for a name this run could not read
+            if a['err'] != x['err'] and not (a['session'] == day and a['cycles'] is not None): bad.append(f'{x["sym"]} err')
+            continue
+        if a['session'] != day: bad.append(f'{x["sym"]} session {a["session"]}'); continue
+        for k in BETA_NUM:
+            v, w = x.get(k), a[k]
+            if (v is None) != (w is None) or (v is not None and abs(float(v) - float(w)) > 1e-9 * max(1.0, abs(float(v)))): bad.append(f'{x["sym"]} {k}'); break
+    if bad: raise RuntimeError(f'beta live read-back: {len(bad)} rows differ: {", ".join(bad[:8])}')
+    print(f'beta live read back: {len(body["rows"])} rows ({meta["counts"]["with_figures"]} with bars) for the bot day of {day} to {meta["counts"]["upto"]}', flush=True)
+    return meta
+
+
 def weekly52(end_week=None):
     global LIST_ERR
     import config as C
@@ -394,9 +440,11 @@ def nightly(day_arg=None, refresh=True, final=True):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['nightly', 'weekly52', 'full', 'backfill', 'lists', 'beta'])
+    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['nightly', 'weekly52', 'full', 'backfill', 'lists', 'beta', 'beta_live'])
     ap.add_argument('--day'); ap.add_argument('--end-week'); a = ap.parse_args()
     load_keys()
+    if a.mode == 'beta_live':                # v771: hourly, no pipeline_status row (see beta_live)
+        beta_live(a.day); sys.exit(0)
     import config as C
     if os.path.exists(f'{C.REPORTS}/.built_weekly52'): os.remove(f'{C.REPORTS}/.built_weekly52')
     try:

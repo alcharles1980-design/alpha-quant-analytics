@@ -7,6 +7,8 @@ run being checked (the kit's minute and night files), and compared field by fiel
   python3 betarun.py OUT.json DAY [DAY ...]        # beta_rank.py into OUT.json (the run to check; needs the app's keys, see betarun.py)
   python3 betacheck.py OUT.json [DATA_DIR]         # DATA_DIR = the kit's data folder (default $ADV_KIT_DATA)
   CYCLE_FEE=0 python3 betacheck.py OUT.json        # control: the old fee ($0.005 a share sold) must show mismatches in fees / net
+  python3 beta_live.py --day D --now "D HH:MM" --out live.json --bars live.parquet; python3 betacheck.py live.json live.parquet
+                                                    # v771: a current-day run, its own bars (average capital over the elapsed part)
 
 Passing: "checked N name-days, 10 fields each: 0 mismatches" (9 Dec 2026: 918 name-days, 0; the control 1,160)."""
 import sys, json, math, os
@@ -61,11 +63,16 @@ def sim(g, s0, s1):
 
 
 bad = n = 0; fields = ['cycles', 'profit', 'fees', 'exposure', 'peak', 'open_lots', 'open_cost', 'unreal', 'ret', 'net']
+UPTO = (out['meta'].get('counts') or {}).get('upto')       # v771: a current-day run (beta_live.py): DATA_DIR = its --bars parquet
 for d in out['meta']['sessions']:
-    B = pd.read_parquet(f'{DATA}/minutes/{d}.parquet')[['sym', 't', 'o', 'h', 'l', 'c']]
-    p = f'{DATA}/boats/{d}.parquet'
-    if os.path.exists(p): B = pd.concat([B, pd.read_parquet(p)[['sym', 't', 'o', 'h', 'l', 'c']]])
     s0, s1 = pd.Timestamp(d) - pd.Timedelta(hours=4), pd.Timestamp(d) + pd.Timedelta(hours=20)
+    if UPTO:
+        B = pd.read_parquet(DATA)[['sym', 't', 'o', 'h', 'l', 'c']]; s1 = pd.Timestamp(UPTO).tz_convert('America/New_York').tz_localize(None)
+    else:
+        B = pd.read_parquet(f'{DATA}/minutes/{d}.parquet')[['sym', 't', 'o', 'h', 'l', 'c']]
+        p = f'{DATA}/boats/{d}.parquet'
+        if os.path.exists(p): B = pd.concat([B, pd.read_parquet(p)[['sym', 't', 'o', 'h', 'l', 'c']]])
+    el = (s1 - s0) / pd.Timedelta(days=1)                   # 1 for a finished bot day; the elapsed part for a current day
     B = B[(B.t >= s0) & (B.t < s1)].sort_values(['sym', 't'])
     G = dict(tuple(B.groupby('sym')))
     for r in [x for x in out['rows'] if x['session'] == d]:
@@ -76,6 +83,9 @@ for d in out['meta']['sessions']:
             continue
         if r.get('note') and 'old share basis' in r['note']: print('skip rescaled', r['sym']); continue
         m = sim(g.reset_index(drop=True), s0, s1); n += 1
+        if UPTO:                                                # so far: average capital over the elapsed part, as beta_live.py
+            avg = m['exposure'] / el; m['exposure'] = avg
+            m['ret'] = m['profit'] / avg if avg >= MINCAP else None; m['net'] = (m['profit'] - m['fees']) / avg if avg >= MINCAP else None
         for f in fields:
             a, b = r.get(f), m[f]
             if a is None or b is None:
