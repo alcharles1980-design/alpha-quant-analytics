@@ -1868,6 +1868,80 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
 
+### v768 — Stock Selection: Overlap and Efficiency in place of the chop score; bond funds greyed; smooth scrolling (Dec 9 2026)
+
+**User requests** (Wed 9 Dec 00:19 ET): two things wrong with the choppiness score: it was relative to each stock's own history (a very
+choppy stock a little calmer than usual scored below a calm one), and it combined efficiency and overlap into one figure; "present me
+some other options". Options given: measures A raw values, B page rank, C Choppiness Index, D size-aware distance; displays 1 two fold-up
+groups, 2 one group with two lines, 3 fewer windows. **Answer (19:21 ET): "Lets go with option 1 and Grey out bond funds also the page
+scrolling isn't very smooth its buggy check and fix things".** Reading taken (told to him): measure A (the raw figures) shown as option 1.
+
+**Overlap and Efficiency (`StockSelectionPage`).**
+- The Choppiness group (`cp`, 8 Standard columns, chop score over efficiency · overlap) is replaced by two fold-up groups with the same
+  windows: **Overlap** (`ov`: `ov20`, `ov10`, `ov5`, `ov3`, `ovprev`, `ovls`, `ovcs`, `ovu`; chooser `ova20` … `ova3` across days) and
+  **Efficiency** (`ef`: the same keys with `ef`). 16 Standard columns between Relative close → high and Previous day beta return; folded on
+  a phone to Overlap (20 days) and Efficiency (20 days). Same data (`chop_read`, the lab's `engine/choppiness.py` v1, unchanged); the chop
+  score and the percentiles are no longer shown in cells.
+- Each cell is the raw figure (2 decimals; `SS_OE_SRC` maps each key to the lab field: overlap `ovl_W` / `sovl_W`, efficiency `eff_W` /
+  `seff_W`; Usual = the stock's usual of each). **Coloured by rank among all the names on the page for the same window** (`ssOeRanks`):
+  red for the choppiest tenth (most overlap, least efficiency), blue for the cleanest tenth, bold when coloured; ties share a rank; the
+  current session is ranked only against names with the same number of half-hours done. The hover gives the rank ("#3 of 292 names on
+  the page by overlap (1 = the most back-and-forth)"), the stock's own usual and how far this is from it ("this stock’s usual overlap
+  3.21 (1.12× its usual; 81st percentile of its previous 250 sessions)"), the session and when the figures were worked out.
+- **Efficiency sorts lowest first** on the first click (`asc: true`; the choppiest first, like Overlap's highest first).
+- **Bond and cash funds greyed** (`row.oeBond`: a fund whose name matches `SS_OE_BOND` (bond, treasury, T-bill, muni, corporate,
+  aggregate, high yield, tax-exempt, fixed income), plus the one-cent names of v763's `SS_CP_TICK`): figures shown at 55% with a note,
+  left out of the ranks and sorted last. On 9 Dec: 14 names (TLT HYG SGOV LQD BIL AGG MUB IEF VCIT BND VTEB EMB GOVT USHY). Why it
+  matters: their days are narrow (whole-day ATR20 $0.04 for BIL and SGOV, $0.11-0.89 for the others), so their usual overlap is 3.4-4.4
+  (13 for BIL and SGOV) against 3.3 for the median stock: left in, they would fill much of the red tenth.
+- Plain-words box `ss-oe-explain`, footer and status line reworded; saved views holding `cp*` keys drop them (`stock_selector_views` empty).
+
+**Smooth scrolling** (lessons in §5.7b). Measured on live v767, phone at 4x slower CPU: 2.8–5.1 s tasks every ~30 s, React 50.8 s of 65 s,
+scroll frames up to 3.2 s, the first scroll movement 2.4 s after the finger; laptop at normal speed: main thread busy 40.7%, longest task
+1.7 s, 54 tasks over 50 ms. Fixed:
+- `Intl` formatters built once (`ssNf`, `ssDtf`, `SS_NF2`, `SS_NF4`; `getETOffset` caches its formatter on itself): `ssPx` alone had been
+  23 s of the 65 s.
+- Rows built in 8 ms slices with a per-name cache keyed on that name's inputs and the minute, ranked, then committed in
+  `React.startTransition`; the row component `SsTr` memoised; the live pull and the whole day so far keep unchanged data as the same
+  object; ties in the sort read a `rankOf` map instead of copying rows.
+- The app's clock is a `<canvas>` (text changing every second made the browser re-check the element under the pointer after every
+  layout, ~70 ms at 4x on this table).
+- `build.js`: `<body ontouchstart="">` (a blocking touch listener on every page of the app) replaced by a passive `touchstart` listener.
+
+- **Saved views up to 250 columns** (`docs/sql/2026-12-09-stock-selector-views-cols-250.sql`, applied): `stock_selector_views` allowed 120,
+  and Standard now has 123, so every view saved from it was refused (HTTP 400). Found by `ui.js` saving a view on the build. A refused save
+  (4xx other than 408 / 429) now says "Not saved" with the database's reason and is not queued to replay (it was, and would have been
+  refused at every load). Lesson in §5.4.
+- `window.__ssRows` is set when React commits the rows (a layout effect), so a probe reading the rows and the table in one moment sees the
+  same pull: set before the commit, a live pull landing mid-check gave `ui.js` newer rows than the table (two sort checks, Call level 1
+  and Yahoo highest target, both measured from Last, failed on the first run).
+
+**Result.** Phone at 4x (`smooth.js`, 40 s while the page updates itself): live v767 busy 47.5%, longest task 3,753 ms, 2 tasks over 1 s,
+34 pointer re-checks, 1 blocking touch listener (4 of 6 checks fail: the positive control); v768 busy 6.9% (7.6% on the final build), longest 320 ms, none over
+1 s, 12 re-checks, no blocking listener. Touch scrolling (three flings): frames over 50 ms 7 / 7 / 7 (worst 3.2 s) on v767, 2 / 9 / 1
+(worst 250–350 ms, at the start of a fling or a live pull) on v768. Laptop at normal speed: busy 40.7% → 5.4%, 54 → 4 tasks over 50 ms;
+the longest left (414–460 ms) is a major garbage collection.
+
+**Verified** (build at the live origin, real data, writes blocked 0, page errors 0):
+- `oepage.js` (new, replaces `cppage.js`): 23 of 23 checks at 1280 px, 4,896 cells: every figure, its rank worked out independently,
+  colour, greying, hover; order, fold headings, date lines, sorts (bonds and blanks last); 11 of 11 at 390 px. Control `CONTROL=flip`
+  (ranks the wrong way round): 9,336 mismatches.
+- `check.py` 79,156 values, 0 mismatches (the 24 new keys from the lab fields; control: 12 planted errors reported); `fmtcheck.py`
+  28,152 cells, the new `oe` format 0 mismatches; `unit.js` 62, `gamma.js` 34, `wdmarks.js` 26, `wdnight.js` 16.
+- `reg.js 1280` against deployed v767 on replayed Alpaca data: 32,742 cells identical, 2,448 different = the 8 removed choppiness
+  columns × 306; every other column, the order of the rows and the summary identical.
+- `ui.js` (every control): first run 226 of 229 (the views cap and the probe race above); after the fixes **229 of 229**, all 124 columns
+  sort right, the test view written and deleted (`stock_selector_views` empty after). `dev.js` 6 devices (320, 390, 844 sideways, iPad
+  820, 1280, 1920): 60 checks, 0 failures. `btpage.js` 12 of 12; `gxpage.js` 37 of 37 and `gxcheck.py` 8,874 cells, 0 mismatches;
+  `fail.js chop,bars`: each names what failed, every Overlap / Efficiency cell "–" with "could not be loaded", the health line red, 0 page
+  errors; `smooth.js dist` 6 of 6 (busy 7.6%, longest 327 ms).
+- After 9 pm ET (`cap.js` + `check.py` on the final build): mismatches only in `wcs` and in the last session's volume / trades columns,
+  which Alpaca was still revising (two checker runs a minute apart: AAPL's 9 Dec bar 32,629,826 → 32,629,961 shares; page values are the
+  earlier fetch). `check.py` gained v765's quote rule (from 21:00 ET the best of the SIP and Blue Ocean books when both are fresh): it had
+  flagged 41-66 correct bid / ask / spread cells; with it, 0.
+
+FULL SWEEP: app_v767 → app_v768, banner v768, package.json 7.6.8 + lock (both copies), build clean, preflight 0 failures 0 warnings.
+
 ### v767 — Stock Selection: Beta return (the cycles bot simulator with 0.5% increment, 1.5% profit taker, $500 a level) (Dec 9 2026)
 
 **User request** (8 Dec 2026, 23:32 ET): "add a new metric and simulation based on the following parameters called beta return. Increment

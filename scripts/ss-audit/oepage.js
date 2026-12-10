@@ -96,7 +96,7 @@ function expect(r) {
       if (c.text !== (+v).toFixed(2) + own) bad.push([t, k, 'text', c.text, (+v).toFixed(2) + own]);
       const old = !!(a[3] || (J.meta && Date.parse(a[2]) < Date.parse(J.meta.made) - 60000)), grey = bond[t] || old;
       if ((c.op === '0.55') !== grey) bad.push([t, k, 'greying ' + c.op, String(grey)]);
-      if (bond[t]) { if (c.rk) bad.push([t, k, 'bond fund ranked', c.rk]); if (!c.title.includes('bond or cash fund: left out of the page ranks')) bad.push([t, k, 'bond hover']); continue; }
+      if (bond[t]) { if (c.rk) bad.push([t, k, 'bond fund ranked', c.rk]); if (!c.title.includes('bond or cash fund: greyed and left out of the page ranks')) bad.push([t, k, 'bond hover']); continue; }
       const R = RK[t] && RK[t][k]; if (!R) { bad.push([t, k, 'no rank here']); continue; }
       if (c.rk !== R.rk + '/' + R.rc + '/' + R.n) bad.push([t, k, 'rank', c.rk, R.rk + '/' + R.rc + '/' + R.n]);
       const cut = Math.max(1, Math.round(R.n / 10)), cls = old ? 'plain' : (R.rk <= cut ? 'red' : (R.rc <= cut ? 'blue' : 'plain'));

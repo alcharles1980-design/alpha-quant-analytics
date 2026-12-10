@@ -194,6 +194,13 @@ def expect(t):
     if sn.get('latestQuote'): qc.append((ms(sn['latestQuote']['t']), sn['latestQuote'].get('bp', 0), sn['latestQuote'].get('ap', 0)))
     if bq.get(t): qc.append((ms(bq[t]['t']), bq[t].get('bp', 0), bq[t].get('ap', 0)))
     qc = [x for x in qc if x[1] > 0 or x[2] > 0]
+    # v765 (Nasdaq 23/5): from 21:00 ET (the tape's feed, i.e. not 20:00-20:59 ET) the page shows the best of the SIP NBBO and Blue Ocean's
+    # book when both are under 2 minutes old; otherwise the newest quote
+    sq = sn.get('latestQuote') if sn else None; oq = bq.get(t)
+    sipHour = NOW_ET >= dt.datetime(2026, 12, 6, 21, tzinfo=ET) and NOW_ET.hour != 20
+    if qc and sq and oq and sipHour and NOW_MS - ms(sq['t']) < 120000 and NOW_MS - ms(oq['t']) < 120000:
+        bb = max(sq.get('bp', 0) or 0, oq.get('bp', 0) or 0); aa = min([x for x in (sq.get('ap', 0), oq.get('ap', 0)) if x and x > 0] or [0])
+        qc = [(max(ms(sq['t']), ms(oq['t'])), bb, aa)]
     if qc:
         q = max(qc); R['bid'] = q[1] if q[1] > 0 else None; R['ask'] = q[2] if q[2] > 0 else None
         R['spread'] = (q[2] - q[1]) / ((q[2] + q[1]) / 2) * 100 if q[1] > 0 and q[2] > 0 else None
