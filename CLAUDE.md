@@ -1935,7 +1935,12 @@ new job, table, writer or schedule). New AQA module `choplab/chopct.py` (the lab
   the plain-words constants by name (`CPP` added).
 - `ui.js` on the build: 247 checks, 0 failures; all 138 Standard columns sort right; the test views written and deleted (`stock_selector_views`
   empty after). `smooth.js dist`: 6 of 6 (the 7 extra rank keys cost nothing measurable).
-LIVE_HERE
+- **Live**, deployed v772 (merge `f613889`; live `version.json` hash `d6d37e05307c` = the tested build). `chop.yml` dispatched by hand (02:06 ET, run
+  48492831460): the half-hour cache unchanged, chop % cold (260 requests, 9 s), 306 rows published and read back (0 mismatches), the cache saved
+  with both parts. The stored `aqa_cpct` equals the local dry run and the skill's own script on 306 of 306 names. `cpppage.js live`: 18 checks at
+  1280 px (2,448 cells; the current session's sort is skipped before the open, when it has no values), 8 at 390 px; `prod-check.sh` all green.
+- **To check:** the first scheduled run with today's figures (10:33 am ET, job 101): Current session chop % so far on every name, coloured
+  against the page, the usual by that time in the hover; at 4:03 pm the window moves to include today and the cache is saved again.
 
 FULL SWEEP: app_v771 → app_v772, banner v772, package.json 7.7.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
