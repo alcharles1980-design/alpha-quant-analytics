@@ -19,7 +19,7 @@ they are never printed or written anywhere. Reports are rendered by consist_repo
 in every list) and upserted into public.cached_cycles_reports (kind = day | roll5 | roll22 | w52), newest KEEP per kind kept.
 The weekly run also publishes the four lists to the app's adv_tier_lists (Edge Function adv-lists-publish, authenticated by this job's
 GitHub OIDC token), so public.segmented_lists and every page and report that reads it follow the weekly lists (AQA, 25 Nov 2026).
-Inverse ETFs are left out of the lists and of every report (exclusions.py).
+Inverse ETFs and bond funds are left out of the lists and of every report (exclusions.py).
 Since 9 Dec 2026 (v767) the nightly run (and mode=beta on its own) also computes Beta return for Stock Selection: the cycles bot simulator,
 unchanged, with increment 0.5%, profit taker 1.5% and $500 a level over the 8 pm -> 8 pm ET bot day (beta_rank.py), published through the
 Edge Function beta-publish (this job's OIDC token, audience aqa-beta) and read back with the app's key."""
@@ -127,7 +127,7 @@ EXCL = None
 
 
 def drop_excluded(members, snap):
-    """Leave inverse ETFs out of a run's lists. Runs built before 25 Nov 2026 still have them in members.json; their names come from the
+    """Leave inverse ETFs and bond funds out of a run's lists. Runs built before 25 Nov 2026 (inverse) or 10 Dec 2026 (bond funds) still have them in members.json; their names come from the
     snapshot file of the same lists."""
     global EXCL
     import config as C, exclusions as EX
@@ -136,7 +136,7 @@ def drop_excluded(members, snap):
     allsyms = sorted(set().union(*members.values()))
     F = pd.read_parquet(p, columns=['ticker', 'name', 'asset_type']) if os.path.exists(p) else pd.DataFrame(dict(ticker=allsyms, name=None, asset_type=None))
     ex = set(EX.excluded(F[F.ticker.isin(allsyms)], EXCL)) | (set(allsyms) & EXCL)
-    if ex: print('left out of the reports (inverse ETFs):', ', '.join(sorted(ex)), flush=True)
+    if ex: print('left out of the reports (inverse ETFs, bond funds):', ', '.join(sorted(ex)), flush=True)
     return {k: v - ex for k, v in members.items()}
 
 

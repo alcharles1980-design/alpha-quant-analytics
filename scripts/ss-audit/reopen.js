@@ -19,7 +19,7 @@ async function open(tag, before) {
   await page.goto(URL + '#stockselection', { waitUntil: 'load' });
   if (before) await before(page);
   const t0 = Date.now();
-  await page.waitForFunction(() => window.__ssHist && window.__ssHist.__meta && Object.keys(window.__ssHist).length > 300, null, { timeout: 300000 });
+  await page.waitForFunction(() => window.__ssHist && window.__ssHist.__meta && Object.keys(window.__ssHist).length > 270, null, { timeout: 300000 });
   const s = (Date.now() - t0) / 1000;
   const r = await page.evaluate(() => ({ meta: window.__ssHist.__meta, H: window.__ssHist }));
   await page.waitForTimeout(1500);   // the save to IndexedDB

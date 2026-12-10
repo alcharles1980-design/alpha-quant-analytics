@@ -22,7 +22,7 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxc1', 'gxc2', 'gxc3', 'gxp1', 
   await page.addInitScript(() => { try { ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} });
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
   await page.evaluate(() => { window.location.hash = '#stockselection'; });
-  await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 300 && R.filter(r => r.last != null).length > 300 && R.filter(r => r.gxs).length > 250; }, null, { timeout: 120000 });
+  await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 270 && R.filter(r => r.last != null).length > 270 && R.filter(r => r.gxs).length > 250; }, null, { timeout: 120000 });
   await page.waitForTimeout(1500);
   // the rows and the DOM in one evaluate, so Last and the cells are of the same moment (CLAUDE.md 5.7a)
   const cap = await page.evaluate(() => {
@@ -45,7 +45,7 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxc1', 'gxc2', 'gxc3', 'gxp1', 
   await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); await page.click('[data-testid="ss-xp-all"]'); await page.waitForTimeout(600);   // v770: the explainer, every group open
   const ex = await page.evaluate(() => ({ gx: !!document.querySelector('[data-testid="ss-gx-explain"]'), iv: !!document.querySelector('[data-testid="ss-iv-explain"]') }));
   const G = JSON.parse(gamReply || 'null');
-  ok(G && G.meta && G.rows && G.rows.length > 300, 'gamma_read answered: ' + (G ? G.rows.length + ' rows, run ' + (G.meta && G.meta.made) : 'nothing'));
+  ok(G && G.meta && G.rows && G.rows.length > 270, 'gamma_read answered: ' + (G ? G.rows.length + ' rows, run ' + (G.meta && G.meta.made) : 'nothing'));
   const shown = cap.hk.filter(k => /^(gx|g2|iv)/.test(k));
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['gxs', 'ivn']), 'phone: folded to Gamma state and Implied vol (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: the ' + STD.length + ' columns in order (' + shown.join(',') + ')');

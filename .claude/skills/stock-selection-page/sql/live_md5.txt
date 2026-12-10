@@ -1,4 +1,4 @@
-# md5(pg_get_functiondef(oid)) of the live functions, as scripts/doctor.sql prints them in its detail column: written 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), checked unchanged 9 Dec 2026 (v769); v771 (10 Dec 2026): beta_read, data_freshness, ops.tracked_fill_beta changed, beta_live_publish, ops.beta_live_day, ops.beta_live_dispatch added.
+# md5(pg_get_functiondef(oid)) of the live functions, as scripts/doctor.sql prints them in its detail column: written 7 Dec 2026 (v764; data_freshness and the beta functions 9 Dec 2026, v767), checked unchanged 9 Dec 2026 (v769); v771 (10 Dec 2026): beta_read, data_freshness, ops.tracked_fill_beta changed, beta_live_publish, ops.beta_live_day, ops.beta_live_dispatch added; v773 (10 Dec 2026): ops.stock_selector_names_check (bond funds refused).
 # A different md5 later means the function changed: find the change file in docs/sql/ (or write one from pg_get_functiondef).
 ops.app_config_validate          e82e858f4ffe3632c8a68c90034fad36
 ops.chop_dispatch                9fc2e12ba0007f14c53608e35119e989
@@ -9,7 +9,7 @@ ops.gamma_dispatch               1f961a45692cea0316dc5ad203c374c5
 ops.gamma_slots                  b7b68645ab4f0d5e6d14d2869551c6eb
 ops.last_session                 4ce94242e40301f40834d65ca4e9090e
 ops.last_slot                    939537b43235879fa293d4670c5c5d87
-ops.stock_selector_names_check   5a9cb1ba321c82abf1001577878aff97
+ops.stock_selector_names_check   5a1a0ee45e43a4de36c4a392fd5e0af4
 ops.tipranks_strip_unread        a33c249f34320c5c1afe78a88fefc91f
 ops.tracked_fill                 5857349e60d0e16b59c82eb96181bb6f
 ops.wholeday_usual_compute       f4811887318eaa2847957f34958cb111

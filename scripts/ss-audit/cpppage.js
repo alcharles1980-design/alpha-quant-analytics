@@ -14,7 +14,7 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
 const STD = ['cpp20', 'cpp10', 'cpp5', 'cpp3', 'cppprev', 'cppls', 'cppcs', 'rcpp'], RKK = STD.slice(0, 7);
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = d => { const x = new Date(d + 'T12:00:00Z'); return DOW[x.getUTCDay()] + ' ' + x.getUTCDate() + ' ' + MON[x.getUTCMonth()]; };
-const BOND = /\b(bonds?|treasur(y|ies)|t-?bills?|munis?|municipal|corporate|aggregate|high yield|tax-exempt|fixed income)\b/i, FUND = { ETF: 1, ETV: 1, ETN: 1, ETS: 1 };
+const BOND = /(^|[^a-z])(i?bonds?|treasur(y|ies)|t-?bills?|munis?|municipal|tax-exempt|fixed income|floating rate|mortgage-backed|mbs|tips|inflation-protected|short maturity|ultra-short|(short|low|limited|intermediate|extended) duration|money market|clo|senior loan|bank loan|high yield)([^a-z]|$)/i, FUND = { ETF: 1, ETV: 1, ETN: 1, ETS: 1 };   // v773: the page's SS_BOND
 const money = (x, o) => { const dp = o < 1 ? 4 : 2; return '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); };   // to the cent (4 decimals under $1), by the open
 // this script's mapping: each column's value, date, whether it is short (fewer figures than sessions), the current session's minutes
 function expect(q) {
@@ -68,7 +68,7 @@ function expect(q) {
   const S = J && J.meta && J.meta.bars && J.meta.bars.min1 && J.meta.bars.min1.s;
   ok(J && J.rows && J.rows.length > 250 && S && S.length === 20, 'chop_read answered: ' + (J ? J.rows.length + ' rows, run ' + (J.meta && J.meta.made) + ', window ' + (S ? S[0] + ' to ' + S[S.length - 1] : 'none') : 'nothing'));
   const bond = {}, EX = {};
-  cap.names.forEach(t => { const a = RR[t], r = a && a[5]; const n = NM[t] || {}; bond[t] = !!((FUND[n.asset_type] && BOND.test(n.name || '')) || (r && r.usual && r.usual.ovl != null && r.usual.ovl >= 8)); if (r && r.aqa_cpct) EX[t] = expect(r.aqa_cpct); });
+  cap.names.forEach(t => { const a = RR[t], r = a && a[5]; const n = NM[t] || {}; bond[t] = !!((FUND[n.asset_type] && BOND.test(n.name || '') && !/equity/i.test(n.name || '')) || (r && r.usual && r.usual.ovl != null && r.usual.ovl >= 8)); if (r && r.aqa_cpct) EX[t] = expect(r.aqa_cpct); });
   const RK = {};
   for (const k of RKK) { const hi = process.env.CONTROL !== 'flip', cs = k === 'cppcs', grp = {};
     for (const t of cap.names) { const e = EX[t] && EX[t][k]; if (!e || e.v == null || bond[t] || e.short) continue; const g = cs ? String(e.k) : '_'; (grp[g] = grp[g] || []).push([t, +e.v]); }
@@ -100,7 +100,7 @@ function expect(q) {
       if ((c.op === '0.55') !== grey) bad.push([t, k, 'greying ' + c.op, String(grey)]);
       if (e.o && e.o.pct != null && k !== 'cppcs' && !c.title.includes('travelled ' + money(e.o.tr, e.o.o) + ' in 1-minute steps and ended ' + money(e.o.net, e.o.o) + ' from the open of ' + money(e.o.o, e.o.o))) bad.push([t, k, 'hover dollars', c.title.slice(0, 160)]);
       if (k === 'cppcs' && e.prog && e.u != null && !c.title.includes('usual by this time of day: ' + (+e.u).toFixed(1) + '%')) bad.push([t, k, 'hover usual so far', c.title.slice(0, 200)]);
-      if (bond[t]) { if (c.rk) bad.push([t, k, 'bond fund ranked', c.rk]); if (!c.title.includes('bond or cash fund: greyed and left out of the page ranks')) bad.push([t, k, 'bond hover']); continue; }
+      if (bond[t]) { if (c.rk) bad.push([t, k, 'bond fund ranked', c.rk]); if (!c.title.includes('its day spans only a cent or two: greyed and left out of the page ranks')) bad.push([t, k, 'bond hover']); continue; }
       if (e.short) { if (c.rk) bad.push([t, k, 'short window ranked', c.rk]); continue; }
       const R = RK[t] && RK[t][k]; if (!R) { bad.push([t, k, 'no rank here']); continue; }
       if (c.rk !== R.rk + '/' + R.rc + '/' + R.n) bad.push([t, k, 'rank', c.rk, R.rk + '/' + R.rc + '/' + R.n]);

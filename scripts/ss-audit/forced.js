@@ -29,7 +29,7 @@ async function setup(o) {
   return { br, ctx, page, S };
 }
 const liveLine = page => page.evaluate(() => { const e = document.querySelector('[data-testid="ss-live"]'); return e ? { l: e.getAttribute('data-ss-live'), t: e.innerText } : null; });
-const waitRows = page => page.waitForFunction(() => window.__ssRows && Object.keys(window.__ssRows).length > 300 && window.__ssLivePull, null, { timeout: 300000 });
+const waitRows = page => page.waitForFunction(() => window.__ssRows && Object.keys(window.__ssRows).length > 270 && window.__ssLivePull, null, { timeout: 300000 });
 const pullStarts = (S, re) => { const t = S.alp.filter(x => re.test(x.p)).map(x => x.at), g = []; t.forEach(x => { if (!g.length || x - g[g.length - 1] > 1500) g.push(x); }); return g; };
 // the line folds to "All data current" when everything is green: open it before reading its rows
 const healthOpen = async page => { if (!(await page.$('[data-ss-src]'))) { await page.click('[data-testid="ss-health-head"]'); await page.waitForTimeout(300); } return health(page); };
@@ -207,9 +207,9 @@ const health = page => page.evaluate(() => { const h = document.querySelector('[
     block = false; const f0 = S.sb.filter(x => /data_freshness/.test(x.u)).length;
     await page.evaluate(() => { window.__fakeOff += 600000; });
     const tW = Date.now(); while (Date.now() - tW < 75000 && S.sb.filter(x => /data_freshness/.test(x.u)).length === f0) await sleep(1000);
-    await page.waitForFunction(() => Object.values(window.__ssRows).filter(r => r.mcap != null).length > 300, null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => Object.values(window.__ssRows).filter(r => r.mcap != null).length > 270, null, { timeout: 60000 }).catch(() => {});
     const h1 = await healthOpen(page), r1 = h1.rows.find(x => x.k === 'shares'); const mc1 = await page.evaluate(() => Object.values(window.__ssRows).filter(r => r.mcap != null).length);
-    ok('at the next check it is read again: row green, market cap filled', r1 && r1.l === 'green' && mc1 > 300, { r1, mc1 });
+    ok('at the next check it is read again: row green, market cap filled', r1 && r1.l === 'green' && mc1 > 270, { r1, mc1 });
     ok('page errors 0', S.errs.length === 0, S.errs);
     await br.close();
   }

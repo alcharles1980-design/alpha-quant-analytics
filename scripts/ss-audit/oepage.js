@@ -14,7 +14,7 @@ const STD = ['ov20', 'ov10', 'ov5', 'ov3', 'ovprev', 'ovls', 'ovcs', 'ovu', 'ef2
 const ALL = STD.concat(['ova20', 'ova10', 'ova5', 'ova3', 'efa20', 'efa10', 'efa5', 'efa3']);
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = d => { const x = new Date(d + 'T12:00:00Z'); return DOW[x.getUTCDay()] + ' ' + x.getUTCDate() + ' ' + MON[x.getUTCMonth()]; };
-const BOND = /\b(bonds?|treasur(y|ies)|t-?bills?|munis?|municipal|corporate|aggregate|high yield|tax-exempt|fixed income)\b/i, FUND = { ETF: 1, ETV: 1, ETN: 1, ETS: 1 };
+const BOND = /(^|[^a-z])(i?bonds?|treasur(y|ies)|t-?bills?|munis?|municipal|tax-exempt|fixed income|floating rate|mortgage-backed|mbs|tips|inflation-protected|short maturity|ultra-short|(short|low|limited|intermediate|extended) duration|money market|clo|senior loan|bank loan|high yield)([^a-z]|$)/i, FUND = { ETF: 1, ETV: 1, ETN: 1, ETS: 1 };   // v773: the page's SS_BOND
 // this script's mapping: the stored object behind each column, its date, and (current session) the half-hours done
 function expect(r) {
   const T = r.today, Y = r.yesterday, P = r.aqa_prev, done = T.status === 'complete', E = {};
@@ -67,7 +67,7 @@ function expect(r) {
   ok(J && J.meta && J.rows && J.rows.length > 250, 'chop_read answered: ' + (J ? J.rows.length + ' rows, run ' + (J.meta && J.meta.made) : 'nothing'));
   // this script's ranks over every name on the page
   const bond = {}, EX = {};
-  cap.names.forEach(t => { const a = RR[t], r = a && a[5]; const n = NM[t] || {}; bond[t] = !!((FUND[n.asset_type] && BOND.test(n.name || '')) || (r && r.usual && r.usual.ovl != null && r.usual.ovl >= 8)); if (r) EX[t] = expect(r); });
+  cap.names.forEach(t => { const a = RR[t], r = a && a[5]; const n = NM[t] || {}; bond[t] = !!((FUND[n.asset_type] && BOND.test(n.name || '') && !/equity/i.test(n.name || '')) || (r && r.usual && r.usual.ovl != null && r.usual.ovl >= 8)); if (r) EX[t] = expect(r); });
   const RK = {};
   for (const k of ALL) { const hi = (k.slice(0, 2) === 'ov') !== (process.env.CONTROL === 'flip'), cs = k === 'ovcs' || k === 'efcs', grp = {};
     for (const t of cap.names) { const e = EX[t] && EX[t][k]; if (!e || e.v == null || bond[t]) continue; const g = cs ? String(e.k) : '_'; (grp[g] = grp[g] || []).push([t, +e.v]); }
@@ -96,7 +96,7 @@ function expect(r) {
       if (c.text !== (+v).toFixed(2) + own) bad.push([t, k, 'text', c.text, (+v).toFixed(2) + own]);
       const old = !!(a[3] || (J.meta && Date.parse(a[2]) < Date.parse(J.meta.made) - 60000)), grey = bond[t] || old;
       if ((c.op === '0.55') !== grey) bad.push([t, k, 'greying ' + c.op, String(grey)]);
-      if (bond[t]) { if (c.rk) bad.push([t, k, 'bond fund ranked', c.rk]); if (!c.title.includes('bond or cash fund: greyed and left out of the page ranks')) bad.push([t, k, 'bond hover']); continue; }
+      if (bond[t]) { if (c.rk) bad.push([t, k, 'bond fund ranked', c.rk]); if (!c.title.includes('its day spans only a cent or two: greyed and left out of the page ranks')) bad.push([t, k, 'bond hover']); continue; }
       const R = RK[t] && RK[t][k]; if (!R) { bad.push([t, k, 'no rank here']); continue; }
       if (c.rk !== R.rk + '/' + R.rc + '/' + R.n) bad.push([t, k, 'rank', c.rk, R.rk + '/' + R.rc + '/' + R.n]);
       const cut = Math.max(1, Math.round(R.n / 10)), cls = old ? 'plain' : (R.rk <= cut ? 'red' : (R.rc <= cut ? 'blue' : 'plain'));
@@ -108,7 +108,9 @@ function expect(r) {
   ok(bad.length === 0, n + ' cells against this script’s own values and ranks: ' + bad.length + ' mismatches' + (bad.length ? ' e.g. ' + JSON.stringify(bad.slice(0, 4)) : ''));
   const cls = Object.keys(colByClass), oneEach = cls.every(b => Object.keys(colByClass[b]).length === 1), distinct = new Set(cls.map(b => Object.keys(colByClass[b])[0])).size === cls.length;
   ok(oneEach && distinct && cls.includes('red') && cls.includes('blue'), 'colours: red, blue and plain each one colour, all distinct (' + coloured + ' coloured cells) ' + JSON.stringify(colByClass));
-  ok(Object.keys(bond).filter(t => bond[t]).length >= 10, 'bond and cash funds greyed: ' + Object.keys(bond).filter(t => bond[t]).sort().join(' '));
+  // v773: bond funds are off the page; the greying now covers only a name whose day spans a cent or two (none on the lists today)
+  const bondByName = cap.names.filter(t => { const n = NM[t] || {}; return FUND[n.asset_type] && BOND.test(n.name || '') && !/equity/i.test(n.name || ''); });
+  ok(bondByName.length === 0 && !cap.names.some(t => ['AGG','BIL','BND','EMB','GOVT','HYG','IEF','LQD','MUB','SGOV','TLT','USHY','VCIT','VTEB'].includes(t)), 'no bond fund on the page (v773): ' + (bondByName.join(' ') || 'none') + '; greyed (a day of a cent or two): ' + (Object.keys(bond).filter(t => bond[t]).sort().join(' ') || 'none'));
   if (!PHONE) ok(ex.oe && !ex.cp, 'plain-words box for Overlap and Efficiency, none for the chop score');
   ok(!/chop score/i.test(ex.defs) || PHONE, 'definitions do not mention the chop score');
   ok(/Overlap and efficiency: the research lab’s choppiness code \(v1\) run by this app, /.test(cap.foot), 'footer: ' + cap.foot.slice(0, 160));

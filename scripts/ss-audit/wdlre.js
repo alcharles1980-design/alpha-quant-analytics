@@ -21,7 +21,7 @@ async function open(prof, target, tag) {
   await page.addInitScript(off => { const RD = Date; class FD extends RD { constructor(...a) { if (!a.length) super(RD.now() + off); else super(...a); } static now() { return RD.now() + off; } }
     window.Date = FD; try { localStorage.setItem('ss_list', '5'); sessionStorage.setItem('aq_auth', '1'); } catch (e) {} }, target - Date.now());
   await page.goto(URL + '#stockselection', { waitUntil: 'load' });
-  await page.waitForFunction(d => window.__ssWdl && window.__ssWdl.d === d && window.__ssWdl.names > 300, D, { timeout: 600000 });
+  await page.waitForFunction(d => window.__ssWdl && window.__ssWdl.d === d && window.__ssWdl.names > 270, D, { timeout: 600000 });
   const r = await page.evaluate(() => ({ w: window.__ssWdl, rest: window.__ssWdlRestored || null }));
   await page.waitForTimeout(500);
   await ctx.close();
