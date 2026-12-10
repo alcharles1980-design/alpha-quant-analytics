@@ -1280,6 +1280,12 @@ checking on any page with a big table:
   overflow one 50,000-bar page sooner. **Pre-market no longer opens with the overnight TRF batch** (it was 5-21% of a session's pre-market
   trades at 04:00-04:01), so pre-market pace curves and counts from before 7 Dec are on another basis. SIP 1-minute bar `n` = the tape count
   overnight too (odd lots included); Blue Ocean bars still miss odd lots.
+  **Alpaca's SIP 1-minute bar for 00:00 ET (05:00 UTC) arrives about a day late** (measured 9 Dec 2026, 22:13-22:35 ET): the night before
+  9 Dec had no 00:00 bar for any name (NVDA: 145 trades in that minute on the tape, bars at 23:58, 23:59, 00:01, 00:02 only), while the
+  night before 8 Dec had it (58 names) when pulled a day later but not when pulled at 23:39 ET on 8 Dec. Only that minute; the others
+  match. So anything that reads the newest night's SIP bars the same evening misses the midnight minute: the cycles kit's day report and
+  Beta's Last session (Beta's Previous day is recomputed the next night with the night re-pulled: on 8 Dec that changed 2 of 306 names'
+  profit by under $0.60 and no cycle count), and the whole-day night job's candidate minutes. Not fixed (9 Dec 2026).
 - **Alpaca daily bars: `v`, `n` and `vw` cover 4 am–8 pm, `h` / `l` / `c` the regular session** (measured Nov 25 2026 on 8 names for
   24 Nov: daily `v` = the sum of 1-minute bars 4:00–20:00 to 0–2%, 10–50% more than 9:30–16:00; v714 measured the high / low). Say
   "4 am–8 pm" for volume and trades, "regular session" for high, low and close.
