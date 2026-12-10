@@ -1933,7 +1933,9 @@ new job, table, writer or schedule). New AQA module `choplab/chopct.py` (the lab
   1280) 30 checks, `fail.js chop`: every Chop % cell "could not be loaded", the status line names Chop %; `unit.js` 62, `btunit.js` 35, `gamma.js` 34,
   `wdmarks.js` 26, `wdnight.js` 16. Two probe fixes: `oepage.js` read `cpp*` as the retired chop score (`/^cp/`), and `xp.js` / `catalog.mjs` list
   the plain-words constants by name (`CPP` added).
-UI_HERE
+- `ui.js` on the build: 247 checks, 0 failures; all 138 Standard columns sort right; the test views written and deleted (`stock_selector_views`
+  empty after). `smooth.js dist`: 6 of 6 (the 7 extra rank keys cost nothing measurable).
+LIVE_HERE
 
 FULL SWEEP: app_v771 → app_v772, banner v772, package.json 7.7.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
