@@ -39,7 +39,7 @@ const usd = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', 
     const de = document.documentElement;
     return { hk: hk.filter(Boolean), hd, rows, band, sw: de.scrollWidth, cw: de.clientWidth, foot: (document.body.innerText.match(/Beta return: [^\n]*/) || [''])[0] };
   });
-  await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300);
+  await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); await page.click('[data-testid="ss-xp-all"]'); await page.waitForTimeout(600);   // v770: the explainer, every group open
   const ex = await page.evaluate(() => ({ bt: !!document.querySelector('[data-testid="ss-bt-explain"]'), btText: (document.querySelector('[data-testid="ss-bt-explain"]') || {}).innerText || '', defs: (document.querySelector('[data-testid="ss-defs"]') || {}).innerText || '' }));
   const J = JSON.parse(reply || 'null'); const S = J ? J.sessions : []; const RR = {};
   ((J && J.rows) || []).forEach(a => { (RR[a[0]] = RR[a[0]] || {})[a[1]] = a; });

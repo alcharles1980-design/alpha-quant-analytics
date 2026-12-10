@@ -60,7 +60,7 @@ function expect(r) {
       foot: (document.body.innerText.match(/Overlap and efficiency: [^\n]*/) || [''])[0],
       todayEt: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()) };
   });
-  await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300);
+  await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); await page.click('[data-testid="ss-xp-all"]'); await page.waitForTimeout(600);   // v770: the explainer, every group open
   const ex = await page.evaluate(() => ({ oe: !!document.querySelector('[data-testid="ss-oe-explain"]'), cp: !!document.querySelector('[data-testid="ss-cp-explain"]'),
     defs: (document.querySelector('[data-testid="ss-defs"]') || {}).innerText || '' }));
   const J = JSON.parse(reply || 'null'); const RR = {}; ((J && J.rows) || []).forEach(a => { RR[a[0]] = a; });

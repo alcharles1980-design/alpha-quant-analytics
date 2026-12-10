@@ -7,7 +7,7 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v769 (9 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v770 (9 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
@@ -15,8 +15,8 @@ working in the AQA repo, and check `git log` for versions newer than this skill.
 One table of ~306 US stocks and ETFs: the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
 $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
 **★ Shortlist** (any names). 203 columns in 18 chooser groups (16 of them fold up on the table, v768); the built-in **Standard** view shows 123 of them, the user picks, orders,
-renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover and in
-"What the columns on screen mean"). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
+renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover) and, in
+**"Every column explained"** at the foot of the page (v770, closed by default behind a +), what it means and how to use it (`SS_XP`). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
 again by itself when a newer copy is stored. Since Nasdaq went 23/5 (Sun 6 Dec 2026) the night counts too: live prices follow one
 feed rule (below) and the whole day runs from 9 pm ET the evening before.
 
@@ -50,7 +50,7 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v769, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v770, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 
@@ -89,7 +89,9 @@ step ends with a check. In short:
   `#` and Stock frozen; no sideways page scroll.
 - A new column: add it to `SS_COLS` (key, header, group, format, **definition**), to `ssRow` (value, plus a `k+'Note'` hover for a
   blank cell: loading / could not be loaded / not there / needs N sessions), to `ssSortVal` if it does not sort by its own value, to
-  `SS_STD` and `SS_FOLD` if it belongs there, then run `scripts/catalog.mjs` and the audit suite. A blank cell must always say why.
+  `SS_STD` and `SS_FOLD` if it belongs there, and its plain-English **what it means** and **how to use it** to `SS_XP` (`ssXp('key', m, u)`;
+  the explainer shows "No explanation yet" and `xp.js` fails without it), then run `scripts/catalog.mjs` and the audit suite. A blank cell
+  must always say why.
 - **Keep it light** (v768, `CLAUDE.md` §9 v768): build `Intl` formatters once (`ssNf`, `ssDtf`), never per call; rows are built in 8 ms
   slices with a per-name cache and committed in a transition; the row component `SsTr` is memoised, so give it stable props (no row
   copies, no new objects for unchanged data); nothing in the app shell may change text every second (the clock is a canvas); no
@@ -123,7 +125,7 @@ step ends with a check. In short:
 R=/home/claude/alpha-quant-analytics/scripts/ss-audit
 node $R/cap.js 1280 cap.json [dist] && python3 $R/check.py cap.json && python3 $R/fmtcheck.py cap.json && ZBACK=1 python3 $R/wdlive.py cap.json
 node $R/gxpage.js [dist] gx.json && python3 $R/gxcheck.py gx.json;  node $R/oepage.js [dist] oe.json;  node $R/smooth.js [dist]
-node $R/btpage.js [dist] bt.json;  python3 $R/betarun.py out.json D1 D2 && python3 $R/betacheck.py out.json   # Beta return
+node $R/xp.js [dist] 390;  node $R/btpage.js [dist] bt.json;  python3 $R/betarun.py out.json D1 D2 && python3 $R/betacheck.py out.json   # Beta return
 node $R/unit.js; node $R/gamma.js; node $R/wdmarks.js; node $R/wdnight.js;  python3 $R/midnight.py D1 D2;  node $R/reg.js 1280
 ```
 

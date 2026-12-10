@@ -17114,7 +17114,8 @@ function CompoundTrackerPage(p){
 // ===== Stock Selection & Opportunities (v718, Nov 24 2026) =====
 // The four ADV segmented lists ($10bn, $5bn, $1bn, $500m; public.segmented_lists = the latest snapshot, rebuilt each Saturday by the
 // cycles workflow since v725 (it was frozen at 30 Oct 2026 before); inverse ETFs already left out by the lists and the view, and again here) with columns the user picks, orders and renames, saved as named views (stock_selector_views, with a
-// localStorage copy so a view survives the database being unreachable). Data, all read-only:
+// localStorage copy so a view survives the database being unreachable). At the foot, "Every column explained" (v770, SsXpBox / SS_XP): every
+// column's definition, what it means and how to use it, closed by default. Data, all read-only:
 //  - daily bars: Alpaca SIP, adjustment=split,spin-off (v725: prices as traded, splits and spin-offs adjusted, dividends not; it was
 //    adjustment=all, which moved every close before an ex-date by the dividend; CLAUDE.md 5.1h), finished sessions only (finished at 8 pm ET,
 //    as on Chart Export). ATR = simple mean of daily true ranges (the lists' format), % = ATR $ / the last finished close; since v743
@@ -17232,7 +17233,7 @@ var SS_COLS=[
   // v743: the regular-session ATR set (ATR20 / 14 / 5 / 3, Previous day, Last session and Relative true range, their $ versions and
   // ATR5 vs ATR14; group 'Volatility', v720-v731) was removed at the user's request: only the Whole-day ATR group is kept.
   // v736: the whole-day set (Whole-day ATR group): each day's high and low from the whole day, 4 am-8 pm ET, with the user's thin-trade rule
-  {k:'watr20',h:'Whole-day ATR20',g:'Whole-day ATR',f:'p2',d:'Average true range over the last 20 finished sessions with each day’s high and low taken from the whole day, 4 am to 8 pm ET (pre-market, regular hours and after-hours) (since Mon 7 Dec 2026 from 9 pm ET the evening before: the night session, every venue) instead of the regular session only, as % of the close of the last of them. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. The previous close is the official close, as in ATR20, so it is never below the regular ATR over the same sessions. Finished sessions only: a night job adds each one (about 8:30 pm ET, 9:30 pm in summer), so during the day these columns end on yesterday.'},
+  {k:'watr20',h:'Whole-day ATR20',g:'Whole-day ATR',f:'p2',d:'Average true range over the last 20 finished sessions with each day’s high and low taken from the whole day, 4 am to 8 pm ET (pre-market, regular hours and after-hours) (since Mon 7 Dec 2026 from 9 pm ET the evening before: the night session, every venue) instead of the regular session only, as % of the close of the last of them. A pre-market or after-hours price counts only if at least 3 trades or $100,000 traded at or beyond it, so one small trade cannot stretch the day. The previous close is the official close, so it is never below the regular-session ATR over the same sessions. Finished sessions only: a night job adds each one (about 8:30 pm ET, 9:30 pm in summer), so during the day these columns end on yesterday.'},
   {k:'watr14',h:'Whole-day ATR14',g:'Whole-day ATR',f:'p2',d:'The same as Whole-day ATR20 over the last 14 finished sessions.'},
   {k:'watr5',h:'Whole-day ATR5',g:'Whole-day ATR',f:'p2',d:'Whole-day average true range over the last 5 finished sessions (about a week): highs and lows from 4 am to 8 pm ET (since Mon 7 Dec 2026 from 9 pm ET the evening before: the night session, every venue) with the thin-trade rule, as % of the last of their closes.'},
   {k:'watr3',h:'Whole-day ATR3',g:'Whole-day ATR',f:'p2',d:'Whole-day average true range over the last 3 finished sessions, as % of the last of their closes.'},
@@ -17899,6 +17900,170 @@ var SS_GX_WORD={positive:'Positive',negative:'Negative'};
 // the lab's caveats (gamma/schema.json "caveats"), shown with the two groups
 var SS_GX_EXPLAIN='Options gamma: when market makers (dealers) sell options they hedge by trading the stock, and how much they must trade for a 1% move is their gamma, worked out here from every option’s open interest and implied volatility (the research lab’s gamma engine, run by this app on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and 22 minutes after the close, for every name on this page). Positive gamma: their hedging sells rallies and buys dips, which tends to damp moves and hold the price near big strikes; negative: it goes with the move. The flip is the price where it changes sign. Gamma levels 1–3 are the strikes near the price with the most gamma, calls and puts together; call levels 1–3 and put levels 1–3 rank the same strikes on calls alone and on puts alone (call level 1 is the call wall, put level 1 the put wall), because under the dealer assumption the two push opposite ways: at a call strike their hedging works against the move (the price tends to slow or stick), at a put strike it goes with the move (a break can speed up). Added together, the bigger call gamma near the price tends to hide the put strikes, which is why they are shown apart. Two expiries are shown on their own: the nearest (0DTE when one expires today) and the one after it. Distances are measured from Last, the current price, so they move between runs. The caveats: dealer positioning is assumed (long calls, short puts), never observed, and if they were positioned the other way every state reverses; open interest is a day old, and options traded today (0DTE especially) are not in it; this is a description, not a tested signal (the lab’s forward test, EXP-0238, from 1 Dec 2026, is judged at 40 sessions; earlier gamma tests found nothing out of sample).';
 var SS_IV_EXPLAIN='Options implied volatility: how far the options price the stock to move by each of the two nearest expiries, shown with equal weight. Implied vol is the at-the-money implied volatility, a year’s worth. The 1 SD move is price × implied vol × √(time to the expiry): about 68% of outcomes fall inside if returns were normal. The straddle move is the at-the-money call + put price, what the market charges for the move, about 0.8 × the 1 SD move. Each gives a range, the price when computed minus to plus the move, to that expiry’s 4 pm close. A description of what the options price, not a forecast tested here.';
+// v770 (9 Dec 2026, Albert: "the lower down section of the page needs an expandable explainer column that essentially explains every single
+// column and metric and how it's calculated and what it means and how to use it. This section should be minimized and should have a plus
+// sign"): the "Every column explained" section at the foot of the page. For every column: how it is worked out (its definition, SS_COLS[].d,
+// without the "called ... until vNNN" history notes), what it means (m) and how to use it (u); each group opens with its plain-words text
+// (SS_XP_G). It replaces the v718 "What the columns on screen mean" box. A column missing here shows "No explanation yet" (scripts/ss-audit/xp.js
+// fails on it), so every new column needs its m and u.
+var SS_XP_INTRO=[
+  ['Times','Every time is New York time (ET). A session runs from 4 am to 8 pm (pre-market, regular hours 9:30 am to 4 pm, after-hours) and counts as finished at 8 pm. Since Mon 7 Dec 2026 Nasdaq trades 23 hours, and the columns that say so also count the night from 9 pm the evening before.'],
+  ['Which day','Last session is the latest session. In the volume, price and return columns it is live while it trades; in the columns that need a finished day (whole-day, close → high, overlap, efficiency, Beta) it is the last finished one, so yesterday during the day. Previous day is the session before it. Windows such as 20 days count finished sessions, so during the day they end yesterday. Each dated column has its day and date under the header, which settles which day it is.'],
+  ['Prices','As traded: adjusted for splits and spin-offs, not for dividends. Columns measured from Last (the latest trade) move with the price.'],
+  ['Live and stored','Last, the quotes and every column measured from Last refresh every 30 seconds. The rest comes from jobs that run each night or during the day; the lines above the table say how fresh each source is, and a stale source turns amber or red there.'],
+  ['Reading a cell','Hover over a cell for its figures, its dates and, when it is blank, why. Click a header to sort, a group heading to fold or open the group; columns not in the view can be added under Columns, and views saved there.'],
+  ['Colours','Green and red: above and below (a price against an average, a gain against a loss). Gold: unusual, such as a relative figure of 1.50x or more, or an earnings date within a week. On Overlap and Efficiency, red and blue mark the choppiest and the cleanest tenth of the names on the page. Grey: a figure to read with care (old data, a short history, or a bond or cash fund on Overlap and Efficiency); the hover says why.'],
+  ['What it is not','Nothing here is a forecast or advice. The figures describe what has traded, what the options market prices and what analysts say; the few tested findings are named where they apply.']
+];
+var SS_XP_G={   // group -> [[label, text, data-testid]]: the plain-words text at the top of each group
+  'List':[['The lists, in plain words. ','Where each name comes from. The four lists rank US stocks and funds by the money traded in them a day (20-day average): $10bn+, $5bn–10bn, $1bn–5bn and $500m–1bn. They are rebuilt every Saturday; inverse funds are left out. Other holds names added here that are not on the lists, and the Shortlist any names you pick.']],
+  'Size and liquidity':[['Size and liquidity, in plain words. ','How big the name is and how much trades in it. Liquidity is how easily it can be bought and sold without moving the price: the more money and the more trades a day, the easier. $ volume is shares × the day’s average price (VWAP), so names at different prices compare fairly; the relative columns compare the latest session with the name’s own normal day.']],
+  'Live price and day move':[['Live price, in plain words. ','The latest price, the official close, today’s move and the current quotes. These refresh every 30 seconds.']],
+  'Price range':[['Price range, in plain words. ','The highest and lowest prices over several windows, from the past year down to today, and how far the latest price is from the year’s peak. Highs and lows are from the regular session (9:30 am to the close); pre-market, after-hours and overnight prices are not in them.']],
+  'Moving averages':[['Moving averages, in plain words. ','A moving average is the average closing price of the last N finished sessions: it smooths out daily noise and shows the trend over that horizon. Each column shows how far Last is above (green) or below (red) the average, with the average under it. Long averages (200, 100 days) show the long trend, short ones (10, 5, 3 days) the last few days.']],
+  'Returns':[['Returns, in plain words. ',SS_RET_EXPLAIN,'ss-ret-explain']],
+  'Whole-day ATR':[['True range, in plain words. ',SS_TR_EXPLAIN,'ss-tr-explain'],['Whole-day ATR, in plain words. ',SS_WD_EXPLAIN,'ss-wd-explain']],
+  'Close to next-day high':[['Close → next-day high, in plain words. ',SS_CH_EXPLAIN,'ss-ch-explain']],
+  'Overlap':[['Overlap and efficiency, in plain words. ',SS_OE_EXPLAIN,'ss-oe-explain']],
+  'Efficiency':[['Efficiency, in plain words. ','The second half of the back-and-forth reading, from the same 13 half-hour bars of each regular session (9:30 am to 4 pm ET) as Overlap: how far the price got from the open to the close ÷ the distance it travelled half-hour by half-hour. 1 = a straight line, near 0 = a lot of movement that ended near the open. Lower is choppier. Read it with Overlap (the full explanation is under that group); the colours rank each figure among the names on the page, and bond and cash funds are greyed.']],
+  'Beta return':[['Beta return, in plain words. ',SS_BT_EXPLAIN,'ss-bt-explain']],
+  'Volatility regime':[['Volatility regime, in plain words. ','The research lab’s label for how wild a stock is moving compared with its own past (not which way): compression (unusually quiet), normal, elevated or extreme (unusually wild). With it, how wide the stock’s days have been against its usual day over the past year.']],
+  'GEX & gamma':[['Options gamma, in plain words. ',SS_GX_EXPLAIN,'ss-gx-explain']],
+  'Options implied volatility':[['Options implied volatility, in plain words. ',SS_IV_EXPLAIN,'ss-iv-explain']],
+  'Trend and position':[['Trend and position, in plain words. ','Where the price sits in its past year of closes: the year’s peak, low and range.']],
+  'Earnings dates':[['Earnings dates, in plain words. ',SS_EARN_EXPLAIN,'ss-earn-explain']],
+  'Yahoo analysts':[['Analyst ratings, in plain words. ',SS_AN_EXPLAIN,'ss-an-explain']],
+  'TipRanks analysts':[['Analyst ratings, in plain words. ',SS_AN_EXPLAIN,'ss-an-explain-tp']]
+};
+var SS_XP={};
+function ssXp(ks,m,u){ks.split(' ').forEach(function(k){SS_XP[k]={m:m,u:u};});}
+// ----- List
+ssXp('name','The company or fund behind the ticker.','Check it is the security you mean before comparing: some tickers look alike, and a fund’s name tells you what it holds (an index, a sector, a commodity, or a leveraged multiple of one).');
+ssXp('toplist','The name’s size class by the money traded in it a day, at the lists’ weekly snapshot. Bigger bands trade more money, so orders fill more easily and quotes are tighter.','Read it on All, Other and the Shortlist to see each name’s class, and compare names within a band: a $500m-a-day name and a $10bn-a-day name behave differently.');
+ssXp('typeL','Stock = a company; ADR = a foreign company’s shares traded in the US; ETF = a fund tracking an index, sector or theme (some are leveraged, moving 2 or 3 times their index); ETV = a trust holding a commodity such as gold.','Keep like with like: funds have no earnings or analyst ratings, and a leveraged fund moves several times its index, so sort or filter by type before comparing volatility or returns.');
+ssXp('adv20l','The figure that put the name on its list. It stays fixed until the next Saturday rebuild.','Compare with Avg daily $ volume (20 days), the same figure today: a big gap shows trading has picked up or dried up since the snapshot, and the name may change band at the next rebuild.');
+ssXp('trades20l','How many separate trades a day the name had at the lists’ snapshot.','Compare with Avg daily trades (20 days) to see whether activity has risen or fallen since the snapshot.');
+// ----- Size and liquidity
+ssXp('mcap','What the market values the whole company at (for a fund, roughly the money in it). It moves with the price.','A quick size check, first in the table so a name can be placed at a glance. Big companies usually move less in % than small ones; a fund’s size shows how established it is.');
+ssXp('adv20','How much money changes hands in the name on a typical day over the last month. The more money, the easier it is to trade in size without moving the price.','Rank names by liquidity and judge how much size a name can take. It is the figure the lists use: a name whose 20-day figure falls below its band’s floor can move down a band at the next Saturday rebuild.');
+ssXp('adv5 adv3','The money traded a day over the last 5 (or 3) sessions: the recent level of trading.','Compare with the 20-day average: well above it = a busy spell (news, earnings, a big move); well below = interest fading.');
+ssXp('dvprev','The money traded in the session before the last one.','Read with Last session $ volume to see whether trading is building or fading from one day to the next.');
+ssXp('dvol','The money traded in the latest session, so far while it trades.','On its own it spots one unusually heavy day; it is also the top of Relative $ volume.');
+ssXp('rvol','How busy the latest session is in money traded against a normal day for this name: 1.00x = normal, 2.00x = twice the usual. While the session trades it counts only the money traded so far, so it starts low in the morning and climbs through the day.','Find names in play: high relative volume often comes with news, earnings or a breakout, and with wider ranges (gold from 1.50x). Early in the day compare names with each other rather than with 1.00x.');
+ssXp('tr20','How many separate trades print in the name on a typical day over the last month. Many trades = many participants and a continuous tape; the same money in fewer trades = bigger orders.','Read with Avg daily $ volume (20 days): a thin tape (few trades) can jump past prices, a busy one trades through them.');
+ssXp('tc5 tc3','The number of trades a day over the last 5 (or 3) sessions: the recent level of activity.','Compare with the 20-day average to see whether more or fewer participants are trading it lately.');
+ssXp('tcprev','The number of trades in the session before the last one.','Read with Last session trades to see activity building or fading day to day.');
+ssXp('ntr','The number of trades in the latest session, so far while it trades.','The top of Relative trades; on its own it spots an unusually busy day.');
+ssXp('rtc','How busy the latest session is in number of trades against a normal day: 1.00x = normal. Like Relative $ volume, it counts the session so far while it trades.','Read with Relative $ volume: both high = a busy day all round; trades up but $ volume flat = many small orders; $ volume up but trades flat = a few large orders.');
+ssXp('vol','The number of shares traded in the latest session.','Shares depend on the price (a $10 stock trades more shares than a $500 one for the same money), so compare names by $ volume and use shares to compare a name with itself.');
+// ----- Live price and day move
+ssXp('last','The most recent price anyone paid. It is greyed when older than 5 minutes: a quiet name, or the market is shut.','The reference for every column measured from Last (moving-average distances, target upsides, gamma distances, market cap). Check it is not greyed before trusting a live figure.');
+ssXp('lastt','How fresh Last is.','Confirms whether Last is current; a Blue Ocean print (8 to 9 pm, when only that venue trades) is marked overnight.');
+ssXp('close','The official closing price that today’s move is measured from.','The base of Change since close; after the close the move since then is the after-hours and overnight move.');
+ssXp('since','How far the price has moved since the official close: during regular hours today’s move, after 4 pm the after-hours and overnight move.','Spot names moving outside regular hours: a report after the close shows up here first.');
+ssXp('sinced','The same move in dollars per share.','Compare it with dollar figures such as an ATR $ column or a level spacing.');
+ssXp('dayret','The latest regular session’s move, close to close.','A quick read of who is up and who is down today; set it against the stock’s ATR to judge whether the move is large for that stock.');
+ssXp('open','The first price of the regular session at 9:30 am.','With Gap, it shows how much of the day’s move came before the open.');
+ssXp('gap','How far the price jumped from the previous close to the 9:30 open: the move made after-hours, overnight and pre-market.','Large gaps usually follow news or earnings. A gap is part of true range, which is why the ATR columns count it.');
+ssXp('drange','How wide the regular session has been, high to low, as % of the previous close; any gap is left out.','Compare with the stock’s ATR: a day’s range well above it is an unusually wide day.');
+ssXp('bid','The highest price a buyer is offering right now.','You sell at the bid and buy at the ask; together they set what it costs to trade now.');
+ssXp('ask','The lowest price a seller is asking right now.','You buy at the ask; see Spread for the cost of crossing from one to the other.');
+ssXp('spread','The gap between ask and bid as % of the middle: what crossing the market once costs. In regular hours liquid stocks usually quote a few hundredths of a percent apart or less; outside regular hours spreads are often far wider (over 1% is common overnight).','Check it before trading outside regular hours. When the profit per trade is small, a wide spread can eat it.');
+// ----- Price range
+ssXp('frompeak','How far the price is below its highest close of the past year: −20% = 20% under that peak; 0% at the peak.','Separate names near their highs from deep pullbacks. With Peak (date) it shows how long ago the top was.');
+ssXp('rg252 rg126 rg63 rg20 rg5 rg3','The highest and lowest regular-session prices of the window, and under ↕ how far the high is above the low: how much ground the stock covered in that time.','See where Last sits inside the window’s range and which prices it turned at, and compare how much ground different names cover over the same window. Sorting goes by the high; add the separate low column to sort by the low.');
+ssXp('rgp','The previous session’s high and low and how wide that day was.','Yesterday’s high and low are levels many traders watch: see whether today has broken above or below them.');
+ssXp('rgt','Today’s high and low so far and how wide the day has been.','Set it against Previous day high / low and the ATR to judge how much of a usual day’s move has already happened.');
+ssXp('hi252 hi126 hi63 hi20 hi5 hi3','The highest regular-session price of the window, on its own.','The same high as the two-line column; on its own it can be sorted and moved separately.');
+ssXp('lo252 lo126 lo63 lo20 lo5 lo3','The lowest regular-session price of the window, on its own.','Sort by it (the two-line column sorts by the high), for example to find names trading near their lows.');
+ssXp('hip lop','The previous session’s high (or low) on its own.','The same price as Previous day high / low, as a separate sortable column.');
+ssXp('hi lo','Today’s high (or low) so far, on its own.','The same price as Today’s high / low, as a separate sortable column.');
+// ----- Moving averages
+ssXp('mv200 mv100','Where the price sits against its long-term trend: above (green) or below (red) the average close of the last 200 (or 100) sessions. The 200-day is the most watched long-term trend line.','A broad trend filter: names well above a long average are in long uptrends, names well below in downtrends. Very large distances mean a stretched price.');
+ssXp('mv50 mv20','Where the price sits against its medium-term (50-day) or one-month (20-day) trend.','Read with the long averages: above the 50-day but below the 200-day = a recovery inside a longer fall, and the reverse.');
+ssXp('mv10 mv5 mv3','The price against the average of its last few closes: a short-term reading of momentum.','Spot near-term pullbacks and bursts: far below the 5-day average after a sharp drop, far above it after a spike.');
+ssXp('vs20 vs50 vs100 vs200','The distance from the average alone, in %.','The same number as the top line of the MA column, for views that want the distance without the average under it.');
+ssXp('ma20 ma50 ma100 ma200','The average price itself.','A price level to compare Last with; the MA columns show it together with the distance.');
+ssXp('above','How many of the 20-, 50-, 100- and 200-day averages the price is above: 0 = below all four (down on every horizon), 4 = above all four (up on every horizon).','Group names by trend at a glance. 1 to 3 means the trends disagree across horizons.');
+// ----- Returns
+ssXp('r252 r126 r63 r84 r21','How much the price has changed over the window, to the latest close. Positive = higher than then.','Compare performance over the same window. Read several windows together: up over 12 months but down over 20 days is a pullback inside a longer rise. The 4-month return is the momentum figure of the lists’ reports.');
+ssXp('r20 r10 r5 r3','How much the price has changed over the last few weeks or days.','Spot recent movers, and set a short window against the long ones to see whether a move is new or part of a trend.');
+ssXp('rprev rls','One session’s move, close to close.','Yesterday and today side by side: back-to-back large moves, or a reversal.');
+// ----- Whole-day ATR
+ssXp('watr20 watr14','The size of a typical day for this stock over the window, counting pre-market and after-hours (and since 7 Dec the night session), as % of the price. A large, calm stock often moves 1 to 2% a day; leveraged funds and small, volatile stocks 5 to 10% or more.','The page’s main yardstick of how much a stock moves: compare names, and size level spacings, profit takers or stops against it.');
+ssXp('watr5 watr3','The size of a typical day over the last week (or 3 days).','Set it against Whole-day ATR20: higher = the stock has got wilder lately, lower = calmer.');
+ssXp('watr20d watr14d watr5d watr3d','The same typical day in dollars per share.','Compare directly with settings in dollars or cents, such as a level spacing or a dollar target.');
+ssXp('wtrprev wtr','One day’s whole-day move, as % of the close before it.','Set it against Whole-day ATR20: well above = an unusually wide day.');
+ssXp('wtrprevd wtrd','The same day’s move in dollars per share.','Compare with dollar settings or with the ATR $ columns.');
+ssXp('wcs','Today’s whole-day move so far, updated every 30 seconds.','Judge how much of a usual day is already used: well below the ATR with hours to go leaves room to move; at or above it the day is already wide.');
+ssXp('wcsd','Today’s whole-day move so far, in dollars per share.','Compare with Whole-day ATR20 $ to see how much of a usual day has been used.');
+ssXp('wrtr','The last session’s move against a typical day: 1.00x = ordinary, 2.00x = twice as wide.','Find names that have just had an unusually wide day (gold from 1.50x), often on news.');
+// ----- Close to next-day high
+ssXp('wch20 wch5 wch3','On a typical day in the window, how far the price rose above the previous close at its best point, pre-market and after-hours included.','The usual reach above the close: useful for setting a sell level or profit taker after a buy at or near the close, and for comparing names on upside reach rather than total range. It is the best price touched, not where the day ended.');
+ssXp('wchprev wch','How far one day’s high rose above the close before it; negative when the high never got back to that close.','Set it against the 20-day average to see whether the day reached more or less than usual.');
+ssXp('wrch','The last session’s reach against the 20-day average: 1.00x = ordinary; negative = the high stayed under the previous close.','Spot days of unusual upside reach (gold from 1.50x) and days that never recovered the close.');
+ssXp('wch20d wch5d wch3d wchprevd wchd','The same reach in dollars per share.','Compare with a profit taker or level spacing set in dollars or cents.');
+// ----- Overlap
+ssXp('ov20 ov10 ov5 ov3','How much the stock went back and forth inside each day over the window: higher = the same prices were crossed again and again (choppier); 1 = one-way days.','Tell names whose price keeps revisiting the same levels within the day from names that trend through it. A ladder that buys lower and sells higher, such as the cycles bot, completes more cycles when prices are revisited. Earlier tests found a stock’s choppiness barely carries over from one period to the next: read it as what happened, not what will.');
+ssXp('ovprev ovls','The back-and-forth of one finished day.','Set it against the stock’s usual overlap (hover) and the rest of the page. The lab found a choppy day was followed by a wider range than that day’s own range suggests.');
+ssXp('ovcs','The back-and-forth of today so far, from the completed half-hours.','Compare names at the same point of the day (the colours do this); the hover gives the stock’s usual overlap by this time of day.');
+ssXp('ovu','How choppy this stock is by nature: the median of its last 250 full days.','Separate names that are choppy by nature from names having an unusually choppy spell (a window figure well above their usual).');
+ssXp('ova20 ova10 ova5 ova3','Whether the days themselves kept covering the same prices (higher) or each day moved the stretch to new prices (near 1 = a steady trend).','Read with the inside-the-day figure: a stock can chop inside each day yet trend across days, or the reverse.');
+// ----- Efficiency
+ssXp('ef20 ef10 ef5 ef3','How directly the price moved inside each day over the window: 1 = a straight line from open to close, near 0 = a lot of travel that ended near the open. Lower is choppier.','Low efficiency marks back-and-forth days, high efficiency trend days. Read with Overlap: they usually agree; when they do not (a V-shaped day has low efficiency and low overlap), overlap is the better guide to real back-and-forth.');
+ssXp('efprev efls','How directly the price moved on one finished day.','Set it against the stock’s usual efficiency (hover) and the rest of the page.');
+ssXp('efcs','How directly the price has moved today so far, from the completed half-hours.','Compare names at the same point of the day; the hover gives the stock’s usual efficiency by this time of day.');
+ssXp('efu','How directly this stock moves by nature: the median of its last 250 full days.','Find the names that by nature travel the furthest for the least net move (low), and the trenders (high).');
+ssXp('efa20 efa10 efa5 efa3','Whether the closes moved steadily one way across the days (near 1) or cancelled out (near 0).','Read with the inside-the-day figure to tell a stock that trends across days from one that ranges.');
+// ----- Beta return
+ssXp('btls','What the cycles bot with the Beta settings (a level every 0.5%, sold 1.5% higher, $500 a level, $0.70 a cycle in fees) would have earned in the last bot day, as a return on the capital it tied up, with the number of completed cycles under it. Many names make nothing on a quiet day: no level got to its target.','Compare how names suited these settings on recent days: a high return with many cycles means the price swung 1.5% and more up and down again and again. Check the hover for lots still open at 8 pm with a paper loss: a falling day can show a return and leave losing lots behind. Two days is a small sample; read it with the ATR and Overlap columns.');
+ssXp('btprev','The same simulation for the bot day before.','Set it beside the last bot day: two good days in a row are more telling than one.');
+// ----- Volatility regime
+ssXp('reg','Whether the stock is currently unusually quiet (compression), normal, elevated or extreme for itself. It describes how wild, not which way.','Compare names in the same state and watch for changes: compression to elevated is a pick-up in movement; extreme names are having unusually wide days for themselves. The label confirms a change about 2 to 3 sessions late.');
+ssXp('regd','How many sessions the current label has held.','21 or more = established: in the lab’s test those labels ended about half as often per day as newer ones. A label only a few days old may still be settling.');
+ssXp('wrx1','How wide the last session was against this stock’s usual day over the past year: 1.00x = typical, 2.00x = twice as wide.','Spot names having an unusually wide day for themselves, whatever their usual size (gold from 1.50x).');
+ssXp('wrxl','How wide the stock’s days have been, on average, since its label last changed, against its usual day.','Puts a number on the label: an elevated label with 1.4x days is clearly wilder than usual, one with 1.1x only slightly.');
+ssXp('wusual','This stock’s usual day over the past year, as %.','The baseline of the two × columns. Set it against Whole-day ATR20: a higher ATR = the last month has been wilder than the stock’s year.');
+ssXp('regs','Whether the label is about to change: ↑ = the odds of a higher label have passed 50%, ↓ = a lower one; steady otherwise.','An early warning: in the lab’s test 61% of ↑ days moved up a label within 5 sessions and 67% of ↓ days moved down, against 12 to 13% of steady days.');
+ssXp('rego','The lab’s odds that the label is lower within 5 sessions.','Shown only for the lab’s first 34 names: on the other names it added no confirmed skill, so it is blank there.');
+// ----- GEX & gamma
+ssXp('gxs g2s','Whether options market makers’ hedging is expected to calm the stock (positive) or push its moves further (negative), for that expiry, assuming they are long calls and short puts. "flip crossed" = the price has crossed the flip since the levels were worked out, so the state has changed.','Positive: trading tends to be tighter and to hold near big strikes. Negative: moves can run further. Compare the two expiries: when they agree the picture is clearer. A description, not a tested signal.');
+ssXp('gxa','The same state worked out from every expiry out to 60 days.','A broader reading to set against the nearest expiry.');
+ssXp('gxf g2f gxaf','The price where the gamma state switches from positive to negative.','Watch the distance: close to the flip the stock can move between calm and amplified hedging. Blue = Last is above the flip (positive side), red = below.');
+ssXp('gx1 gx2 gx3 g21 g22 g23','The strikes near the price where options hedging is largest, calls and puts together; level 1 is the biggest.','Prices the stock may be drawn to or stick at, mainly in positive gamma; the top line shows how far each is from Last.');
+ssXp('gxc1 gxc2 gxc3 g2c1 g2c2 g2c3 gxc g2c','The strikes near the price with the most call gamma. Under the dealer assumption hedging there works against the move, so rallies tend to slow or stall near them. Call level 1 is the call wall, often read as resistance.','Possible resistance above Last; read with the put levels below. If dealers are positioned the other way the effect reverses.');
+ssXp('gxp1 gxp2 gxp3 g2p1 g2p2 g2p3 gxp g2p','The strikes near the price with the most put gamma. Under the dealer assumption hedging there goes with the move, so a break through can speed up. Put level 1 is the put wall, often read as support.','Possible support below Last, and the prices where a fall could gather pace if broken. If dealers are positioned the other way the effect reverses.');
+ssXp('gxn','How much stock dealers would trade per 1% move ($m), and which way: positive = against the move (damping), negative = with it. Under it, that hedging as % of a normal day’s trading.','The % says whether the hedging matters: a few % of normal trading barely moves the price; tens of % can.');
+ssXp('gxt','All the hedging around the price, calls and puts added, $m per 1% move.','How much options activity surrounds the stock; the gamma levels carry more weight when the total is large.');
+ssXp('gxW','The day range the levels are built around: the lab’s forecast of today’s range from the options and recent days.','Levels are looked for within 1.5 of these either side of the price; it also reads as an expected day range to set against the ATR.');
+// ----- Options implied volatility
+ssXp('ivn iv2','How much movement the options price in, as a yearly figure: 35% is about 2.2% a day (÷ √252).','Set it against the stock’s ATR: implied above realised = options price bigger moves than recent days have shown, below = smaller. Compare the two expiries: when a report falls before one of them, that expiry usually prices a bigger move.');
+ssXp('ivsd iv2sd','The move the options price by that expiry at one standard deviation: about two closes in three would land inside the range if returns were normal.','A range to the expiry: set gamma levels, recent highs and lows against it, or gauge how far the price may travel by then.');
+ssXp('ivst iv2st','What an at-the-money straddle (a call plus a put) costs: the move the market charges for to that expiry.','The market’s price of the move: if the stock usually moves more than this by the expiry, the options look cheap, and the reverse (a description, not tested here).');
+// ----- Trend and position
+ssXp('peak','The highest close of the past year, and when.','How long ago the top was: a recent peak = near the highs; a peak months back = a long pullback.');
+ssXp('prange','The year’s lowest and highest closes, and how far apart they are.','How much ground the stock covered in a year of closes.');
+ssXp('rpos','Where the price sits in the year’s range of closes: 0% at the low, 100% at the high.','Group names by position: near 100% at the top of their year, near 0% at the bottom.');
+ssXp('fromlow','How far the price is above the year’s lowest close.','Pair it with From peak to place the price within its year.');
+// ----- Earnings dates
+ssXp('enext','When the next quarterly report is due, before the open or after the close, how many days away, and how many sources agree on the day.','Earnings days are usually among the widest of the quarter, often with big gaps: check before leaning on recent volatility figures or holding through the date. Gold within a week.');
+ssXp('elast','When the last quarterly report came out.','Recent volume and range figures may include the report day: a report a few days ago explains a wide day or a gap.');
+// ----- Yahoo analysts
+ssXp('yr','Analysts’ overall view as Yahoo sums it up, from Strong Buy to Sell.','A quick read of analyst sentiment. Read it with the number of ratings: a consensus of 3 analysts means less than one of 40. Opinions, not forecasts tested here.');
+ssXp('yan','How many analysts Yahoo counts this month.','More ratings make a more representative consensus.');
+ssXp('yab yah yas','How many analysts rate it buy (or hold, or sell) in Yahoo’s count, and what share of all ratings that is.','The split behind the consensus: a large hold or sell share shows caution or disagreement.');
+ssXp('ytg','The average of Yahoo analysts’ 12-month price targets.','Set against Last through Yahoo upside.');
+ssXp('yup','How far Yahoo’s average target is from the current price: positive = above it.','Rank names by analyst upside. Average targets usually sit above the price, so compare names rather than reading one figure alone.');
+ssXp('yalo yahi','How far the lowest (or highest) Yahoo target is from the current price, with the target under it.','The gap between the lowest and highest targets shows how much analysts disagree; a lowest target above the price means even the most cautious analyst sees it higher.');
+// ----- TipRanks analysts
+ssXp('trr','Analysts’ overall view as TipRanks sums it up over the last 3 months, from Strong Buy to Strong Sell.','A second read of analyst sentiment, over a longer window than Yahoo’s month, so the two can differ. Read it with the number of ratings.');
+ssXp('tpn','How many analysts TipRanks counts over the last 3 months.','More ratings make a more representative consensus.');
+ssXp('tpb tph tps','How many analysts rate it buy (or hold, or sell) on TipRanks over 3 months, and what share of all ratings that is.','The split behind the consensus; set it beside Yahoo’s split.');
+ssXp('trt','The average of TipRanks analysts’ price targets over the last 3 months.','Set against Last through TipRanks upside.');
+ssXp('trup','How far TipRanks’ average target is from the current price: positive = above it.','Compare with Yahoo upside: when both agree the analyst picture is consistent.');
+ssXp('tplo tphi','How far the lowest (or highest) TipRanks target is from the current price, with the target under it.','The spread between the two shows how much analysts disagree.');
+// "How it's worked out" = the column's definition without the renaming history notes
+function ssXpHow(d){return String(d||'').replace(/\s*(?:Called|Measured from)\b[^.]*?until v\d+(?:;[^.]*)?\./g,'').replace(/;\s*called [^;]*? until v\d+/g,'').trim();}
 function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP,BT){
   // v754: H === false = the daily bars could not be loaded, null = still loading: the cells say so (they used to say "Needs 200
   // finished sessions (0 so far)" and "No whole-day ranges for this name yet", as if the stock had no history)
@@ -18311,6 +18476,70 @@ var SsTr=React.memo(function(p){var r0=p.r0;return <tr data-ss-row={r0.ticker}>
             <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Special Charts & Export" data-ss-sq="cx" style={ssSq(C.gold)}>C</a></td>
           {p.vcols.map(function(c){return p.cell(r0,c,p.edge[c.k]);})}
         </tr>;},function(a,b){return a.r0===b.r0&&a.ri===b.ri&&a.colSig===b.colSig&&a.dkSig===b.dkSig&&a.theme===b.theme&&a.stockW===b.stockW&&a.left1===b.left1;});
+// v770: "Every column explained", closed by default (a + to open). Its own state, so opening a group or typing in its search box does not
+// re-draw the table. p.onKeys = the view's columns as key\u0001renamed header joined by |, so the memo holds while the view is unchanged.
+function ssXpSq(open){return {display:'inline-flex',alignItems:'center',justifyContent:'center',width:16,height:16,minWidth:16,borderRadius:3,
+  border:'1px solid '+C.gold,color:C.gold,background:C.gold+'1f',fontSize:13,fontWeight:700,lineHeight:1,marginRight:7,boxSizing:'border-box'};}
+var SsXpBox=React.memo(function(p){
+  var so=useState(false),open=so[0],setOpen=so[1];
+  var sg=useState({}),og=sg[0],setOg=sg[1];                    // {group: open}
+  var sq=useState(''),q=sq[0],setQ=sq[1];
+  var ss=useState(false),scr=ss[0],setScr=ss[1];               // only the columns in this view
+  var on={};(p.onKeys?p.onKeys.split('|'):[]).forEach(function(s){var a=s.split('\u0001');if(a[0])on[a[0]]=a[1]||'';});
+  var inV=function(k){return Object.prototype.hasOwnProperty.call(on,k);};
+  var qq=q.trim().toLowerCase();
+  var hit=function(t){return !qq||String(t||'').toLowerCase().indexOf(qq)>=0;};
+  var colHit=function(c){var x=SS_XP[c.k]||{};return hit(c.h+' '+(on[c.k]||'')+' '+ssXpHow(c.d)+' '+(x.m||'')+' '+(x.u||''));};
+  var groups=SS_GROUPS.map(function(g){var all=SS_COLS.filter(function(c){return c.g===g;});
+    return {g:g,all:all,cs:all.filter(function(c){return (!scr||inV(c.k))&&colHit(c);}),nIn:all.filter(function(c){return inV(c.k);}).length};})
+    .filter(function(x){return x.cs.length;});
+  var intro=SS_XP_INTRO.filter(function(a){return !scr&&hit(a[0]+' '+a[1]);});
+  var nCols=groups.reduce(function(s,x){return s+x.cs.length;},0),nView=Object.keys(on).length;
+  var allOpen=(!intro.length||!!og._intro)&&groups.every(function(x){return og[x.g];});
+  var gOpen=function(g){return !!qq||!!og[g];};
+  var flip=function(g){if(qq)return;var o=Object.assign({},og);o[g]=!o[g];setOg(o);};
+  var allBtn=function(){if(allOpen){setOg({});return;}var o={_intro:true};SS_GROUPS.forEach(function(g){o[g]=true;});setOg(o);};
+  var hRow={cursor:'pointer',display:'flex',alignItems:'center',padding:'7px 2px',borderTop:'1px solid '+C.border+'55',fontSize:10.5,fontFamily:F};
+  var lab={color:C.gold,fontWeight:700};
+  var para={fontSize:10,lineHeight:1.5,color:C.txt,marginTop:2};
+  var xpPill=function(on){return {cursor:'pointer',display:'inline-flex',alignItems:'center',minHeight:26,boxSizing:'border-box',fontSize:10,fontWeight:700,
+    color:on?C.bg:C.gold,background:on?C.gold:'transparent',padding:'4px 9px',border:'1px solid '+C.gold+(on?'':'66'),borderRadius:5,whiteSpace:'nowrap',userSelect:'none'};};
+  return <div data-testid="ss-xp" style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
+    <div data-testid="ss-defs-btn" onClick={function(){setOpen(!open);}} style={{cursor:'pointer',display:'flex',alignItems:'flex-start',padding:'9px 10px',fontFamily:F}}>
+      <span data-ss-xp-sign={open?'-':'+'} style={ssXpSq(open)}>{open?'−':'+'}</span>
+      <span style={{fontSize:11,lineHeight:1.35}}><b style={{color:C.gold}}>Every column explained</b>
+        <span style={{color:C.txtDim,fontSize:9.5}}>{' · how each of the '+SS_COLS.length+' columns is worked out, what it means and how to use it'}</span></span></div>
+    {open&&<div data-testid="ss-defs" style={{padding:'0 10px 10px',fontFamily:F}}>
+      <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,marginBottom:6}}>
+        <input data-testid="ss-xp-q" value={q} onChange={function(e){setQ(e.target.value);}} placeholder="Find a column or a word"
+          style={{flex:'1 1 170px',minWidth:0,fontSize:11,fontFamily:F,padding:'5px 7px',background:C.bg,color:C.txtBright,border:'1px solid '+C.border,borderRadius:5,boxSizing:'border-box'}}/>
+        <span data-testid="ss-xp-scr" data-on={scr?'1':'0'} onClick={function(){setScr(!scr);}} style={xpPill(scr)}>{(scr?'✓ ':'')+'Only this view ('+nView+')'}</span>
+        {!qq&&<span data-testid="ss-xp-all" onClick={allBtn} style={xpPill(false)}>{allOpen?'Close all':'Open all'}</span>}
+      </div>
+      <div style={{fontSize:9.5,color:C.txtDim,marginBottom:4}}>{qq?(nCols?nCols+' column'+(nCols===1?'':'s')+' match “'+q.trim()+'”':'No column matches “'+q.trim()+'”.'):
+        (scr?nCols+' columns in this view, by group':SS_COLS.length+' columns in '+SS_GROUPS.length+' groups; tap a + to open a group')}</div>
+      {intro.length>0&&<div data-ss-xg="_intro">
+        <div onClick={function(){flip('_intro');}} style={hRow}><span style={ssXpSq(gOpen('_intro'))}>{gOpen('_intro')?'−':'+'}</span>
+          <span><b style={{color:C.txtBright}}>Reading this page</b><span style={{color:C.txtDim,fontSize:9.5}}>{' · times, days, colours'}</span></span></div>
+        {gOpen('_intro')&&<div style={{padding:'0 0 6px 23px'}}>{intro.map(function(a){return <div key={a[0]} style={para}><b style={{color:C.txtBright}}>{a[0]+'. '}</b>{a[1]}</div>;})}</div>}</div>}
+      {groups.map(function(x){var o=gOpen(x.g);return <div key={x.g} data-ss-xg={x.g}>
+        <div onClick={function(){flip(x.g);}} style={hRow}><span style={ssXpSq(o)}>{o?'−':'+'}</span>
+          <span><b style={{color:C.txtBright}}>{x.g}</b><span style={{color:C.txtDim,fontSize:9.5}}>{' · '+(x.cs.length<x.all.length?x.cs.length+' of '+x.all.length:x.all.length)+' column'+(x.all.length===1?'':'s')+(x.nIn&&!scr?', '+x.nIn+' in this view':'')}</span></span></div>
+        {o&&<div style={{padding:'0 0 6px 23px'}}>
+          {!qq&&(SS_XP_G[x.g]||[]).map(function(a,i){return <div key={i} data-testid={a[2]||undefined} data-ss-xgi={x.g} style={{marginBottom:7,fontSize:10,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+            <b style={{color:C.gold}}>{a[0]}</b>{a[1]}</div>;})}
+          {x.cs.map(function(c){var e=SS_XP[c.k],rn=on[c.k];return <div key={c.k} data-ss-def={c.k} style={{padding:'6px 0',borderTop:'1px solid '+C.border+'33'}}>
+            <div style={{fontSize:10.5}}><b style={{color:C.txtBright}}>{c.h}</b>
+              {inV(c.k)&&<span data-ss-xp-in="1" style={{marginLeft:6,fontSize:8.5,color:C.accent,border:'1px solid '+C.accent+'66',borderRadius:3,padding:'0 4px',whiteSpace:'nowrap'}}>{rn?'in this view as “'+rn+'”':'in this view'}</span>}</div>
+            <div style={para}><span style={lab}>How it’s worked out: </span>{ssXpHow(c.d)}</div>
+            {e?<div style={para}><span style={lab}>What it means: </span>{e.m}</div>:null}
+            {e?<div style={para}><span style={lab}>How to use it: </span>{e.u}</div>:
+              <div data-ss-xp-miss="1" style={Object.assign({},para,{color:C.warn})}>No explanation yet for this column.</div>}
+          </div>;})}
+        </div>}</div>;})}
+    </div>}
+  </div>;},function(a,b){return a.onKeys===b.onKeys&&a.theme===b.theme;});
+
 function StockSelectionPage(p){
   var PROXY='https://alpaca-proxy.alcharles1980.workers.dev';
   var s1=useState(null),lists=s1[0],setLists=s1[1];            // {rows:[segmented_lists rows], meta}
@@ -18327,7 +18556,6 @@ function StockSelectionPage(p){
   var s12=useState(null),nameBox=s12[0],setNameBox=s12[1];     // {mode:'new'|'rename', text}
   var s13=useState(null),viewMsg=s13[0],setViewMsg=s13[1];
   var s14=useState(false),confirmDel=s14[0],setConfirmDel=s14[1];
-  var s15=useState(false),showDefs=s15[0],setShowDefs=s15[1];
   var s16=useState(0),reload=s16[0],setReload=s16[1];
   var s17=useState(false),viewsLocal=s17[0],setViewsLocal=s17[1]; // true = the database was unreachable, views kept on this device
   var s18=useState(typeof window!=='undefined'?window.innerWidth:1200),winW=s18[0],setWinW=s18[1];
@@ -19027,6 +19255,7 @@ function StockSelectionPage(p){
   wdlIn.current.first=view.map(function(r0){return r0.ticker;});   // v759: the whole day so far works out the names on screen first
   var cols=work?work.cols.filter(function(c){return SS_BYK[c.k];}):[];
   var hdr=function(c){return (c.h&&c.h.trim())||SS_BYK[c.k].h;};
+  var xpKeys=cols.map(function(c){return c.k+'\u0001'+((c.h&&c.h.trim())||'');}).join('|');   // v770: for the explainer's memo
   // v728: fold-up groups. Folded by default on a phone, open on a laptop or iPad; a tap is remembered on that device (ss_fold), not in the
   // view, so each device keeps its own default until it is changed there.
   var foldDef=ssPhoneScreen();
@@ -19390,34 +19619,7 @@ function StockSelectionPage(p){
       {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return anl.t[k]&&!anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>
 
-    <div style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
-      <div data-testid="ss-defs-btn" onClick={function(){setShowDefs(!showDefs);}} style={{cursor:'pointer',padding:'8px 10px',fontSize:10,fontFamily:F,fontWeight:700,color:C.gold}}>{(showDefs?'▾ ':'▸ ')+'What the columns on screen mean'}</div>
-      {showDefs&&<div data-testid="ss-defs" style={{padding:'0 10px 10px',fontFamily:F}}>
-        {cols.some(function(c){return c.k==='drange'||SS_BYK[c.k].g==='Whole-day ATR';})&&<div data-testid="ss-tr-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>True range, in plain words. </b>{SS_TR_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='Whole-day ATR';})&&<div data-testid="ss-wd-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Whole-day ATR, in plain words. </b>{SS_WD_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='Close to next-day high';})&&<div data-testid="ss-ch-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Close → next-day high, in plain words. </b>{SS_CH_EXPLAIN}</div>}
-        {cols.some(function(c){var g=SS_BYK[c.k].g;return g==='Overlap'||g==='Efficiency';})&&<div data-testid="ss-oe-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Overlap and efficiency, in plain words. </b>{SS_OE_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='Beta return';})&&<div data-testid="ss-bt-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Beta return, in plain words. </b>{SS_BT_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='Earnings dates';})&&<div data-testid="ss-earn-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Earnings dates, in plain words. </b>{SS_EARN_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='GEX & gamma';})&&<div data-testid="ss-gx-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Options gamma, in plain words. </b>{SS_GX_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='Options implied volatility';})&&<div data-testid="ss-iv-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Options implied volatility, in plain words. </b>{SS_IV_EXPLAIN}</div>}
-        {cols.some(function(c){var g=SS_BYK[c.k].g;return g==='Yahoo analysts'||g==='TipRanks analysts';})&&<div data-testid="ss-an-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Analyst ratings, in plain words. </b>{SS_AN_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='Returns';})&&<div data-testid="ss-ret-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Returns, in plain words. </b>{SS_RET_EXPLAIN}</div>}
-        {cols.map(function(c){return <div key={c.k} data-ss-def={c.k} style={{marginBottom:5,fontSize:9.5,lineHeight:1.45}}>
-          <b style={{color:C.txtBright}}>{hdr(c)}</b>{dateLine(c.k)?<span style={{color:C.txt}}>{' ('+dateLine(c.k)+')'}</span>:null}{c.h&&c.h.trim()?<span style={{color:C.txtDim}}>{' ('+SS_BYK[c.k].h+')'}</span>:null}
-          <span style={{color:C.txtDim}}>{': '+SS_BYK[c.k].d}</span></div>;})}
-      </div>}
-    </div>
+    <SsXpBox onKeys={xpKeys} theme={CURRENT_THEME}/>
   </div>;
 }
 
