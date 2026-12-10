@@ -7,7 +7,7 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v775 (10 Dec 2026)** (the Optimal profit taker group) and the cycles failure check added the same day; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v775 (10 Dec 2026)** (the Optimal profit taker group) and the cycles failure check added the same day; v776 and the database load cuts of 10 Dec 2026 changed nothing on the page (checked 10 Dec 18:4x ET: every object `ok`, all 39 function bodies unchanged); the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
@@ -45,14 +45,14 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 
 | piece | where |
 |---|---|
-| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; lines 17114-19878 of `app_v775.jsx` (2,765 lines); props `alpKey`, `alpSecret`, `onBack` |
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; lines 16550-19314 of `app_v776.jsx` (2,765 lines; v776 removed three other pages above it); props `alpKey`, `alpSecret`, `onBack` |
 | shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*`, `aqaLiveFeed`, `AQA_235_MS` (21 at v774); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
 | database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
 | jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `beta-live.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database; the cycles kit's bars (`cycles/pull_boats.py`) also feed Beta return; a failed `cycles.yml` run (lists, reports, Beta return) is alerted and re-run by `ops.cycles_failure_check` (job 104, 10 Dec 2026) |
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v775 and the OPS entries (10 Dec 2026: the cycles failure check), §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v776 and the OPS entries (10 Dec 2026: the cycles failure check; the database load cuts), §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 

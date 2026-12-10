@@ -31,7 +31,7 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `ops.freshness_rules`, `ops.freshness_state` | one per source | owner | the SQL file / `ops.freshness_check` | 2026-12-02-data-freshness-v756 (+ v757, v760, v762) |
 | `ops.tracked_fill_log` | 60 days | owner | `ops.tracked_fill` | v757 |
 | `ops.cycles_retry_log` (+ view `ops.cycles_retry`, `ops.cycles_retry_seen`, sequence `ops.cycles_retry_chain`) | per change of a failure chain (insert only) | owner, no grants | `ops.cycles_failure_check` | 2026-12-10-cycles-failure-retry |
-| `workflow_dispatch_log`, `workflow_dispatch_status` | per dispatch | RLS on, no policy (nothing readable with the public key) | `ops.dispatch_workflow`, `ops.workflow_dispatch_check` | 2026-10-29-dispatch-and-schedule |
+| `workflow_dispatch_log`, `workflow_dispatch_status` | per dispatch | RLS on, no policy (nothing readable with the public key) | `ops.dispatch_workflow`, `ops.workflow_dispatch_check` | 2026-10-29-dispatch-and-schedule; 180 days kept by cron `purge_small_logs` (job 105, 03:57 UTC, with `gamma_runs`, `chop_runs`; 2026-12-10-load-cuts) |
 
 ## Views
 

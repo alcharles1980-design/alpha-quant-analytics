@@ -26,11 +26,11 @@ app source to the new project. Check: `deploy.yml` succeeds and the app opens wi
 ## 2. Core database (`sql/MANIFEST.md` steps 1-2, 10)
 
 `app_config` + `get_app_client_keys()` / `set_app_client_key()`, key history and validation, `pipeline_status`, the `ops` schema,
-`ops_push` (ntfy), `ops.dispatch_workflow` + `workflow_dispatch_log` / `_status` + `ops.workflow_dispatch_check` (cron every 10 min).
+`ops_push` (ntfy), `ops.dispatch_workflow` + `workflow_dispatch_log` / `_status` + `ops.workflow_dispatch_check` (cron every 30 min since 10 Dec 2026, was 10).
 Then the user saves the keys in **Settings** (Alpaca pair, GitHub token with Actions read/write on this repo; Settings checks each with
 its provider before saving, v742) and, through SQL they type themselves, `finnhub_api_key`, `dispatch_secret` (64 hex), `ops_ntfy_topic`.
 Check: `select count(*) from app_config` shows the keys (lengths only), and
-`select ops.dispatch_workflow('wholeday.yml', '{}')` reaches status 204 in `workflow_dispatch_status` within 10 minutes.
+`select ops.dispatch_workflow('wholeday.yml', '{}')` reaches status 204 in `workflow_dispatch_status` within 30 minutes (the check runs at :08 and :38).
 
 ## 3. Calendar (MANIFEST 15-16)
 
