@@ -5,6 +5,8 @@ name: Choppiness
 # regular session from its 13 half-hour bars, today so far, the last 3 / 5 / 10 / 20 sessions inside the day and across days, and the
 # chop score against the stock's own previous 250 sessions. choplab/ holds a verbatim copy of quant-research-lab's engine/choppiness.py
 # (v1, commit 657ba0c9, D-360) plus shims for AQA's key and Alpaca's calendar and a cache of the half-hour bars (choplab/README.md).
+# v772: the same run also works out chop % (Albert's chop-percent skill; choplab/chopct.py) for Stock Selection's Chop % group, from
+# 1-minute bars (its own cache, choplab_data/min1.*, saved with the half-hour one).
 # Written to public.chop_levels / chop_meta / chop_runs through the Edge Function chop-publish, which accepts only this workflow's GitHub
 # OIDC token (permissions: id-token: write; the v725 / v736 / v760 pattern). Research only: Alpaca market data GET; no orders.
 # NO `schedule:` here: pg_cron dispatches it through ops.chop_dispatch() (CLAUDE.md 8y): on trading days every 30 minutes from 10:33 am
@@ -45,7 +47,8 @@ jobs:
           cache: 'pip'
           cache-dependency-path: choplab/requirements.txt
       - run: pip install -r choplab/requirements.txt
-      # The half-hour bars of the regular session, ~14 months for every name (~21 MB). Restored on every run; a run saves a new copy only
+      # The half-hour bars of the regular session, ~14 months for every name (~21 MB), and (v772) the 1-minute bars of the last 20 full
+      # sessions for chop % (~18 MB). Restored on every run; a run saves a new copy only
       # when it changed it (a finished session added, a split re-read, a name added). Without it a run fetches every name in full (~3 min).
       - name: Restore bar cache
         uses: actions/cache/restore@v5

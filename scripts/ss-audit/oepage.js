@@ -74,11 +74,11 @@ function expect(r) {
     for (const g of Object.keys(grp)) { const a = grp[g], n = a.length; for (const [t, v] of a) { let more = 0, less = 0; for (const [, w] of a) { if (w > v) more++; else if (w < v) less++; }
       (RK[t] = RK[t] || {})[k] = { rk: 1 + (hi ? more : less), rc: 1 + (hi ? less : more), n }; } } }
   const shown = cap.hk.filter(k => /^(ov|ef)/.test(k));
-  ok(!cap.hk.some(k => /^cp/.test(k)), 'no Choppiness (chop score) column on screen');
+  ok(!cap.hk.some(k => /^cp(?!p)/.test(k)), 'no Choppiness (chop score) column on screen');   // v772: cpp* are Chop %
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['ov20', 'ef20']), 'phone: folded to Overlap (20 days) and Efficiency (20 days) (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: the ' + STD.length + ' columns in order (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('ov20'); ok(cap.hk[i0 - 1] === 'wrch' && cap.hk[i0 + STD.length] === 'btprev', 'between Relative close → high and the Beta return group (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')'); }
-  ok(cap.band.some(b => /^(Overlap|OVERLAP) \(8\)/i.test(b)) && cap.band.some(b => /^(Efficiency|Effic\.) \(8\)/i.test(b)) && !cap.band.some(b => /Chop/i.test(b)), 'fold headings: ' + cap.band.filter(b => /Overlap|Effic|Chop/i.test(b)).join(' | '));
+    const i0 = cap.hk.indexOf('ov20'); ok(cap.hk[i0 - 1] === 'wrch' && cap.hk[i0 + STD.length] === 'cpp20', 'between Relative close → high and the Chop % group (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')'); }
+  ok(cap.band.some(b => /^(Overlap|OVERLAP) \(8\)/i.test(b)) && cap.band.some(b => /^(Efficiency|Effic\.) \(8\)/i.test(b)) && !cap.band.some(b => /Choppiness/i.test(b)), 'fold headings: ' + cap.band.filter(b => /Overlap|Effic|Chop/i.test(b)).join(' | '));   // v772: Chop % (8) is its own group
   if (!PHONE) {
     const common = k => { const c = {}; Object.keys(cap.rows).forEach(t => { const e = EX[t] && EX[t][k]; if (e && e.d) c[e.d] = (c[e.d] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0]; };
     for (const k of ['ovprev', 'ovls', 'ovcs', 'efprev', 'efls', 'efcs']) { const d = common(k), cs = /cs$/.test(k);

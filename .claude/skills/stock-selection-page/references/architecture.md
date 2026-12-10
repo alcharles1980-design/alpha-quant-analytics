@@ -75,7 +75,7 @@ whole-day-so-far engine state and retry counters.
 | whole day so far | `ssWdLive`: Alpaca 1Min bars + `/v2/stocks/trades` (SIP) for candidate minutes | every 30 s while visible, one run at a time; device copy `ss_wdl` (v3) | per name: "could not be read (Alpaca NNN)", last value kept for the session |
 | calendar | Alpaca `/v2/calendar` (trading API) | open, `endKey` | 4 pm assumed, status line |
 | gamma | rpc `gamma_read` | open, freshness (newer `ver`) | status line, every gamma cell says so |
-| choppiness | rpc `chop_read` | open, freshness | status line |
+| choppiness and chop % (v772: `r.aqa_cpct`, `meta.bars.min1`) | rpc `chop_read` | open, freshness | status line |
 | Beta return | rpc `beta_read` (one JSON value: meta, the two newest stored bot days, one array per name and day; v771 `hsessions` + `hist` for the windows and `live` {meta, rows} for the bot day in progress) | open, freshness (newer `ver` = `beta_meta.published_at`, or v771 `beta_live` = `beta_live_meta.published_at`, every hour) | status line; every Beta cell says "could not be loaded" |
 | data health | rpc `data_freshness` | open, every 10 min while visible, page shown | amber "could not be checked" |
 | views | `stock_selector_views` | open | localStorage copy; failed saves / deletes queued (`ss_views_pend`, `ss_views_gone`) and replayed |

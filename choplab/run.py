@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from engine import choppiness as CH  # noqa: E402
 import bars as BC  # noqa: E402
+import chopct as CP  # noqa: E402
 
 FN, AUD = 'chop-publish', 'aqa-chop'
 COPY_OF = 'quant-research-lab 657ba0c9'
@@ -154,6 +155,18 @@ def run(names, at, workers=4, fetch_workers=8, log=print):
             if k % 50 == 0:
                 log(f'{k}/{len(jobs)} computed, {time.time() - t1:.0f} s')
     st['compute_seconds'] = round(time.time() - t1, 1)
+    # v772: chop % (Albert's chop-percent skill) for Stock Selection's Chop % group, added to each name's row as r['aqa_cpct'], the run's
+    # window in meta.bars['min1'] (choplab/chopct.py; its own cache of 1-minute bars beside the half-hour one)
+    cpc = None
+    try:
+        cp, cpm, cpc = CP.run(names, S, now, DATA, fetch_workers, log)
+        for s, o in rows.items():
+            if s in cp:
+                o['aqa_cpct'] = json.loads(json.dumps(cp[s], allow_nan=False))
+    except Exception as e:  # noqa: BLE001
+        cpm = dict(v=CP.VERSION, err=repr(e)[:300])
+        log(f'chop %: failed: {cpm["err"]}')
+    st['min1'] = cpm
     srow = S[S.d == today]
     status = {}
     for o in rows.values():
@@ -164,7 +177,7 @@ def run(names, at, workers=4, fetch_workers=8, log=print):
                 errors=errs, bars=st, seconds=round(time.time() - t0, 1))
     out = [dict(sym=s, err=None, r=rows[s]) for s in names if s in rows]
     out += [dict(sym=s, err=errs[s], r=None) for s in names if s not in rows]
-    return dict(meta=meta, rows=out), cache
+    return dict(meta=meta, rows=out), (cache, cpc)
 
 
 def oidc_token(aud):
@@ -228,9 +241,11 @@ def main():
         sys.exit('--at only with --dry')
     at = a.at or pd.Timestamp.now(tz=ET).strftime('%Y-%m-%d %H:%M')
     print(f'{len(names)} names, at {at} ET', flush=True)
-    P, cache = run(names, at, a.workers)
-    if cache.changed and (not a.at or a.save_cache) and not a.names:      # a run over some names would drop the others from the cache
-        cache.save()
+    P, (cache, cpc) = run(names, at, a.workers)
+    if (cache.changed or (cpc is not None and cpc.changed)) and (not a.at or a.save_cache) and not a.names:   # a run over some names
+        cache.save()                                                                                           # would drop the others
+        if cpc is not None:
+            cpc.save()
         (ROOT / 'out').mkdir(exist_ok=True); (ROOT / 'out' / 'cache_changed').write_text(P['meta']['made'])   # the workflow saves a new cache
         print('bar cache saved', flush=True)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
