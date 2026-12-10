@@ -1941,6 +1941,11 @@ steps, best in hindsight · headers sort by profit taker". Headers sort by the p
   line until tapped). Controls: `CONTROL=swap` 1,367 mismatches, `CONTROL=win` 2,589. `xp.js` 390 px 28 checks, 0 failures.
 - **The database slowed at ~05:13 ET** during these checks (tracked-fill 17 s, cycles-failure-check "job startup timeout" at 05:16, a
   `beta_read` of `btpage.js` cancelled at 30 s, the ~12th page load since 03:30); browser checks paused until it recovered.
+  It recovered by itself by 05:18 ET (no restart; jobs back to 0.1-1 s).
+- After it: `btpage.js` 23 of 23 (its neighbour check now expects the Optimal profit taker group after Relative beta return), `btnote.js`
+  13 of 13; `reg.js 1280` against deployed v774 on replayed Alpaca data (735 replies, 0 misses): **40,004 cells identical, 0 different**,
+  rows in the same order, summary identical; the only header differences are the 8 new columns and the only new group `po`.
+  `unit.js` 62, `btunit.js` 35, `cppunit.js` 31, `gamma.js` 34, `wdmarks.js` 26, `wdnight.js` 16: all pass.
 
 ### v774 — Stock Selection: the Beta return group says its settings when expanded; sorting by return % (Dec 10 2026)
 
