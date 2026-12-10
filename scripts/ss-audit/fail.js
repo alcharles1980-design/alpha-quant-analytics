@@ -29,7 +29,7 @@ const SC = {
   beta: { sb: u => /rpc\/beta_read/.test(u) },   // v767
   tape: { px: p => /\/trades\?start=/.test(p) },
 };
-const CELLS = ['mcap', 'watr20', 'wtr', 'wcs', 'last', 'rgt', 'mv200', 'r252', 'reg', 'wrx1', 'wrxl', 'gxs', 'gxf', 'ivn', 'ivsd', 'ov20', 'ovls', 'ovcs', 'ef20', 'efls', 'btprev', 'btls', 'enext', 'elast', 'yr', 'yup', 'trr', 'trup', 'adv20', 'rvol'];
+const CELLS = ['mcap', 'watr20', 'wtr', 'wcs', 'last', 'rgt', 'mv200', 'r252', 'reg', 'wrx1', 'wrxl', 'gxs', 'gxf', 'ivn', 'ivsd', 'ov20', 'ovls', 'ovcs', 'ef20', 'efls', 'bt20', 'bt3', 'btprev', 'btls', 'btcs', 'brt', 'enext', 'elast', 'yr', 'yup', 'trr', 'trup', 'adv20', 'rvol'];
 (async () => {
   const out = {};
   for (const name of Object.keys(SC)) {
