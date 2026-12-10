@@ -15,7 +15,7 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
     await page.addInitScript(() => { try { ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} });
     await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
     await page.evaluate(() => { window.location.hash = '#stockselection'; });
-    await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 300 && R.filter(r => r.watr20 != null).length > 300; }, null, { timeout: 240000 });
+    await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 270 && R.filter(r => r.watr20 != null).length > 270; }, null, { timeout: 240000 });
     await page.waitForTimeout(1500);
     // every visible button / input / select in the region: inside the viewport, tappable height, and the page does not scroll sideways
     const fit = async (sel, what) => { const r = await page.evaluate(({ sel, W }) => { const root = document.querySelector(sel); if (!root) return null;

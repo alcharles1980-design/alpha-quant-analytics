@@ -39,13 +39,13 @@ Check: `select count(*) from app_config` shows the keys (lengths only), and
 
 ## 4. Universe and lists (MANIFEST 1, 5-7, 17)
 
-`adv_tier_lists`, `adv_list_exclusions` (SOXS, SQQQ, RWM, PSQ, QID, NVD, SPDN and any Bear / Inverse / Short fund), view
+`adv_tier_lists`, `adv_list_exclusions` (SOXS, SQQQ, RWM, PSQ, QID, NVD, SPDN and any Bear / Inverse / Short fund; since v773 also the bond funds AGG, BIL, BND, EMB, GOVT, HYG, IEF, LQD, MUB, SGOV, TLT, USHY, VCIT, VTEB and any fund whose name says it holds bonds), view
 `segmented_lists` (security_invoker; anon read policy on every table it joins), `adv_lists_publish`, Edge Function
 **`adv-lists-publish`** (`supabase/functions/adv-lists-publish`, verify_jwt off, checks the GitHub OIDC token: audience `aqa-adv-lists`,
 repository, `workflow_ref` = `cycles.yml@refs/heads/main`), the cycles cron jobs. Then `market_universe_full` and a first
 `pipeline.yml` mode `sector-refresh` run. Then `stock_selector_names`, `stock_selector_views`, view `stock_selection_names`.
 Run `cycles.yml` mode `full` once (18 min on an empty cache). Check: `select list, count(*) from segmented_lists group by 1` gives
-four nested lists **with the public key** (no inverse ETF), and `stock_selection_names` has ~306 rows.
+four nested lists **with the public key** (no inverse ETF, no bond fund), and `stock_selection_names` has ~306 rows.
 
 ## 5. Stored sources, one at a time (each: SQL, then its Edge Function / job, then one run, then its check)
 

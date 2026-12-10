@@ -33,10 +33,14 @@ def mean(x): return sum(x) / len(x) if x else None
 # ---------------- the lists ----------------
 INV_T = {'SOXS', 'SQQQ', 'RWM', 'PSQ', 'QID', 'NVD', 'SPDN'}
 INV = re.compile(r'(^|[^a-z])(bear|inverse|ultrashort|proshares short|ultrapro short|\d+x short|short (qqq|s&p|russell|dow))([^a-z]|$)', re.I)
+# v773: bond funds are left out too (the page's SS_BOND_T / SS_BOND, cycles/exclusions.py BOND_NAME)
+BOND_T = {'AGG', 'BIL', 'BND', 'EMB', 'GOVT', 'HYG', 'IEF', 'LQD', 'MUB', 'SGOV', 'TLT', 'USHY', 'VCIT', 'VTEB'}
+BOND = re.compile(r'(^|[^a-z])(i?bonds?|treasur(y|ies)|t-?bills?|munis?|municipal|tax-exempt|fixed income|floating rate|mortgage-backed|mbs|tips|inflation-protected|short maturity|ultra-short|(short|low|limited|intermediate|extended) duration|money market|clo|senior loan|bank loan|high yield)([^a-z]|$)', re.I)
+def bondfund(x): n = x['name'] or ''; return x['ticker'] in BOND_T or (x.get('asset_type') in ('ETF', 'ETV', 'ETN', 'ETS') and bool(BOND.search(n)) and not re.search('equity', n, re.I) and not INV.search(n))
 LS = rest('segmented_lists', {'select': 'list,list_order,rank_in_list,ticker,name,asset_type,adv20_notional,avg20_trades,snapshot_date', 'order': 'list_order,rank_in_list'})
 band = {}; base = {}
 for x in LS:
-    if x['ticker'] in INV_T or INV.search(x['name'] or ''): continue
+    if x['ticker'] in INV_T or INV.search(x['name'] or '') or bondfund(x): continue
     band[x['ticker']] = min(band.get(x['ticker'], 9), x['list_order'])
     base.setdefault(x['ticker'], x)
 # v757: the page's own lists (cap.js OWN_OTHER / OWN_SHORT play the table): a name off the lists is worked out like a list name, with

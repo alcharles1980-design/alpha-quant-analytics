@@ -87,7 +87,7 @@ def tipranks(tickers):
                         tr_fetched=r['fetched_at']))
     T = pd.DataFrame(out).set_index('ticker') if out else pd.DataFrame(index=pd.Index([], name='ticker'))
     if len(T):
-        age = (pd.Timestamp.now(tz='UTC') - pd.to_datetime(T.tr_fetched, utc=True)).dt.days
+        age = (pd.Timestamp.now(tz='UTC') - pd.to_datetime(T.tr_fetched, utc=True, format='ISO8601')).dt.days
         print('TipRanks rows dropped as stale (>', TR_MAX_AGE_DAYS, 'days):', ', '.join(f'{t} ({a}d)' for t, a in age[age > TR_MAX_AGE_DAYS].items()) or 'none')
         T = T[age <= TR_MAX_AGE_DAYS]
     return T

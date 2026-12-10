@@ -40,6 +40,7 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 | 26 | `docs/sql/2026-12-10-beta-windows-live-v771.sql` | `beta_live` / `beta_live_meta`, `beta_live_publish`, `beta_read` (hsessions, hist, live), `ops.beta_live_day`, `ops.beta_live_dispatch`, the `beta_live` freshness rule and branch (the live `data_freshness` is the source: `pg_get_functiondef`), cron `beta-live-dispatch` (revert beside it) |
 | 27 | `docs/sql/2026-12-10-tracked-fill-beta-20-days-v771.sql` | `ops.tracked_fill_beta`: a new name's 20 newest stored bot days (`cycles.yml` mode `beta` with `names`) |
 | 28 | `docs/sql/2026-12-10-chop-pct-v772.sql` | v772 Chop %: no new object (chop % rides in `chop_levels.r.aqa_cpct` and `chop_meta.bars.min1`, written by the choppiness run); only the freshness rule's label "Choppiness and chop %" |
+| 29 | `docs/sql/2026-12-10-bond-funds-out-v773.sql` | v773: the 14 bond funds on the lists into `adv_list_exclusions` (reason 'bond fund ...'); `ops.stock_selector_names_check` refuses bond funds (table or name rule, funds only) with their own message |
 
 v768 and v769 added no SQL beyond row 25 (v769's Beta fee and midnight minute are in `cycles/` and `wholeday/`).
 

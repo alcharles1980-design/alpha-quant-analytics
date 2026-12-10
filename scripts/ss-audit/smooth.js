@@ -19,8 +19,8 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
   await cdp.send('Page.enable'); await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.removeItem('ss_fold');localStorage.removeItem('ss_view');localStorage.setItem('ss_list','5');sessionStorage.setItem('aq_auth','1');}catch(e){}" });
   await cdp.send('Page.navigate', { url: URL + '#stockselection' });
   const ev = async (expr) => (await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result.value;
-  let n = 0; for (let i = 0; i < 240; i++) { n = await ev("(window.__ssRows?Object.values(window.__ssRows).filter(r=>r.watr20!=null&&r.mcap!=null).length:0)"); if (n > 300) break; await new Promise(r => setTimeout(r, 1000)); }
-  ok(n > 300, 'the page loaded (' + n + ' rows with figures)');
+  let n = 0; for (let i = 0; i < 240; i++) { n = await ev("(window.__ssRows?Object.values(window.__ssRows).filter(r=>r.watr20!=null&&r.mcap!=null).length:0)"); if (n > 270) break; await new Promise(r => setTimeout(r, 1000)); }
+  ok(n > 270, 'the page loaded (' + n + ' rows with figures)');
   await new Promise(r => setTimeout(r, 8000));
   const blocking = {}; for (const ex of ['window', 'document', 'document.body']) { const { result } = await cdp.send('Runtime.evaluate', { expression: ex });
     const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId }); blocking[ex] = listeners.filter(l => /^touch(start|move)$/.test(l.type) && !l.passive).length; }

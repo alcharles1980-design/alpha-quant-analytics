@@ -24,14 +24,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (await page.$('input')) { const pw = await page.$('text=ENTER'); if (pw) { await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500); } }
     await page.evaluate(() => { window.location.hash = '#stockselection'; });
     await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : [];
-      return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && R.filter(r => r.r252 != null).length > 300 && R.filter(r => r.elastD).length > 200 &&
-        R.filter(r => r.yr).length > 200 && R.filter(r => r.reg).length > 200 && R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 300; }, null, { timeout: 300000 });
+      return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && R.filter(r => r.r252 != null).length > 270 && R.filter(r => r.elastD).length > 200 &&
+        R.filter(r => r.yr).length > 200 && R.filter(r => r.reg).length > 200 && R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 270; }, null, { timeout: 300000 });
     await page.waitForTimeout(1500); };
   await open();
   const reopen = async () => { await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
     if (await page.$('text=ENTER')) { await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500); }
     await page.evaluate(() => { window.location.hash = '#stockselection'; });
-    await page.waitForFunction(() => window.__ssRows && Object.keys(window.__ssRows).length > 300 && document.querySelector('[data-ss-h]'), null, { timeout: 180000 }); };
+    await page.waitForFunction(() => window.__ssRows && Object.keys(window.__ssRows).length > 270 && document.querySelector('[data-ss-h]'), null, { timeout: 180000 }); };
   const rowsOrder = () => page.evaluate(() => [...document.querySelectorAll('tr[data-ss-row]')].map(tr => tr.getAttribute('data-ss-row')));
   const hdrKeys = () => page.evaluate(() => [...document.querySelectorAll('[data-ss-h]')].map(h => h.getAttribute('data-ss-h')));
   const R = () => page.evaluate(() => { const o = {}; Object.values(window.__ssRows).forEach(r => { o[r.ticker] = r; }); return JSON.parse(JSON.stringify(o, (k, v) => (k.endsWith('Note') || k === 'regRow' || k.endsWith('Ck')) ? undefined : v)); });
@@ -207,7 +207,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const t2 = Date.now(); await sleep(8000); const n3 = cnt(t2, Date.now()); const fst = req.filter(x => x.t >= t2 && /\/v2\/stocks\/snapshots/.test(x.p)).map(x => x.t - t2);
     ok(n3 >= 4 && fst.length && fst[0] < 1500, 'visible again: an immediate pull (' + n3 + ' requests, first after ' + fst[0] + ' ms: ' + fst.join(',') + ')');
     const t3 = Date.now(); await page.click('text=↻ Refresh');
-    await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && R.filter(r => r.r252 != null).length > 300 && R.filter(r => r.yr).length > 200; }, null, { timeout: 180000 });
+    await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && R.filter(r => r.r252 != null).length > 270 && R.filter(r => r.yr).length > 200; }, null, { timeout: 180000 });
     // v764: the earnings loader reads SEC, Yahoo and then the cross-check one after another; on a slow database the cross-check came
     // after the 3 s this waited, so wait (up to 30 s) until every source has been asked for again
     const rq = () => req.filter(x => x.t >= t3);

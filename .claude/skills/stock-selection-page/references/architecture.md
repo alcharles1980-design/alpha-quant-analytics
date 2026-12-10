@@ -13,7 +13,7 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 1. **Constants** (`SS_*`): `SS_LISTS` (tabs: 1-4 bands, 5 All, 6 Other, 7 Shortlist), `SS_OWN` (limits of Other / Shortlist: 100 each),
    `SS_COLS` (203 columns at v768: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
    `SS_GROUPS` (chooser groups, in order), `SS_FOLD` (16 fold-up groups: id, heading, short heading, lead column, members), `SS_STD`
-   (the Standard view: 123 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_FUND`
+   (the Standard view: 123 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
    (ETF, ETV, ETN, ETS), the `SS_*_EXPLAIN` plain-words texts, thresholds (`SS_STALE_S` 300 s, `SS_SHARES_DAYS` 10, `SS_WU_MIN` 60,
    `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px), `SS_OE_BOND` (bond and cash funds by name, greyed in Overlap / Efficiency;
    v768), `SS_WD_NIGHT` (the first session whose whole day includes the night, 2026-12-07; v766).
@@ -111,7 +111,7 @@ without a reason).
 
 `stock_selector_names` (list 'other' | 'shortlist', ticker, name, added_at): read, insert and delete with the public key; every insert
 checked by the trigger `ops.stock_selector_names_check` (format, Alpaca's form of the ticker, on the lists → refused for Other with the
-band named, inverse funds, 100 a list). The page checks first (format, already there, on the lists, inverse), then Alpaca's asset check
+band named, inverse funds, bond funds (v773), 100 a list). The page checks first (format, already there, on the lists, inverse, bond fund), then Alpaca's asset check
 (`/v2/assets/{sym}`: us_equity, active, not OTC), then the database. Rows of names off the lists come from the same `ssRow` (band "Other"
 or "Not on a list"); only the new names' daily bars are read. `ops.tracked_fill` (every 15 min) starts the jobs that fill a new name's
 stored figures within about an hour.

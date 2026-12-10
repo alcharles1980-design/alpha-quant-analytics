@@ -13,7 +13,7 @@ const USE_DIST = process.argv[2] === 'dist';
     await page.addInitScript(t => { try { localStorage.setItem('aq_theme', t); ['ss_fold', 'ss_view'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_list', '5'); } catch (e) {} }, theme);
     await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
     await page.evaluate(() => { window.location.hash = '#stockselection'; });
-    await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && R.filter(r => r.yr && r.yr !== 'fund').length > 200; }, null, { timeout: 240000 });
+    await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && R.filter(r => r.yr && r.yr !== 'fund').length > 200; }, null, { timeout: 240000 });
     await page.waitForTimeout(2500);
     const res = await page.evaluate(() => {
       const parse = c => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map(x => +x); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };

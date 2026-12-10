@@ -28,8 +28,8 @@ async function load(isNew) {
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
   await page.evaluate(() => { window.location.hash = '#stockselection'; });
   await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : [];
-    return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && R.filter(r => r.r252 != null).length > 300 && R.filter(r => r.elastD).length > 200 &&
-      R.filter(r => r.yr && r.yr !== 'fund').length > 200 && R.filter(r => r.reg).length > 200 && R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 300 && window.__ssWdl && window.__ssWdl.rows; }, null, { timeout: 300000 });
+    return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && R.filter(r => r.r252 != null).length > 270 && R.filter(r => r.elastD).length > 200 &&
+      R.filter(r => r.yr && r.yr !== 'fund').length > 200 && R.filter(r => r.reg).length > 200 && R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 270 && window.__ssWdl && window.__ssWdl.rows; }, null, { timeout: 300000 });
   await page.waitForTimeout(5000);
   const s = await page.evaluate(() => {
     const hs = [...document.querySelectorAll('[data-ss-h]')].map(h => ({ k: h.getAttribute('data-ss-h'), t: h.innerText.replace(/\n/g, ' | ') }));

@@ -2,7 +2,7 @@
 // stock_selector_names played by an in-memory table in this script (GET / POST / DELETE, the database's answers for a refusal and a
 // duplicate), so nothing is written to the real table. Every other Supabase write is blocked.
 //   node own.js [width]          (default 1280; 390 = a phone)
-// Checks: the empty tab; adding with every kind of refusal (not a ticker, on the lists, unknown to Alpaca, over the counter, inverse,
+// Checks: the empty tab; adding with every kind of refusal (not a ticker, on the lists, unknown to Alpaca, over the counter, inverse, bond fund (v773),
 // a duplicate in the box, a database refusal) and two good names; the rows worked out like list names (daily bars, live price, market
 // cap, 20-day $ volume, the regime label where the research lab has one, the notes where a stored source has nothing yet); only the
 // new names' daily bars read and the band rows kept on screen meanwhile; the whole day so far of a name added during the session read
@@ -43,7 +43,7 @@ async function open(ctx) {
   await page.goto(URL, { waitUntil: 'load' }); await page.waitForTimeout(1200);
   if (await page.locator('text=ENTER').count()) { await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500); }
   await page.evaluate(() => { window.location.hash = '#stockselection'; });
-  await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && window.__ssLiveAt; }, null, { timeout: 240000 });
+  await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && window.__ssLiveAt; }, null, { timeout: 240000 });
   return { page, errs };
 }
 const rowsWithHist = page => page.evaluate(() => Object.values(window.__ssRows || {}).filter(r => r.adv20 != null).length);
@@ -66,7 +66,7 @@ const tableTk = page => page.evaluate(() => [...document.querySelectorAll('tr[da
   // 2. add, with every refusal
   const bars0 = log.bars.length, min0 = log.min1.length, h0 = await rowsWithHist(page);
   let watch = true, minSeen = 1e9; (async () => { while (watch) { const n = await rowsWithHist(page).catch(() => 1e9); minSeen = Math.min(minSeen, n); await page.waitForTimeout(250); } })();
-  const res = await add(page, 'afrm, rgti; NVDA ZZZZZQ TCEHY SOXS BRK-B brk.b @@ QUBT afrm');
+  const res = await add(page, 'afrm, rgti; NVDA ZZZZZQ TCEHY SOXS TLT BRK-B brk.b @@ QUBT afrm');
   const txt = res.map(x => (x.ok ? '+ ' : '- ') + x.t);
   console.log('  ' + txt.join('\n  '));
   const has = (re, good) => res.some(x => x.ok === good && re.test(x.t));
@@ -75,10 +75,11 @@ const tableTk = page => page.evaluate(() => [...document.querySelectorAll('tr[da
   ok(has(/ZZZZZQ: Alpaca does not know this ticker/, false), 'ZZZZZQ refused: unknown to Alpaca');
   ok(has(/TCEHY trades over the counter/, false), 'TCEHY refused: over the counter');
   ok(has(/SOXS is an inverse fund/, false), 'SOXS refused: inverse fund');
+  ok(has(/TLT is a bond fund, and bond funds are left out/, false), 'TLT refused: bond fund (v773)');
   ok(has(/BRK\.B is on the lists already/, false) && res.filter(x => /^BRK/.test(x.t)).length === 1, 'BRK-B and brk.b: one line, BRK.B on the lists');
   ok(has(/“@@” is not a ticker/, false), '@@ refused: not a ticker');
   ok(has(/^Not added: QUBT is refused by the database \(test\)\.$/, false), 'QUBT: the database\'s own reason shown');
-  ok(res.length === 9, 'one line per distinct ticker (9): ' + res.length);
+  ok(res.length === 10, 'one line per distinct ticker (10): ' + res.length);
   ok(JSON.stringify(log.posts) === JSON.stringify(['other:AFRM', 'other:RGTI', 'other:QUBT']), 'only the names that passed every check were sent: ' + log.posts.join(' '));
   // 3. the rows, worked out like list names
   await page.waitForFunction(() => { const R = window.__ssRows || {}; return ['AFRM', 'RGTI'].every(t => R[t] && R[t].adv20 != null && R[t].last != null && R[t].mcap != null &&
@@ -113,8 +114,11 @@ const tableTk = page => page.evaluate(() => [...document.querySelectorAll('tr[da
   // them out from the tape): either way a name added is read from the start of the window, on its own
   await page.waitForFunction(() => window.__ssWdl && window.__ssWdl.rows && window.__ssWdl.rows.AFRM && window.__ssWdl.rows.RGTI, null, { timeout: 120000 }).catch(() => {});
   const wl = await page.evaluate(() => ({ a: window.__ssWdl && window.__ssWdl.rows.AFRM, r: window.__ssWdl && window.__ssWdl.rows.RGTI, d: window.__ssWdl && window.__ssWdl.d }));
-  const fromStart = minAfter.filter(p0 => /start=\d{4}-\d\d-\d\dT(08|09):00:00Z/.test(p0));
-  ok(fromStart.length > 0 && fromStart.every(p0 => p0.match(/symbols=([A-Z.,]+)/)[1].split(',').every(t => t === 'AFRM' || t === 'RGTI')), 'whole day so far: the new names read from 4 am ET of ' + wl.d + ', on their own (' + fromStart.length + ' requests)');
+  // counted after the wait (the page starts on the new names a little after they are added); the window starts at 4 am ET (08 / 09 UTC)
+  // or, since v766, for a session's night at 9 pm ET the evening before (01 / 02 UTC)
+  const minAll = log.min1.slice(min0).filter(p0 => /AFRM|RGTI/.test(p0));
+  const fromStart = minAll.filter(p0 => /start=\d{4}-\d\d-\d\dT(08|09|01|02):00:00Z/.test(p0));
+  ok(fromStart.length > 0 && fromStart.every(p0 => p0.match(/symbols=([A-Z.,]+)/)[1].split(',').every(t => t === 'AFRM' || t === 'RGTI')), 'whole day so far: the new names read from the window start (4 am ET, or 9 pm ET the evening before) of ' + wl.d + ', on their own (' + fromStart.length + ' requests)');
   ok(wl.a && !wl.a.err && wl.r && !wl.r.err && wl.a.top > 0 && wl.a.bot > 0, 'whole day so far worked out for AFRM and RGTI (AFRM ' + (wl.a && wl.a.bot) + ' to ' + (wl.a && wl.a.top) + ')');
   // 5. the Shortlist: a list name, an Other name and a name off both
   await tab(page, 7);

@@ -7,12 +7,12 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v772 (10 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v773 (10 Dec 2026)**; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
 
-One table of ~306 US stocks and ETFs: the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
+One table of ~290 US stocks and ETFs (no inverse ETFs, no bond funds, v773): the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
 $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
 **★ Shortlist** (any names). 217 columns in 19 chooser groups (17 of them fold up on the table, v768; Chop % v772); the built-in **Standard** view shows 137 of them, the user picks, orders,
 renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover) and, in
@@ -51,7 +51,7 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v772, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v773, §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 
@@ -104,7 +104,10 @@ step ends with a check. In short:
   (`CLAUDE.md` §8). Writer RPCs never anon-executable. Reads the page cannot lose get their own `statement_timeout` and a retry.
 - Times: never a fixed UTC offset; ET from `Intl` (`cxEt`, `etIso`); trading days and early closes from the calendar
   (`ops.market_calendar` server side, Alpaca `/v2/calendar` on the page); every pg_cron job written for both UTC offsets.
-- Inverse ETFs never appear (`SS_INV_T`, `SS_INV`, `adv_list_exclusions`). Prices as traded (`adjustment=split,spin-off`).
+- Inverse ETFs and bond funds never appear (Albert's standing rules: inverse since 17 Nov, bond funds since 10 Dec 2026, v773):
+  `adv_list_exclusions` (the view drops those tickers), the name rules for funds in `cycles/exclusions.py` (INV_NAME, BOND_NAME; the weekly
+  list build), `ops.stock_selector_names_check` (Other and Shortlist) and the page's second guard (`SS_INV_T` / `SS_INV`, `SS_BOND_T` /
+  `SS_BOND` / `ssBondFund`); the three name rules are kept identical (checked on every fund in `market_universe_full`). Prices as traded (`adjustment=split,spin-off`).
 - **Nasdaq 23/5 feed rule (v765): never add Blue Ocean to the SIP.** The exchanges trade 21:00-04:00 ET and the SIP carries every
   overnight trade (each Blue Ocean trade from 21:00 is also a SIP TRF print); 20:00-20:59 only the ATSs trade, and the SIP reports
   their trades in one burst at 21:00. Live: Blue Ocean 20:00-20:59, the SIP otherwise (`aqaLiveFeed`); quotes 21:00-04:00 = the best

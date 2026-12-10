@@ -33,9 +33,9 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
   await page.goto(URL, { waitUntil: 'load' }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
   await page.evaluate(() => { window.location.hash = '#stockselection'; });
   await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : [];
-    return R.length > 300 && R.filter(r => r.watr20 != null).length > 300 && R.filter(r => r.r252 != null).length > 300 &&
+    return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && R.filter(r => r.r252 != null).length > 270 &&
       R.filter(r => r.elastD).length > 200 && R.filter(r => r.yr).length > 200 && R.filter(r => r.reg).length > 200 &&
-      R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 300 && window.__ssWdl && window.__ssWdl.rows &&
+      R.filter(r => r.wusual != null).length > 250 && R.filter(r => r.mcap != null).length > 270 && window.__ssWdl && window.__ssWdl.rows &&
       !R.some(r => r.cpMiss === 'Loading overlap and efficiency…') && !R.some(r => r.gxMiss === 'Loading the gamma levels…'); }, null, { timeout: 300000 });
   const loadS = (Date.now() - t0) / 1000;
   // wait for the next live pull to land, then dump within ~1.5 s (nothing newer can arrive for ~28 s)
