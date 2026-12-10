@@ -41,7 +41,7 @@ const NOTE = 'Based on a 0.5% increment and a 1.5% profit taker · $500 a level,
   }
   ok(Math.abs(a.bandH - 40) < 0.6, 'heading row still 40 px high (' + a.bandH + ')');
   ok(Math.abs(a.hrowTop - (a.bandTop + 40)) < 1, 'header row right under it');
-  ok(a.other.length === 1 && a.other[0] === 'bt', 'only the Beta group carries a line: ' + JSON.stringify(a.other));
+  ok(a.other.indexOf('bt') >= 0 && a.other.every(g => g === 'bt' || g === 'po'), 'only Beta (and since v775 Optimal profit taker) carry a line: ' + JSON.stringify(a.other));
   ok(/^Beta return \(8\)/.test(a.gh), 'heading text unchanged: ' + a.gh);
   ok(a.docSW <= a.docCW + 1, 'no sideways page scroll (' + a.docSW + ' / ' + a.docCW + ')');
   const widOpen = a.wid;

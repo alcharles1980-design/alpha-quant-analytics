@@ -25,8 +25,8 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `earnings_crosscheck` | ~255 | read; service role writes | Edge Function `earnings-crosscheck` | 2026-11-30-earnings-crosscheck-v749 |
 | `gamma_levels`, `gamma_meta`, `gamma_runs` | one per page name (~292-306; rows of names that left the lists stay, unread) / 1 / ~15 a day | read-only | `gamma_publish` | 2026-12-02-gamma-levels-v760 |
 | `chop_levels`, `chop_meta`, `chop_runs` | one per page name (as gamma) / 1 / ~13 a day | read-only | `chop_publish` | 2026-12-07-choppiness-v762 |
-| `beta_live`, `beta_live_meta` (v771) | one per page name / 1 | read-only (anon select) | `beta_live_publish` | 2026-12-10-beta-windows-live-v771 |
-| `beta_returns`, `beta_meta` | one per page name and bot day (306 before 10 Dec, 292 after) (60 kept) / 1 | read-only (anon select) | `beta_publish` (fee $0.70 a cycle since v769: every stored row restated on 9 Dec) | 2026-12-09-beta-return-v767 |
+| `beta_live`, `beta_live_meta` (v771) | one per page name / 1 | read-only (anon select) | `beta_live_publish` | 2026-12-10-beta-windows-live-v771 (+ v775 optimal-pt columns) |
+| `beta_returns`, `beta_meta` | one per page name and bot day (306 before 10 Dec, 292 after) (60 kept) / 1 | read-only (anon select) | `beta_publish` (fee $0.70 a cycle since v769: every stored row restated on 9 Dec; v775: each row also carries the optimal profit taker and the sweep, `opt_*`, `sw_net`, `sw_cyc`, ~0.4 KB) | 2026-12-09-beta-return-v767, 2026-12-10-optimal-pt-v775 |
 | `ops.market_calendar` | 2024-01-02 to 2029-12-24 | owner | rows file (from Alpaca `/v2/calendar`) | 2026-12-02-data-freshness-v756, -market-calendar-rows |
 | `ops.freshness_rules`, `ops.freshness_state` | one per source | owner | the SQL file / `ops.freshness_check` | 2026-12-02-data-freshness-v756 (+ v757, v760, v762) |
 | `ops.tracked_fill_log` | 60 days | owner | `ops.tracked_fill` | v757 |
@@ -54,7 +54,8 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `mark_glance_tipranks_nocoverage(ticker)` | definer | tipranks sync |
 | `gamma_publish(...)`, `gamma_read()` | invoker writer / invoker read (15 s) | Edge Function / the page |
 | `chop_publish(...)`, `chop_read()` | invoker writer / invoker read (15 s) | Edge Function / the page |
-| `beta_publish(...)`, `beta_read()` | invoker writer (execute revoked from anon) / invoker read (15 s; v771 adds `hsessions`, `hist`, `live`) | Edge Function / the page |
+| `beta_publish(...)`, `beta_read()` | invoker writer (execute revoked from anon) / invoker read (15 s; v771 adds `hsessions`, `hist`, `live`; v775 the optimal profit taker: rows [22..27], hist [4..7]) | Edge Function / the page |
+| `beta_sweep_bad(err, net, cycles, opt_pt, opt_net, opt_cyc, opt_exp, opt_why, sw_net, sw_cyc)` (v775) | immutable check, service role only (revoked from public / anon / authenticated): null when a row's profit taker sweep is right or absent, else the reason (26 values, the 1.5% entry = the Beta row, the best = the first highest, `opt_why` 'u' / 'z' when none) | `beta_publish`, `beta_live_publish` |
 | `beta_live_publish(meta, rows, dry)` (v771) | invoker writer (execute revoked from anon) | Edge Function `beta-publish` (live) |
 | `ops.beta_live_day(t)`, `ops.beta_live_dispatch(t, act)` (v771) | owner | cron `beta-live-dispatch` (job 103, :26 hourly) |
 | `ops.tracked_fill_beta(t, act)` | owner (v771: fills a new name's 20 newest stored bot days, `cycles.yml` mode `beta` with `names`) | cron `tracked-fill` (with `ops.tracked_fill`) |

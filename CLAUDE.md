@@ -1892,6 +1892,38 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
 
+### v775 — Stock Selection: Optimal profit taker, the best profit taker in hindsight for each bot day (Dec 10 2026)
+
+**User request** (Thu 10 Dec, 04:04 ET): "add a new section or segment directly after the beta section ... set up the optimal profit taker
+discovery. So we will continue using the 0.5% increment of $500 per range, but I want to, for the respective periods, display what the
+optimal profit taker would have been in hindsight ... follow the same layout and columns, etc. with the others." His answers (AskUserQuestion):
+profit takers **0.5% to 3% in 0.1% steps**; windows = **the average of each day's best**; each cell **the best profit taker, with its return
+and cycles under it**; the current day **hourly**.
+
+**Backend** (commit `13cfc8b`; SQL `docs/sql/2026-12-10-optimal-pt-v775.sql`, revert beside it; migrations `optimal_pt_v775_columns`,
+`_grants`, `_functions`):
+- `cycles/beta_rank.py` `pt_sweep()`: every name and bot day re-run once per profit taker (26 runs, ~3.5 ms each; Beta settings otherwise:
+  increment 0.5%, $500 a level, fresh start at 8 pm, $0.70 a completed cycle, at least $250 in use for a return). Best = the highest return
+  after fees, the lowest profit taker on a tie; `opt_why` 'u' when no profit taker had $250 in use, 'z' when none earned anything. The
+  sweep's 1.5% run must equal the Beta row (raises otherwise). `beta_live.py` the same so far, hourly. `botsim.py` unchanged.
+- `beta_returns` / `beta_live` gain `opt_pt`, `opt_net`, `opt_cyc`, `opt_exp`, `opt_why`, `sw_net` numeric[26], `sw_cyc` int[26];
+  `public.beta_sweep_bad` (service role only) checks each row's sweep; `beta_publish` / `beta_live_publish` store and check them (a row
+  without a sweep is still accepted); `beta_read` adds rows [22] upto / null [23..27] and hist [4] status, [5..7] (~0.45 MB, was 0.3).
+- Backfill: `cycles.yml` mode `beta` for the 20 newest stored bot days, 10 at a time (25 Nov-9 Dec run 48513628010, 11-24 Nov run
+  48514986372): 2,920 rows each, published and read back with every sweep field.
+
+**Page (`StockSelectionPage`):** group **Optimal profit taker** (fold `po`, lead `po20`; chooser group after Beta return), Standard right
+after Relative beta return: `po20` / `po10` / `po5` / `po3` **Optimal profit taker (20 / 10 / 5 / 3 days)** (format `pow`: the average of
+each day's best profit taker on top, the average return after fees · cycles a day at those under it; days without a best left out, blank
+when more than half; every day stored with bars), `poprev` / `pols` **Previous day / Last session optimal profit taker** (format `por`: the
+best on top, gold at 0.5% or 3% (the edge of the range tried), its return · cycles under it; hover: the Beta return at 1.5% beside it),
+`pocs` **Current day optimal profit taker** (the row Current day beta return shows), `rpo` **Relative optimal profit taker** (last ÷ 20-day
+profit taker, gold from 1.50x). Heading line when open: "0.5% increment, $500 a level, $0.70 fee a cycle · profit takers 0.5%–3% in 0.1%
+steps, best in hindsight · headers sort by profit taker". Headers sort by the profit taker. `SS_PO_EXPLAIN`, `SS_XP` entries, footer line.
+
+**Verified:**
+- XX
+
 ### v774 — Stock Selection: the Beta return group says its settings when expanded; sorting by return % (Dec 10 2026)
 
 **User request** (Thu 10 Dec, 03:33 ET): "the beta section, when it's expanded, we need a line explaining that this data is based on the

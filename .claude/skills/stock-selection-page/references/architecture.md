@@ -1,8 +1,8 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 17114-19797 of `app_v774.jsx`, 2,684 lines). `scripts/extract_page.mjs` prints the exact range and
-every outside helper it needs (21 at v774: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
+`function StockSelectionPage` (lines 17114-19878 of `app_v775.jsx`, 2,765 lines). `scripts/extract_page.mjs` prints the exact range and
+every outside helper it needs (21 at v775: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
 helpers as one file.
@@ -11,10 +11,10 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 ## Layers
 
 1. **Constants** (`SS_*`): `SS_LISTS` (tabs: 1-4 bands, 5 All, 6 Other, 7 Shortlist), `SS_OWN` (limits of Other / Shortlist: 100 each),
-   `SS_COLS` (217 columns at v773: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
-   `SS_GROUPS` (19 chooser groups, in order), `SS_FOLD` (17 fold-up groups: id, heading, short heading, lead column, members, and an optional `note`: a line under the heading
-   while the group is open; only `bt` has one, v774), `SS_STD`
-   (the Standard view: 137 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
+   `SS_COLS` (225 columns at v775: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
+   `SS_GROUPS` (20 chooser groups, in order), `SS_FOLD` (18 fold-up groups: id, heading, short heading, lead column, members, and an optional `note`: a line under the heading
+   while the group is open; `bt` (v774) and `po` (v775) have one), `SS_STD`
+   (the Standard view: 145 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
    (ETF, ETV, ETN, ETS), the `SS_*_EXPLAIN` plain-words texts, thresholds (`SS_STALE_S` 300 s, `SS_SHARES_DAYS` 10, `SS_WU_MIN` 60,
    `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px), `SS_OE_SRC` (Overlap / Efficiency keys → the lab's fields) and `SS_CPP_RK`
    (the Chop % keys ranked across the page, v772), `SS_WD_NIGHT` (the first session whose whole day includes the night, 2026-12-07; v766).
@@ -77,7 +77,7 @@ whole-day-so-far engine state and retry counters.
 | calendar | Alpaca `/v2/calendar` (trading API) | open, `endKey` | 4 pm assumed, status line |
 | gamma | rpc `gamma_read` | open, freshness (newer `ver`) | status line, every gamma cell says so |
 | choppiness and chop % (v772: `r.aqa_cpct`, `meta.bars.min1`) | rpc `chop_read` | open, freshness | status line |
-| Beta return | rpc `beta_read` (one JSON value: meta, the two newest stored bot days, one array per name and day; v771 `hsessions` + `hist` for the windows and `live` {meta, rows} for the bot day in progress) | open, freshness (newer `ver` = `beta_meta.published_at`, or v771 `beta_live` = `beta_live_meta.published_at`, every hour) | status line; every Beta cell says "could not be loaded" |
+| Beta return | rpc `beta_read` (one JSON value: meta, the two newest stored bot days, one array per name and day; v771 `hsessions` + `hist` for the windows and `live` {meta, rows} for the bot day in progress) | open, freshness (newer `ver` = `beta_meta.published_at`, or v771 `beta_live` = `beta_live_meta.published_at`, every hour) | status line; every Beta cell says "could not be loaded" v775: each row also carries [22] upto (null on stored rows) [23] opt_pt [24] opt_net [25] opt_cyc [26] opt_why [27] opt_exp, hist [4] status [5] profit takers [6] returns [7] cycles of the optimal profit taker (~0.45 MB). |
 | data health | rpc `data_freshness` | open, every 10 min while visible, page shown | amber "could not be checked" |
 | views | `stock_selector_views` | open | localStorage copy; failed saves / deletes queued (`ss_views_pend`, `ss_views_gone`) and replayed |
 
@@ -109,7 +109,7 @@ Stock frozen. Each header carries its definition as `title` and, for dated colum
 `cap`, `px`, `usd`, `p0`, `p2`, `sp1`, `susd`, `x2`), prices (`last`, `lastt`, `quote`, `spread`, `hl`, `peak`, `prange`), two-line cells
 (`hlp` high / low / range, `mav` distance over the average, `chp` / `chd` close → high, `oe` an overlap or efficiency figure coloured by its page rank (v768; was `cps` / `cpu`), `cpp` a chop % coloured by its page rank (v772),
  `gpx` distance over a gamma strike, `pm1` implied move over its $ range, `vote` count over share, `tgt` distance over
-target, `btr` Beta return after fees over its cycles, `btw` a window's average daily Beta return over its cycles a day (v771)), words (`txt`, `toplist`, `reg`, `shift`, `gst`, `rating`), and `gmu`, `ivp`, `edate`. After the switch, every blank cell (`–`) gets a hover: its group's miss text or the row's `k+'Note'` (v764: no blank cell
+target, `btr` Beta return after fees over its cycles, `btw` a window's average daily Beta return over its cycles a day (v771), `por` an optimal profit taker over its return · cycles, gold at 0.5% / 3%, `pow` a window's average optimal profit taker over the average return · cycles a day (v775)), words (`txt`, `toplist`, `reg`, `shift`, `gst`, `rating`), and `gmu`, `ivp`, `edate`. After the switch, every blank cell (`–`) gets a hover: its group's miss text or the row's `k+'Note'` (v764: no blank cell
 without a reason).
 
 ## Other and Shortlist (v757)
@@ -148,6 +148,12 @@ stored figures within about an hour.
   Current day = the bot day in progress (`ssBotDay(now, CAL)`: the trading day whose bot day holds now) from `live`, or when none is in
   progress the last one (stored once the nightly run has it, else its last hourly row); Relative = Last session ÷ 20 days. One helper,
   `btSet`, fills the three day columns from a stored or live row.
+- v775 Optimal profit taker: the same rows carry [23] `opt_pt`, [24] `opt_net`, [25] `opt_cyc`, [26] `opt_why`, [27] `opt_exp` ([22] is
+  `upto` on live rows, null on stored ones); `poSet` fills Last session / Previous day / Current day from them (`row[k]` = the profit
+  taker, `k+'R'` its return %, `k+'C'` cycles, `k+'E'` at the edge of the range); the current day reuses the row Current day beta
+  return chose (`btCs`). The windows read hist [3] status ('-' no row, 'e' no bars, 'n' not worked out, 'u', 'z', 'r'), [4] profit
+  takers, [5] returns, [6] cycles (the loader keeps `a.slice(1)`): every day stored with bars and worked out; days without a best left
+  out, blank when more than half; Relative = last session ÷ 20-day profit taker. Every `po` header sorts by the profit taker.
 
 ## Device storage
 

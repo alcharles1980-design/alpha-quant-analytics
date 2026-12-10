@@ -30,7 +30,7 @@ want_fn(name, anon_exec) as (values
   ('public.get_app_client_keys',true), ('public.set_app_client_key',true), ('public.adv_lists_publish',null), ('public.adv_lists_rows',null),
   ('public.wholeday_publish',null), ('public.wholeday_recent2',true), ('public.wholeday_usual',true), ('public.regime_labels_publish',true),
   ('public.mark_glance_tipranks_nocoverage',true), ('public.gamma_publish',null), ('public.gamma_read',true), ('public.chop_publish',null),
-  ('public.chop_read',true), ('public.beta_publish',false), ('public.beta_read',true), ('public.beta_live_publish',false), ('ops.beta_live_day',false), ('ops.beta_live_dispatch',false), ('ops.tracked_fill_beta',false), ('public.data_freshness',true), ('ops.freshness_check',false), ('ops.last_slot',false),
+  ('public.chop_read',true), ('public.beta_publish',false), ('public.beta_read',true), ('public.beta_live_publish',false), ('public.beta_sweep_bad',false), ('ops.beta_live_day',false), ('ops.beta_live_dispatch',false), ('ops.tracked_fill_beta',false), ('public.data_freshness',true), ('ops.freshness_check',false), ('ops.last_slot',false),
   ('ops.last_session',false), ('ops.gamma_slots',false), ('ops.gamma_dispatch',false), ('ops.chop_slots',false), ('ops.chop_dispatch',false),
   ('ops.tracked_fill',false), ('ops.stock_selector_names_check',false), ('ops.dispatch_workflow',false), ('ops.workflow_dispatch_check',false),
   ('ops.wholeday_usual_compute',false), ('ops.wholeday_usual_refresh',false), ('ops.app_config_validate',false),

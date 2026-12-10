@@ -7,14 +7,14 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v774 (10 Dec 2026)** and the cycles failure check added the same day; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v775 (10 Dec 2026)** (the Optimal profit taker group) and the cycles failure check added the same day; the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
 
 One table of 292 US stocks and ETFs on 10 Dec 2026 (no inverse ETFs, no bond funds, v773): the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
 $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
-**★ Shortlist** (any names). 217 columns in 19 chooser groups (17 of them fold up on the table, v768; Chop % v772); the built-in **Standard** view shows 137 of them, the user picks, orders,
+**★ Shortlist** (any names). 225 columns in 20 chooser groups (18 of them fold up on the table, v768; Chop % v772; Optimal profit taker v775); the built-in **Standard** view shows 145 of them, the user picks, orders,
 renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover) and, in
 **"Every column explained"** at the foot of the page (v770, closed by default behind a +), what it means and how to use it (`SS_XP`). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
 again by itself when a newer copy is stored. Since Nasdaq went 23/5 (Sun 6 Dec 2026) the night counts too: live prices follow one
@@ -29,6 +29,7 @@ feed rule (below) and the whole day runs from 9 pm ET the evening before.
 | Overlap (`ov`), Efficiency (`ef`) | 20/10/5/3 days, previous day, last session, current session, usual (each group; across-days figures in the chooser) | `chop_levels` via rpc `chop_read` (lab code `choplab/`, job `chop.yml`); raw figures, coloured by rank among the page names, bond and cash funds greyed (v768) |
 | Chop % (`cpp`) | 20/10/5/3 days, previous day, last session, current session so far, relative (v772) | `chop_levels` `r.aqa_cpct` + `chop_meta.bars.min1` via rpc `chop_read` (Albert's chop-percent skill: `choplab/chopct.py` in the same `chop.yml` run, 1-minute SIP bars of each full regular session, its own bar cache); raw %, coloured by rank among the page names, bond and cash funds greyed |
 | Beta return (`bt`) | 20 / 10 / 5 / 3 bot days (the average daily return, cycles a day), previous day, last session, current day so far, relative (v771) | `beta_returns` + `beta_live` (the bot day in progress, every hour at :26 by `beta-live.yml`, `cycles/beta_live.py`) via rpc `beta_read` (`cycles/beta_rank.py` v2 in `cycles.yml`: the cycles bot simulator unchanged, 0.5% increment, 1.5% profit taker, $500 a level, 8 pm → 8 pm ET bot day, fee **$0.70 a completed cycle**, Beta only, v769); expanded, the group's heading carries the line "Based on a 0.5% increment and a 1.5% profit taker · $500 a level, $0.70 fee a cycle · headers sort by return %" (v774); every Beta header sorts by the return %, never the cycles |
+| Optimal profit taker (`po`) | 20 / 10 / 5 / 3 bot days (the average of each day's best profit taker, with the average return and cycles at those), previous day, last session, current day so far, relative (v775) | the same Beta runs: `cycles/beta_rank.py` `pt_sweep()` (and `beta_live.py` hourly) repeat each bot day with every profit taker from 0.5% to 3% in 0.1% steps (Beta settings otherwise) and store the one with the highest return after fees in hindsight beside the Beta row (`beta_returns` / `beta_live` `opt_pt`, `opt_net`, `opt_cyc`, `opt_exp`, `opt_why` 'u' / 'z', the sweep `sw_net` / `sw_cyc`); rpc `beta_read` rows [23..27], hist [4..7]; cell = the profit taker on top (gold at 0.5% or 3%, the edge of the range), its return after fees · cycles under it; headers sort by the profit taker; heading line "0.5% increment, $500 a level, $0.70 fee a cycle · profit takers 0.5%–3% in 0.1% steps, best in hindsight · headers sort by profit taker" |
 | Price range (`px`) | Last, From peak, 52w/6m/3m/20d/5d/3d/previous day/today high-low | daily bars + live |
 | Moving averages (`ma`) | 200/100/50/20/10/5/3-day | daily bars + live Last |
 | Returns (`ret`) | 12m/6m/3m/20d/10d/5d/3d, previous day, last session | daily bars + live |
@@ -44,14 +45,14 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 
 | piece | where |
 |---|---|
-| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; lines 17114-19797 of `app_v774.jsx` (2,684 lines); props `alpKey`, `alpSecret`, `onBack` |
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities" under Essential Tools; lines 17114-19878 of `app_v775.jsx` (2,765 lines); props `alpKey`, `alpSecret`, `onBack` |
 | shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*`, `aqaLiveFeed`, `AQA_235_MS` (21 at v774); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
 | database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
 | jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `beta-live.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database; the cycles kit's bars (`cycles/pull_boats.py`) also feed Beta return; a failed `cycles.yml` run (lists, reports, Beta return) is alerted and re-run by `ops.cycles_failure_check` (job 104, 10 Dec 2026) |
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v774 and the OPS entries (10 Dec 2026: the cycles failure check), §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v775 and the OPS entries (10 Dec 2026: the cycles failure check), §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 
@@ -127,7 +128,10 @@ step ends with a check. In short:
   when Albert asks, with a new lab version recorded in both repos. Beta return's settings (increment, profit taker, lot, fee, bot day)
   live in `cycles/beta_rank.py` (`BETA`, `LOT`, `CYCLE_FEE`, `VERSION`): change them only when Albert asks, then bump `VERSION`, re-run
   the stored days (`cycles.yml` mode `beta`, `day` = `D1,D2,...`) and update the page's definitions, `SS_BT_EXPLAIN` and the `bt` group's
-  heading line (`SS_FOLD` `note`, v774); `botsim.py` itself never changes.
+  heading line (`SS_FOLD` `note`, v774); `botsim.py` itself never changes. The Optimal profit taker (v775) uses the same settings with the
+  profit taker swept over `PTS` (0.5%-3%, 0.1% steps) in `beta_rank.py`; a change of `PTS` or of the Beta settings means re-running the
+  stored days and updating `SS_PO_EXPLAIN`, the `po` definitions and the `po` heading line; the writers check every sweep
+  (`public.beta_sweep_bad`: 26 values, the 1.5% entry = the Beta row, the best = the first highest).
 
 ## Auditing
 
@@ -141,6 +145,7 @@ node $R/xp.js [dist] 390;  node $R/btpage.js [dist] bt.json;  node $R/btunit.js;
 node $R/unit.js; node $R/gamma.js; node $R/wdmarks.js; node $R/wdnight.js;  python3 $R/midnight.py D1 D2;  node $R/reg.js 1280
 node $R/cyclespage.js [dist] 390   # the Cycles Returns page: no inverse ETF or bond fund in any stored report (v773)
 node $R/btnote.js [dist]; W=390 node $R/btnote.js [dist]   # the Beta group's settings line (v774)
+node $R/pounit.js;  node $R/popage.js [dist] po.json;  W=390 node $R/popage.js [dist];  SWEEP=1 python3 $R/betacheck.py out.json   # Optimal profit taker (v775)
 ```
 
 One browser run at a time (each page load reads ~3 MB from the database; the free instance freezes under load, `CLAUDE.md` §10).
