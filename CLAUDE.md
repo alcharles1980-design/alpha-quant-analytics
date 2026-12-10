@@ -1916,6 +1916,10 @@ narrow); the heading row stays 40 px. A first, longer wording (683 px) did not f
   `reg.js 1280` against deployed v773 on replayed Alpaca data (674 replies, 0 misses): 40,004 cells identical, headers, order, groups
   and summary identical; `xp.js 390` 28 of 28 (the Beta plain words word for word); `unit.js` 62, `btunit.js` 35, `cppunit.js` 31.
 
+- **Live**, deployed v774 (live `version.json` hash `fb8a2168e9e9` = the tested build): `btnote.js` 11 of 11 at 390 px, 13 of 13 at
+  1280 px. **The database froze at ~03:44 ET** while the live check started, after ~9 page loads of the build checks in ~15 minutes
+  (each reads ~3 MB); the db-watchdog restarted it at 03:50:34 ET and it answered at 04:00 (§10). Space browser runs out.
+
 FULL SWEEP: app_v773 → app_v774, banner v774, package.json 7.7.4 + lock (both copies), build clean, preflight 0 failures 0 warnings;
 the stock-selection-page skill updated in the same pass (§4 step 10).
 
@@ -7944,6 +7948,10 @@ simulator changes only when the user asks).
 > baseline and Postgres's own ~0.5 GB a day of reads**: cumulative `disk_rd` was 2.1 TB since the Nov 28 restart. Something
 > outside Postgres reads the disk continuously (swap is the prime suspect; the Worker records no memory or swap series, only
 > 8 CPU and 5 disk counters, `metrics: "ok 13 via mgmt"`), which drains the burst budget until it stalls.
+>
+> **Freeze: Thu 10 Dec 2026 ~03:44 ET**, after ~9 page loads of the v774 build checks in ~15 minutes (one browser run at a time, but
+> back to back): the db-watchdog restarted the database at 03:50:34 ET by itself and it answered at 04:00. Leave a few minutes between
+> page loads of the audit scripts.
 >
 > **Freeze: Mon 7 Dec 2026 ~19:34 ET, the second that day** (00:34 UTC Tue), during the v764 audit's page loads (a full `ui.js` run, two shorter ones and a
 > `refresh.js` load within an hour; each load reads ~3 MB): the watchdog's 19:35:34 and 19:40:34 probes failed and it restarted the
