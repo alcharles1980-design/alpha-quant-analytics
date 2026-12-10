@@ -2130,8 +2130,12 @@ new job, table, writer or schedule). New AQA module `choplab/chopct.py` (the lab
   48492831460): the half-hour cache unchanged, chop % cold (260 requests, 9 s), 306 rows published and read back (0 mismatches), the cache saved
   with both parts. The stored `aqa_cpct` equals the local dry run and the skill's own script on 306 of 306 names. `cpppage.js live`: 18 checks at
   1280 px (2,448 cells; the current session's sort is skipped before the open, when it has no values), 8 at 390 px; `prod-check.sh` all green.
-- **To check:** the first scheduled run with today's figures (10:33 am ET, job 101): Current session chop % so far on every name, coloured
-  against the page, the usual by that time in the hover; at 4:03 pm the window moves to include today and the cache is saved again.
+- **First scheduled run with today's figures** (Thu 10 Dec 10:33 am ET, job 101, run 48581734256, 1 min, success): "chop %: window
+  2026-11-10 to 2026-12-09 (20 full sessions), today so far (62 minutes); 15 requests, 0 not read, 4.4 s; cache changed: True"; 292 rows
+  published and read back, 0 mismatches. Stored: Current session "so far" with a figure and the usual by that minute on **292 of 292**
+  page names (median 1.06x the usual). `cpppage.js live` at 1280 px: 19 of 19 (2,336 cells; Current session chop % sorted highest
+  first with blanks last, the usual by this time in every hover). Database healthy throughout (cron runs 0.1-1.5 s).
+- **To check:** at 4:03 pm ET the window moves to include today and the cache is saved again.
 
 FULL SWEEP: app_v771 → app_v772, banner v772, package.json 7.7.2 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
