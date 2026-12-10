@@ -81,6 +81,9 @@ for t, cr in CELLS.items():
                 band_ = None if none(v) else ('much choppier' if v >= 80 else 'choppier' if v >= 65 else 'cleaner' if v <= 35 else 'usual')
                 colours[k][str(band_)][c['col']] += 1
                 if r.get('cpOld') and c['op'] != '0.55': mis[k + ' greying'] += 1; ex[k + ' greying'].append(t)
+        elif fm == 'oe':   # v768: Overlap / Efficiency, the figure to 2 decimals (the cell's own date added below when it differs from the header's)
+            exp = '–' if none(v) else jsfixed(v, 2)
+            # colours and greying by page rank: checked by oepage.js
         elif fm == 'cpu': exp = '–' if none(v) else jsfixed(v, 2) + ' · ' + ('–' if none(r.get('cpuO')) else jsfixed(r['cpuO'], 2)) + ' ¶ ' + str(r.get('cpuN')) + ' sessions'
         elif fm in ('reg', 'rating', 'txt', 'toplist'): exp = v or '–'
         elif fm == 'hlp':

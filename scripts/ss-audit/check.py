@@ -152,6 +152,10 @@ def chop_expect(t, R):
         o = r['last'].get(str(w))
         if o: put(f'cp{w}', o); put(f'cpa{w}', o.get('across_days'))
     R['cpu'] = r['usual'].get('eff'); R['cpuO'] = r['usual'].get('ovl'); R['cpuN'] = r['usual'].get('sessions')
+    # v768: the Overlap and Efficiency columns show the same stored figures (their page ranks are checked by oepage.js)
+    for nk, src in (('20', 'cp20'), ('10', 'cp10'), ('5', 'cp5'), ('3', 'cp3'), ('prev', 'cpprev'), ('ls', 'cpls'), ('cs', 'cpcs'), ('a20', 'cpa20'), ('a10', 'cpa10'), ('a5', 'cpa5'), ('a3', 'cpa3')):
+        R['ov' + nk] = R.get(src + 'O'); R['ef' + nk] = R.get(src + 'E')
+    R['ovu'] = R['cpuO']; R['efu'] = R['cpu']
 print('choppiness rows', len(CPR), 'run', (CPJ.get('meta') or {}).get('made'))
 
 # ---------------- the expected row ----------------
@@ -386,13 +390,14 @@ for N in (252, 126, 84, 63, 21, 20, 10, 5, 3): NUM += [f'r{N}']
 NUM += ['rls', 'rprev', 'wcs']
 for k in ['cpls', 'cpprev', 'cpcs'] + [f'cp{w}' for w in (20, 10, 5, 3)] + [f'cpa{w}' for w in (20, 10, 5, 3)]: NUM += [k, k + 'E', k + 'O', k + 'Ep', k + 'Op']   # v762
 NUM += ['cpu', 'cpuO', 'cpuN']
+NUM += [p + k for p in ('ov', 'ef') for k in ('20', '10', '5', '3', 'prev', 'ls', 'cs', 'u', 'a20', 'a10', 'a5', 'a3')]   # v768
 TXT = ['toplist', 'toplistO', 'name', 'lastFeed', 'hlDate', 'lsDate', 'hlpDate', 'dvprevDate', 'tcprevDate', 'rlsDate', 'rprevDate', 'peakDate', 'wtrDate', 'wtrprevDate', 'cpLsDate', 'cpPrevDate', 'cpCsDate',
        'reg', 'regs', 'yr', 'trr', 'mcapOld', 'wuShort'] + [f'{a}{N}D' for N in (252, 126, 63, 20, 5, 3) for a in ('hi', 'lo')]
 PP = json.loads(json.dumps(P))
 if CONTROL:   # planted errors: each must be reported
     PP['NVDA']['watr20'] *= 1.0001; PP['AAPL']['r20'] += 0.01; PP['MSFT']['hi252D'] = '2026-01-02'; PP['SPY']['since'] = -PP['SPY']['since']
     PP['TSLA']['ma200'] *= 1.001; PP['AMD']['yup'] += 0.1; PP['PLTR']['reg'] = 'normal' if PP['PLTR'].get('reg') != 'normal' else 'elevated'; PP['F']['mcap'] *= 1.01
-    for k in ('cp20', 'cplsE'):   # v762
+    for k in ('cp20', 'cplsE', 'ov20', 'efls'):   # v762, v768
         if PP['NVDA'].get(k) is not None: PP['NVDA'][k] += 1
 mis = collections.Counter(); ex = collections.defaultdict(list); n = 0
 def same(a, b):

@@ -12,12 +12,16 @@ applyTheme(CURRENT_THEME);
 var F="'JetBrains Mono',monospace";
 var hourLabels={'4':'4AM','5':'5AM','6':'6AM','7':'7AM','8':'8AM','9':'9AM','10':'10AM','11':'11AM','12':'12PM','13':'1PM','14':'2PM','15':'3PM','16':'4PM','17':'5PM','18':'6PM','19':'7PM'};
 function getETOffset(dateStr){
+  // v768: the formatter is made once and each date's answer kept (building an Intl.DateTimeFormat per call cost Stock Selection ~3 s of
+  // every 65 s on a phone); same options, same answers. Both kept on the function itself, so a copy of this function alone still works.
+  var C0=getETOffset._c||(getETOffset._c={});if(C0.hasOwnProperty(dateStr))return C0[dateStr];
   // Use Intl API for definitive EST/EDT detection
   var d=new Date(dateStr+'T12:00:00Z');
   var utcHour=d.getUTCHours();
-  var etStr=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false}).format(d);
+  if(!getETOffset._f)getETOffset._f=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false});
+  var etStr=getETOffset._f.format(d);
   var etHour=parseInt(etStr);if(isNaN(etHour))etHour=12;
-  return utcHour-etHour;
+  return (C0[dateStr]=utcHour-etHour);
 }
 var _etFmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false});
 function getETHourFromMs(ms){
@@ -572,7 +576,23 @@ function RefreshCountdown(p){
     {'next '+txt}
   </span>;
 }
-function LiveClock(){var s=useState(new Date()),now=s[0],setNow=s[1];useEffect(function(){var id=setInterval(function(){setNow(new Date());},1000);return function(){clearInterval(id);};},[]);var days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];var d=days[now.getDay()]+' '+months[now.getMonth()]+' '+now.getDate()+', '+now.getFullYear();var h=now.getHours(),m=now.getMinutes(),sec=now.getSeconds();var ampm=h>=12?'PM':'AM';h=h%12;if(h===0)h=12;var t=h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')+' '+ampm;return <div style={{textAlign:'right'}}><div style={{color:C.txtBright,fontSize:11,fontWeight:700,fontFamily:F}}>{t}</div><div style={{color:C.txtDim,fontSize:8,fontFamily:F,color:'#c8d8e8'}}>{d}</div></div>;}
+// v768: the header clock is drawn on a small canvas, without React and without layout. As text it re-laid and repainted part of the page
+// every second, and each layout made the browser re-check what is under the pointer across the whole page (on Stock Selection, ~300 rows x
+// up to 120 cells: ~70 ms of a phone's main thread every second, a stutter in every scroll). Same text, font and colours as before.
+function LiveClock(){var ref=useRef(null);
+  useEffect(function(){var cv=ref.current;if(!cv)return undefined;var days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var draw=function(){var now=new Date(),W=80,H=24,dpr=window.devicePixelRatio||1;
+      var d=days[now.getDay()]+' '+months[now.getMonth()]+' '+now.getDate()+', '+now.getFullYear();
+      var h=now.getHours(),m=now.getMinutes(),sec=now.getSeconds();var ampm=h>=12?'PM':'AM';h=h%12;if(h===0)h=12;
+      var t=h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')+' '+ampm;
+      if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
+      var g=cv.getContext('2d');if(!g)return;g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.textAlign='right';g.textBaseline='alphabetic';
+      g.font='700 11px '+F;g.fillStyle=C.txtBright;g.fillText(t,W,11);
+      g.font='400 8px '+F;g.fillStyle='#c8d8e8';g.fillText(d,W,22);};
+    draw();var id=setInterval(draw,1000);
+    var onF=function(){draw();};try{if(document.fonts)document.fonts.addEventListener('loadingdone',onF);}catch(e){}
+    return function(){clearInterval(id);try{if(document.fonts)document.fonts.removeEventListener('loadingdone',onF);}catch(e){}};},[]);
+  return <canvas ref={ref} data-testid="app-clock" role="img" aria-label="Local time and date" style={{width:80,height:24,display:'block'}}/>;}
 function MenuIcon(p){return <div onClick={p.onClick} style={{cursor:'pointer',padding:8}}><div style={{width:20,height:2,background:C.txtBright,marginBottom:4,borderRadius:1}}></div><div style={{width:14,height:2,background:C.txtBright,marginBottom:4,borderRadius:1}}></div><div style={{width:18,height:2,background:C.txtBright,borderRadius:1}}></div></div>;}
 function MenuDropdown(p){var ref=useRef(null);useEffect(function(){function h(e){if(ref.current&&!ref.current.contains(e.target))p.onClose();}document.addEventListener('touchstart',h);document.addEventListener('mousedown',h);return function(){document.removeEventListener('touchstart',h);document.removeEventListener('mousedown',h);};},[]);if(!p.open)return null;return <div ref={ref} style={{position:'absolute',top:44,right:12,background:C.bgCard,border:'1px solid '+C.border,borderRadius:8,boxShadow:CURRENT_THEME==='dark'?'0 8px 32px rgba(0,0,0,0.6)':'0 8px 32px rgba(0,0,0,0.15)',zIndex:100,minWidth:180,overflow:'hidden',maxHeight:'80vh',overflowY:'auto'}}>{p.items.map(function(item){if(item.type==='divider')return <div key={item.key} style={{height:1,background:C.accent,opacity:0.2,margin:'0 12px'}}></div>;if(item.type==='header')return <div key={item.key} style={{padding:'10px 16px 4px',color:C.gold,fontSize:8,fontFamily:F,fontWeight:700,letterSpacing:1.5,textTransform:'uppercase',borderBottom:'1px solid '+C.border,background:C.gold+'0d'}}>{item.label}</div>;return <div key={item.key} onClick={function(){p.onSelect(item.key);p.onClose();}} style={{padding:(item.indent?'10px 16px 10px 32px':'12px 16px'),color:C.txtBright,fontSize:item.indent?10:11,fontFamily:F,fontWeight:600,letterSpacing:0.8,textTransform:'uppercase',cursor:'pointer',borderBottom:'1px solid '+C.border,display:'flex',alignItems:'center',gap:10}}><span style={{color:item.indent?C.accent:C.accent,fontSize:item.indent?12:14}}>{item.icon}</span>{item.label}</div>;})}</div>;}
 function BatchPage(p){
@@ -17149,7 +17169,7 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // since v738 the analyst columns are two groups, Yahoo consensus / ratings / buy / hold / sell / avg target / upside / lowest / highest target and the
 // same for TipRanks, with upside measured from Last; since v739 the returns are the Returns group, each ending at the Last session's
 // close); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Choppiness','Beta return','Volatility regime','GEX & gamma','Options implied volatility','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Overlap','Efficiency','Beta return','Volatility regime','GEX & gamma','Options implied volatility','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -17241,23 +17261,36 @@ var SS_COLS=[
   {k:'wch3d',h:'Close → high (3 days) $',g:'Close to next-day high',f:'chd',d:'The same over 3 sessions, in dollars.'},
   {k:'wchprevd',h:'Previous day close → high $',g:'Close to next-day high',f:'chd',dk:'wtrprevDate',d:'Previous day close → high, in dollars.'},
   {k:'wchd',h:'Last session close → high $',g:'Close to next-day high',f:'chd',dk:'wtrDate',d:'Last session close → high, in dollars.'},
-  // v762: Choppiness (the user, 7 Dec 2026: the research lab's choppiness skill, in place of Back and forth). The research lab's figures
-  // (quant-research-lab engine/choppiness.py v1, D-360; docs/CHOPPINESS.md), worked out by .github/workflows/chop.yml with a verbatim copy
-  // (choplab/) every 30 minutes in the session: efficiency and overlap of each regular session (9:30 am-4 pm ET, 13 half-hour bars) and the
-  // chop score against the stock's own previous 250 sessions. Each cell: the chop score on top (50 = usual for this stock, higher = choppier),
-  // efficiency · overlap under it.
-  {k:'cp20',h:'Choppiness (20 days)',g:'Choppiness',f:'cps',d:'How choppy the last 20 finished sessions were for this stock, inside each day. On top: the chop score, (overlap percentile + 100 − efficiency percentile) ÷ 2, each percentile against the stock’s own previous 250 sessions: 50 = usual for this stock, 65+ choppier, 80+ much choppier, 35 or less cleaner (more one-way), 20 or less much cleaner. Under it: efficiency · overlap over the 20 sessions (efficiency averaged, overlap as a geometric mean). Efficiency = |close − open| ÷ the half-hour moves added up (1 = a straight line, near 0 = moved a lot and ended near the open); overlap = the 13 half-hour ranges added up ÷ the day’s high − low (1 = every half hour reached new prices, higher = the same prices crossed again and again). Regular session only (9:30 am to 4 pm ET), half days left out. Greyed: figures from an earlier run, or a stock whose day spans only a cent or two (cash funds such as BIL and SGOV), where they measure one-cent ticks. During the day the windows end yesterday; after the close they include today. Hover for the percentiles and the sessions. A description, not a forecast.'},
-  {k:'cp10',h:'Choppiness (10 days)',g:'Choppiness',f:'cps',d:'The same over the last 10 finished sessions (two weeks): chop score on top, efficiency · overlap under it.'},
-  {k:'cp5',h:'Choppiness (5 days)',g:'Choppiness',f:'cps',d:'The same over the last 5 finished sessions (about a week).'},
-  {k:'cp3',h:'Choppiness (3 days)',g:'Choppiness',f:'cps',d:'The same over the last 3 finished sessions.'},
-  {k:'cpprev',h:'Previous day choppiness',g:'Choppiness',f:'cps',dk:'cpPrevDate',d:'The finished session before the last one (its day and date are under the header): its chop score on top (its efficiency and overlap percentiles against the stock’s previous 250 sessions), its efficiency · overlap under it.'},
-  {k:'cpls',h:'Last session choppiness',g:'Choppiness',f:'cps',dk:'cpLsDate',d:'The last finished regular session (its day and date are under the header: during the trading day that is yesterday; from about 4:05 pm it is today): chop score on top, efficiency · overlap under it. The lab tested yesterday’s efficiency and overlap only as inputs to the next day’s range: a choppy day was followed by a wider range than its own range suggests (EXP-0291).'},
-  {k:'cpcs',h:'Current session choppiness',g:'Choppiness',f:'cps',dk:'cpCsDate',d:'The session in progress so far (its day and date are under the header, marked “so far” while it trades): efficiency and overlap of its completed half-hours, compared with the first as many half-hours of the stock’s previous 250 sessions, because overlap grows with the number of half-hours. The first figures (two completed half-hours, to 10:30) come about 10:35 am ET, then every 30 minutes; from about 4:05 pm the complete day (the same as Last session choppiness). Hover for the stock’s usual efficiency and overlap by this point of the day. Until the day’s first figures, and on a day with no session, it shows the latest finished session, marked “latest session”.'},
-  {k:'cpu',h:'Usual choppiness',g:'Choppiness',f:'cpu',d:'This stock’s usual day: the median efficiency · median overlap of its last 250 full sessions (the yardstick the chop scores use; a chop score of 50 means a day like this). Under it: how many sessions. Liquid names usually sit near efficiency 0.3 and overlap 3.2 to 3.4. Sorting goes by the usual overlap, highest first (the stocks that most often cross the same prices again), as higher means choppier in the other columns.'},
-  {k:'cpa20',h:'Choppiness across days (20 days)',g:'Choppiness',f:'cps',d:'Choppiness from day to day rather than inside the day, over the last 20 finished sessions: efficiency = |close now − close 20 sessions ago| ÷ the daily close changes added up (Kaufman’s efficiency ratio), overlap = the daily high − low ranges added up ÷ the whole stretch’s high − low (1 to 20; the idea behind the Choppiness Index). Chop score from their percentiles against the stock’s previous 250 sessions, as above. Shows whether the stock went back and forth across days, not just within them.'},
-  {k:'cpa10',h:'Choppiness across days (10 days)',g:'Choppiness',f:'cps',d:'The same across the last 10 finished sessions.'},
-  {k:'cpa5',h:'Choppiness across days (5 days)',g:'Choppiness',f:'cps',d:'The same across the last 5 finished sessions.'},
-  {k:'cpa3',h:'Choppiness across days (3 days)',g:'Choppiness',f:'cps',d:'The same across the last 3 finished sessions.'},
+  // v768: Overlap and Efficiency (the user, 9 Dec 2026: the chop score was relative to each stock's own past, so a stock that is always
+  // very choppy could read lower than a calmer one, and it mixed two measures into one number). The research lab's figures (quant-research-lab
+  // engine/choppiness.py v1, D-360), worked out by .github/workflows/chop.yml (choplab/) every 30 minutes in the session, shown as they are:
+  // efficiency and overlap of each regular session (9:30 am-4 pm ET, 13 half-hour bars), each in its own fold-up group. Colours rank each
+  // value against the rest of the page for the same window (red = the choppiest tenth, blue = the cleanest tenth); bond and cash funds are
+  // greyed and left out of the ranks. The stock's own past (its usual day, its percentiles) is in the hover only.
+  {k:'ov20',h:'Overlap (20 days)',g:'Overlap',f:'oe',d:'How much the stock went back and forth inside each day over the last 20 finished sessions: the 13 half-hour ranges of each regular session (9:30 am to 4 pm ET) added up ÷ the day’s high − low, averaged over the 20 days (geometric mean). 1 = every half hour reached new prices (a one-way day); higher = the same prices were crossed again and again (13 at most). Most stocks sit between about 3.0 and 3.4 over 20 days, so small differences matter. Colours compare it with every other name on the page over the same 20 sessions: red = the choppiest tenth (most overlap), blue = the cleanest tenth (least). Bond and cash funds are greyed and left out of the colours: their days are narrow (a few cents for a cash fund, well under a dollar for most bond funds), so the half-hours keep touching the same prices. Sorting puts the most overlap first. Hover: its rank on the page and how it compares with the stock’s own usual day. During the day the windows end yesterday; after the close they include today. A description, not a forecast.'},
+  {k:'ov10',h:'Overlap (10 days)',g:'Overlap',f:'oe',d:'The same over the last 10 finished sessions (two weeks).'},
+  {k:'ov5',h:'Overlap (5 days)',g:'Overlap',f:'oe',d:'The same over the last 5 finished sessions (about a week).'},
+  {k:'ov3',h:'Overlap (3 days)',g:'Overlap',f:'oe',d:'The same over the last 3 finished sessions.'},
+  {k:'ovprev',h:'Previous day overlap',g:'Overlap',f:'oe',dk:'cpPrevDate',d:'The overlap of the finished session before the last one (its day and date are under the header): its 13 half-hour ranges added up ÷ its high − low. Coloured against the page for the same session.'},
+  {k:'ovls',h:'Last session overlap',g:'Overlap',f:'oe',dk:'cpLsDate',d:'The overlap of the last finished regular session (its day and date are under the header: during the trading day that is yesterday; from about 4:05 pm it is today). Coloured against the page for the same session. The lab tested yesterday’s efficiency and overlap only as inputs to the next day’s range: a choppy day was followed by a wider range than its own range suggests.'},
+  {k:'ovcs',h:'Current session overlap',g:'Overlap',f:'oe',dk:'cpCsDate',d:'The session in progress so far (its day and date are under the header, marked “so far” while it trades): its completed half-hours’ ranges added up ÷ its high − low so far. Overlap grows through the day as half-hours are added (a full day has 13), so the colours compare each name with the rest of the page at the same point of the day, and the hover gives this stock’s usual overlap by this point. The first figures come about 10:35 am ET (two completed half-hours); before then it shows the latest finished session, marked “latest session”. Half days (1 pm closes) are left out.'},
+  {k:'ovu',h:'Usual overlap',g:'Overlap',f:'oe',d:'This stock’s usual day: the median overlap of its last 250 full sessions. Coloured against the page: the stocks that are the choppiest by nature (red) and the cleanest (blue). Sorting puts the most overlap first.'},
+  {k:'ova20',h:'Overlap across days (20 days)',g:'Overlap',f:'oe',d:'Back and forth from one day to the next rather than inside the day, over the last 20 finished sessions: the 20 daily high − low ranges added up ÷ the whole stretch’s high − low (1 to 20; the idea behind the Choppiness Index). Higher = the days kept covering the same prices.'},
+  {k:'ova10',h:'Overlap across days (10 days)',g:'Overlap',f:'oe',d:'The same across the last 10 finished sessions (1 to 10).'},
+  {k:'ova5',h:'Overlap across days (5 days)',g:'Overlap',f:'oe',d:'The same across the last 5 finished sessions (1 to 5).'},
+  {k:'ova3',h:'Overlap across days (3 days)',g:'Overlap',f:'oe',d:'The same across the last 3 finished sessions (1 to 3).'},
+  {k:'ef20',h:'Efficiency (20 days)',g:'Efficiency',f:'oe',asc:true,d:'How directly the price moved inside each day over the last 20 finished sessions: how far it got from the open to the close ÷ the distance it travelled half-hour by half-hour (|close − open| ÷ the 13 half-hour moves added up), averaged over the 20 days. 1 = a straight line; near 0 = a lot of movement that ended near where it started. Most stocks sit between about 0.27 and 0.38 over 20 days. Colours compare it with every other name on the page over the same 20 sessions: red = the choppiest tenth (lowest efficiency), blue = the cleanest tenth (highest). Bond and cash funds are greyed and left out of the colours. Sorting puts the lowest (choppiest) first. Regular session only (9:30 am to 4 pm ET). A description, not a forecast.'},
+  {k:'ef10',h:'Efficiency (10 days)',g:'Efficiency',f:'oe',asc:true,d:'The same over the last 10 finished sessions (two weeks).'},
+  {k:'ef5',h:'Efficiency (5 days)',g:'Efficiency',f:'oe',asc:true,d:'The same over the last 5 finished sessions (about a week).'},
+  {k:'ef3',h:'Efficiency (3 days)',g:'Efficiency',f:'oe',asc:true,d:'The same over the last 3 finished sessions.'},
+  {k:'efprev',h:'Previous day efficiency',g:'Efficiency',f:'oe',asc:true,dk:'cpPrevDate',d:'The efficiency of the finished session before the last one (its day and date are under the header): |close − open| ÷ its 13 half-hour moves added up. Coloured against the page for the same session.'},
+  {k:'efls',h:'Last session efficiency',g:'Efficiency',f:'oe',asc:true,dk:'cpLsDate',d:'The efficiency of the last finished regular session (its day and date are under the header: during the trading day that is yesterday; from about 4:05 pm it is today). Coloured against the page for the same session.'},
+  {k:'efcs',h:'Current session efficiency',g:'Efficiency',f:'oe',asc:true,dk:'cpCsDate',d:'The session in progress so far (its day and date are under the header, marked “so far” while it trades): how far the price has got from the open ÷ the distance its completed half-hours travelled. Coloured against the rest of the page at the same point of the day; the hover gives this stock’s usual efficiency by this point. The first figures come about 10:35 am ET; before then it shows the latest finished session, marked “latest session”.'},
+  {k:'efu',h:'Usual efficiency',g:'Efficiency',f:'oe',asc:true,d:'This stock’s usual day: the median efficiency of its last 250 full sessions. Coloured against the page: red = the stocks that by nature travel furthest for the least net move.'},
+  {k:'efa20',h:'Efficiency across days (20 days)',g:'Efficiency',f:'oe',asc:true,d:'Direction from one day to the next rather than inside the day, over the last 20 finished sessions: |close now − close 20 sessions ago| ÷ the daily close changes added up (Kaufman’s efficiency ratio). 1 = every day moved the same way; near 0 = the days cancelled out.'},
+  {k:'efa10',h:'Efficiency across days (10 days)',g:'Efficiency',f:'oe',asc:true,d:'The same across the last 10 finished sessions.'},
+  {k:'efa5',h:'Efficiency across days (5 days)',g:'Efficiency',f:'oe',asc:true,d:'The same across the last 5 finished sessions.'},
+  {k:'efa3',h:'Efficiency across days (3 days)',g:'Efficiency',f:'oe',asc:true,d:'The same across the last 3 finished sessions.'},
   // v767: Beta return. The cycles bot simulator (cycles/botsim.py, unchanged) run with Albert's Beta settings (increment 0.5%, profit taker
   // 1.5%, $500 a level) over each 8 pm -> 8 pm ET bot day, every name on the page, each night with the cycles reports (cycles/beta_rank.py).
   {k:'btprev',h:'Previous day beta return',g:'Beta return',f:'btr',dk:'btPrevDate',d:'The same as Last session beta return for the bot day before it (its day and date are under the header): the return on top, the cycles under it.'},
@@ -17389,7 +17422,8 @@ var SS_FOLD=[
   {id:'tc',h:'Trades',sh:'Trades',lead:'tr20',ks:['tr20','tc5','tc3','tcprev','rtc','ntr','trades20l']},   // v730
   {id:'wd',h:'Whole-day ATR',sh:'WD ATR',lead:'watr20',ks:['watr20','watr14','watr5','watr3','wtrprev','wtr','wcs','wrtr','watr20d','watr14d','watr5d','watr3d','wtrprevd','wtrd','wcsd']},   // v736; wcs v747
   {id:'ch',h:'Close → next-day high',sh:'C→H',lead:'wch20',ks:['wch20','wch5','wch3','wchprev','wch','wrch','wch20d','wch5d','wch3d','wchprevd','wchd']},   // v737
-  {id:'cp',h:'Choppiness',sh:'Chop',lead:'cp20',ks:['cp20','cp10','cp5','cp3','cpprev','cpls','cpcs','cpu','cpa20','cpa10','cpa5','cpa3']},   // v762 (Back and forth until v761)
+  {id:'ov',h:'Overlap',sh:'Overlap',lead:'ov20',ks:['ov20','ov10','ov5','ov3','ovprev','ovls','ovcs','ovu','ova20','ova10','ova5','ova3']},   // v768 (Choppiness v762-v767)
+  {id:'ef',h:'Efficiency',sh:'Effic.',lead:'ef20',ks:['ef20','ef10','ef5','ef3','efprev','efls','efcs','efu','efa20','efa10','efa5','efa3']},   // v762 (Back and forth until v761)
   {id:'bt',h:'Beta return',sh:'Beta',lead:'btls',ks:['btprev','btls']},   // v767
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
   {id:'ma',h:'Moving averages',sh:'MAs',lead:'mv200',ks:['mv200','mv100','mv50','mv20','mv10','mv5','mv3','vs200','vs100','vs50','vs20','ma200','ma100','ma50','ma20','above']},
@@ -17409,7 +17443,7 @@ function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.h
 // v753 (user, 1 Dec 2026): "the market cap should always be the first": Market cap right after Stock, then the Whole-day ATR group
 // (on a phone: Market cap, then Whole-day ATR20 with the group folded), then the $ volume group.
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','cp20','cp10','cp5','cp3','cpprev','cpls','cpcs','cpu','btprev','btls','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxn','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3','ivn','ivsd','ivst','iv2','iv2sd','iv2st','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','ov20','ov10','ov5','ov3','ovprev','ovls','ovcs','ovu','ef20','ef10','ef5','ef3','efprev','efls','efcs','efu','btprev','btls','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxn','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3','ivn','ivsd','ivst','iv2','iv2sd','iv2st','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17422,12 +17456,35 @@ var SS_TR_EXPLAIN='True range is how far a stock’s price travelled in one sess
 var SS_WD_EXPLAIN='On this page true range and ATR are measured on the whole day: each day’s high and low come from 4 am to 8 pm ET (pre-market, regular hours and after-hours), not from the regular session alone. Since Mon 7 Dec 2026 (Nasdaq 23/5: the exchanges trade 9 pm to 4 am) the whole day starts at 9 pm ET the evening before, so the night session counts too; earlier days keep 4 am to 8 pm (the night then traded on Blue Ocean alone). 8 to 9 pm is never included (only the dark venues trade, and the tape reports their trades in one burst at 9 pm, which is left out). A pre-market or after-hours price counts only if at least 3 trades, or at least $100,000, traded at or beyond it, so a single small trade cannot stretch the range; trades under 100 shares and special-condition prints are left out, as on every bar. The previous close is still the official close, so a whole-day true range is never smaller than the regular-session one; a move outside the regular session adds only where it went beyond both the regular range and the previous close. Whole-day relative true range is the last session’s whole-day true range divided by Whole-day ATR20. A night job works out each finished session (about 8:30 pm ET, 9:30 pm in summer), so these columns end on the last finished session, except Whole-day current session true range: the session in progress so far, worked out on this page from the tape with the same rule every 30 seconds (once the night job has added that session, the stored value is used).';
 // v737: the close to next-day high set, in plain words
 var SS_WU_MIN=60;   // v751: sessions of whole-day ranges the usual day needs (greyed under 252)
-var SS_CP_EXPLAIN='Choppiness says whether a stock moved in one direction or went back and forth, from the 13 half-hour bars of each regular session (9:30 am to 4 pm ET). Efficiency is how far the price got from the open to the close ÷ the distance it travelled half-hour by half-hour: 1 = a straight line, near 0 = a lot of movement that ended near the open. Overlap is the 13 half-hour ranges added up ÷ the day’s high − low: 1 = every half hour reached new prices; higher (up to 13) = the same prices crossed again and again. They are independent: a V-shaped day has low efficiency but low overlap, and overlap is the one that catches real back-and-forth. Every stock has its own normal level (liquid names: efficiency about 0.3, overlap about 3.2 to 3.4), so each figure is compared with the stock’s own previous 250 sessions, and the chop score = (overlap percentile + 100 − efficiency percentile) ÷ 2: 50 = a usual day for this stock, 65 or more choppier, 80 or more much choppier, 35 or less cleaner (more one-way), 20 or less much cleaner. The 20-, 10-, 5- and 3-day columns average the daily figures over the last finished sessions; the across-days columns (in Columns) measure the same thing from one day to the next. Today so far after k half-hours is compared with the first k half-hours of the previous 250 sessions, because overlap grows with the number of bars: the first figures come about 10:35 am ET. Half days (1 pm closes) are left out. A stock whose day spans only a cent or two (cash funds such as BIL and SGOV) is greyed: every half-hour touches the whole day’s range, so its figures measure one-cent ticks. These are the research lab’s figures (its choppiness skill, v1), worked out by this app every 30 minutes in the session. A description, not a forecast: the lab tested only yesterday’s efficiency and overlap as inputs to the next day’s range (a choppy day was followed by a wider range than its own range suggests); the windows, percentiles and scores are not tested forecasts, and earlier tests found a stock’s choppiness barely carries over.';
-// v762: chop score words and colours (the lab's _word: 80+ much choppier, 65+ choppier, 36-64 about usual, 35- cleaner, 20- much cleaner)
+var SS_OE_EXPLAIN='Overlap and efficiency say whether a stock moved in one direction or went back and forth, from the 13 half-hour bars of each regular session (9:30 am to 4 pm ET). Overlap is the 13 half-hour ranges added up ÷ the day’s high − low: 1 = every half hour reached new prices; higher (up to 13) = the same prices crossed again and again. Efficiency is how far the price got from the open to the close ÷ the distance it travelled half-hour by half-hour: 1 = a straight line, near 0 = a lot of movement that ended near the open. Higher overlap and lower efficiency are choppier. They usually agree, but not always: a V-shaped day has low efficiency and low overlap, and overlap is the one that catches real back-and-forth. The figures are shown as they are, so stocks can be compared directly. Most stocks are close (over 20 days, overlap about 3.0 to 3.4 and efficiency about 0.27 to 0.38), so each cell is coloured by where it ranks among all the names on the page over the same window: red = the choppiest tenth, blue = the cleanest tenth. How a figure compares with the stock’s own usual day is in the hover. The 20-, 10-, 5- and 3-day columns average the daily figures over the last finished sessions; the across-days columns (in Columns) measure the same thing from one day to the next. Overlap grows with the number of half-hours, so today so far is compared with the rest of the page at the same point of the day; the first figures come about 10:35 am ET. Half days (1 pm closes) are left out. Bond and cash funds are greyed and left out of the colours: their days are narrow (a few cents for a cash fund such as BIL or SGOV, well under a dollar for most bond funds), so the half-hours keep touching the same prices and the figures run high for reasons that are not back-and-forth trading. These are the research lab’s figures (its choppiness skill, v1), worked out by this app every 30 minutes in the session. A description, not a forecast: the lab tested only yesterday’s efficiency and overlap as inputs to the next day’s range (a choppy day was followed by a wider range than its own range suggests); the windows are not tested forecasts, and earlier tests found a stock’s choppiness barely carries over.';
 var SS_BT_EXPLAIN='Beta return is a simulation of the cycles bot with fixed settings, run for every name on this page over each bot day (8 pm ET the evening before to 8 pm ET). It starts fresh at 8 pm with no lots: a buy level every 0.5% of price, both ways from the first price and rounded to whole cents; whenever the price falls to a free level the bot buys $500 there (fractional shares), and it sells that lot when the price rises 1.5% above the level, after which the level can buy again. It never sells below the buy price. The return counts only completed cycles (a buy and its sale), after the $0.005 a share fee, divided by the average capital tied up in lots over the 24 hours, the same definition as the cycles reports. A falling day can still show a good return while lots bought on the way down stay open at 8 pm with a paper loss: hover for the open lots, their cost and their gain or loss at the last price, and the most capital in use at once. Fills happen when the price touches a level or a target (after a pause of more than a minute, at the bar’s open if it opens beyond it), from 1-minute bars, so moves inside a minute are not seen. A description of each day, not a forecast.';
+// v768: bond and cash funds, greyed in the Overlap and Efficiency groups and left out of their page ranks (the user, 9 Dec 2026). A fund
+// (by type) whose name says bond, Treasury, T-bill, muni, corporate, aggregate, high yield, tax-exempt or fixed income (on 9 Dec: SGOV, BIL,
+// GOVT, USHY, HYG, VTEB, TLT, BND, LQD, MUB, AGG, VCIT, IEF, EMB), plus any name whose usual overlap is at the ceiling (SS_CP_TICK).
+var SS_OE_BOND=/\b(bonds?|treasur(y|ies)|t-?bills?|munis?|municipal|corporate|aggregate|high yield|tax-exempt|fixed income)\b/i;
 var SS_CP_TICK=8;   // v763: a usual overlap at or above this = a tick-bound name (BIL, SGOV: 13; every other list name 4.3 or less)
-function ssCpWord(c){return c==null?'n/a':c>=80?'much choppier than usual':c>=65?'choppier than usual':c<=20?'much cleaner (more one-way) than usual':c<=35?'cleaner (more one-way) than usual':'about usual';}
-function ssCpCol(c){return c==null?C.txtDim:c>=80?C.red:c>=65?C.gold:c<=35?C.blue:C.txt;}
+var SS_OE_SRC={ov20:'cp20',ov10:'cp10',ov5:'cp5',ov3:'cp3',ovprev:'cpprev',ovls:'cpls',ovcs:'cpcs',ovu:'cpu',ova20:'cpa20',ova10:'cpa10',ova5:'cpa5',ova3:'cpa3',
+  ef20:'cp20',ef10:'cp10',ef5:'cp5',ef3:'cp3',efprev:'cpprev',efls:'cpls',efcs:'cpcs',efu:'cpu',efa20:'cpa20',efa10:'cpa10',efa5:'cpa5',efa3:'cpa3'};
+// v768: every value's rank among all the names on the page for the same window (bond and cash funds left out; the current session only
+// against names with the same half-hours done). Rk = 1 for the choppiest (most overlap, least efficiency), Rc = 1 for the cleanest, Rn = how
+// many were ranked. Applied after every row is built.
+// v768: shared empty inputs (so an unchanged name compares equal from one build of the rows to the next), the comparison of two builds'
+// inputs, and a way to give the browser the thread back between slices of work (MessageChannel: no 4 ms timer clamp)
+var SS_O0=Object.freeze({}),SS_A0=Object.freeze([]),SS_WU0=Object.freeze({n:0});
+function ssSameKey(a,b){if(!a||!b||a.length!==b.length)return false;for(var i=0;i<a.length;i++)if(a[i]!==b[i]&&!(a[i]!==a[i]&&b[i]!==b[i]))return false;return true;}
+var SS_MC=null,SS_MCQ=[];
+function ssYield(fn){if(typeof MessageChannel==='undefined')return setTimeout(fn,0);
+  if(!SS_MC){SS_MC=new MessageChannel();SS_MC.port1.onmessage=function(){var f=SS_MCQ.shift();if(f)f();};}SS_MCQ.push(fn);SS_MC.port2.postMessage(0);}
+function ssOeRanks(rows){var out={};var tks=Object.keys(rows);
+  Object.keys(SS_OE_SRC).forEach(function(k){var hi=k.charAt(0)==='o',cs=k==='ovcs'||k==='efcs',grp={};
+    tks.forEach(function(tk){var r0=rows[tk],v=r0[k];if(v==null||!isFinite(v)||r0.oeBond)return;var g=cs?String(r0.cpCsK):'_';(grp[g]=grp[g]||[]).push([tk,v]);});
+    Object.keys(grp).forEach(function(g){var a=grp[g],n=a.length,vs=a.map(function(x){return x[1];}).sort(function(x,y){return x-y;});
+      // rank = 1 + how many are strictly choppier (ties share a rank), counted with two binary searches over the sorted values
+      var lt=function(v){var l0=0,h0=n;while(l0<h0){var m=(l0+h0)>>1;if(vs[m]<v)l0=m+1;else h0=m;}return l0;};
+      var le=function(v){var l0=0,h0=n;while(l0<h0){var m=(l0+h0)>>1;if(vs[m]<=v)l0=m+1;else h0=m;}return l0;};
+      a.forEach(function(x){var v=x[1],below=lt(v),above=n-le(v),o=out[x[0]]=out[x[0]]||{};
+        o[k+'Rk']=1+(hi?above:below);o[k+'Rc']=1+(hi?below:above);o[k+'Rn']=n;});});});
+  return out;}
 function ssOrd(p){if(p==null)return '–';var n=Math.round(p),m=n%100,e=m>=11&&m<=13?'th':({1:'st',2:'nd',3:'rd'})[n%10]||'th';return n+e;}
 var SS_CH_EXPLAIN='Close → next-day high measures how far each day’s whole-day high (4 am to 8 pm ET; since 7 Dec 2026 from 9 pm the evening before) got above the previous day’s official close: the reach a buy at the close had the next day. It is the highest price touched, not where the day closed, and it uses the same thin-trade rule as the Whole-day ATR group (a pre-market or after-hours high counts only with at least 3 trades or $100,000 at or beyond it). Each day is measured against its own previous close and the days are averaged; a day whose high never got back to the previous close counts as negative.';
 // v739: the Returns group, in plain words
@@ -17445,8 +17502,15 @@ function ssMean(xs){if(!xs.length)return null;var t=0;for(var i=0;i<xs.length;i+
 function ssMed(xs){xs=xs.filter(function(x){return x!=null&&isFinite(x);}).sort(function(a,b){return a-b;});if(!xs.length)return null;var m=xs.length>>1;return xs.length%2?xs[m]:(xs[m-1]+xs[m])/2;}
 // formats (the segmented-lists format: returns and signed % to 1 decimal with a true minus, true range and ATR to 2, money with cents, a dash when missing)
 // v733: a high / low column's range: 1 decimal under 100%, whole numbers (with a thousands comma) from 100%
-function ssRg(v){if(v==null||!isFinite(v))return '–';var r1=Math.round(v*10)/10;return (r1<100?r1.toFixed(1):Math.round(v).toLocaleString('en-US'))+'%';}
-function ssPx(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(v),dp=a<1?4:2;return (v<0?'-':'')+'$'+a.toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp});}
+function ssRg(v){if(v==null||!isFinite(v))return '–';var r1=Math.round(v*10)/10;return (r1<100?r1.toFixed(1):ssNf().format(Math.round(v)))+'%';}
+// v768: number formatters made once (toLocaleString builds a new Intl.NumberFormat on every call: ssPx alone was 23 s of every 65 s of
+// a phone's CPU on this page). Number.prototype.toLocaleString(l, o) is defined as new Intl.NumberFormat(l, o).format, so the text is the same.
+var SS_NF={};
+function ssNf(o){var k=JSON.stringify(o||{});return SS_NF[k]||(SS_NF[k]=new Intl.NumberFormat('en-US',o||undefined));}
+var SS_NF2=null,SS_NF4=null;
+function ssPx(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(v),dp=a<1?4:2;
+  var f=dp===2?(SS_NF2||(SS_NF2=ssNf({minimumFractionDigits:2,maximumFractionDigits:2}))):(SS_NF4||(SS_NF4=ssNf({minimumFractionDigits:4,maximumFractionDigits:4})));
+  return (v<0?'-':'')+'$'+f.format(a);}
 function ssSp(v,dp){if(v==null||!isFinite(v))return '–';dp=dp==null?1:dp;var t=Math.abs(v).toFixed(dp);if(+t===0)return (0).toFixed(dp)+'%';return (v>0?'+':'−')+t+'%';}
 function ssPc(v,dp){return v==null||!isFinite(v)?'–':v.toFixed(dp)+'%';}
 function ssBig(v){return ssCap(v);}   // v723: $ volumes to 1 decimal at every scale, the market-cap rule ($46.5bn, $123.4m)
@@ -17457,12 +17521,15 @@ function ssCap(v){if(v==null||!isFinite(v))return '–';var u=[[1e12,'tn'],[1e9,
 var SS_SQ=14;
 function ssSq(col,first){return {display:'inline-flex',alignItems:'center',justifyContent:'center',width:SS_SQ,height:SS_SQ,boxSizing:'border-box',marginLeft:first?5:3,
   border:'1px solid '+col+'99',borderRadius:2,background:col+'1f',color:col,textDecoration:'none',fontSize:8.5,fontWeight:700,lineHeight:1,verticalAlign:'middle'};}
-function ssInt(v){return v==null||!isFinite(v)?'–':Math.round(v).toLocaleString('en-US');}
+function ssInt(v){return v==null||!isFinite(v)?'–':ssNf().format(Math.round(v));}
 function ssDmy(ds){return ds?(+ds.slice(8,10))+'/'+(+ds.slice(5,7))+'/'+ds.slice(2,4):'';}
-function ssEtHm(iso){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso));}catch(e){return '';}}   // v736: 07:43 (ET)
-function ssEtClock(ms){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ms));}catch(e){return '';}}
+// v768: each Intl.DateTimeFormat made once (they were made per call, ~6 s of every 65 s of a phone's CPU on this page)
+var SS_DTF={};
+function ssDtf(k,o){return SS_DTF[k]||(SS_DTF[k]=new Intl.DateTimeFormat('en-US',o));}
+function ssEtHm(iso){try{return ssDtf('hm',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso));}catch(e){return '';}}   // v736: 07:43 (ET)
+function ssEtClock(ms){try{return ssDtf('clk',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ms));}catch(e){return '';}}
 // v756: 10:31:05 (ET, 24-hour, with seconds)
-function ssEtHms(ms){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(ms));}catch(e){return '';}}
+function ssEtHms(ms){try{return ssDtf('hms',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(ms));}catch(e){return '';}}
 // v756: "2 min 10 s" / "45 s" / "3 h 5 min"
 function ssAgo(ms){if(ms==null||!isFinite(ms))return '';var s=Math.max(0,Math.round(ms/1000));if(s<90)return s+' s';var m=Math.floor(s/60);
   if(m<60)return m+' min'+(m<10&&s%60?' '+(s%60)+' s':'');var h=Math.floor(m/60);return h+' h'+(m%60?' '+(m%60)+' min':'');}
@@ -17820,11 +17887,12 @@ function ssEarnCheck(R,E,Y,X,nowMs){
 }
 // v760: gamma helpers. A strike as the lab's schema writes money ("$ with 2 decimals, strikes without trailing zeros"): $185, $182.5.
 function ssStrike(v){if(v==null||!isFinite(v))return '–';var a=Math.abs(+v),t=a<1?a.toFixed(4):a.toFixed(2);t=t.replace(/\.?0+$/,'');
-  return (v<0?'-':'')+'$'+(+t).toLocaleString('en-US',{maximumFractionDigits:4});}
+  return (v<0?'-':'')+'$'+ssNf({maximumFractionDigits:4}).format(+t);}
 // $m per 1% move, signed, 1 decimal (the schema's musd): +$12.3m, −$4.5m
-function ssGxM(v){if(v==null||!isFinite(v))return '–';var t=Math.abs(v).toFixed(1);return (+t===0?'':(v>0?'+':'−'))+'$'+(+t).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+'m';}
+function ssGxM(v){if(v==null||!isFinite(v))return '–';var t=Math.abs(v).toFixed(1);return (+t===0?'':(v>0?'+':'−'))+'$'+ssNf({minimumFractionDigits:1,maximumFractionDigits:1}).format(+t)+'m';}
 // "Wed 2 Dec 16:22 ET" for a stored timestamp
-function ssGxWhen(iso){var ms=Date.parse(iso);if(!isFinite(ms))return '?';return ssDay(cxEt(ms).date)+' '+ssEtHms(ms).slice(0,5)+' ET';}
+var SS_GXW={};   // v768: the same few run times are asked for every name
+function ssGxWhen(iso){if(SS_GXW.hasOwnProperty(iso))return SS_GXW[iso];var ms=Date.parse(iso);if(!isFinite(ms))return '?';return (SS_GXW[iso]=ssDay(cxEt(ms).date)+' '+ssEtHms(ms).slice(0,5)+' ET');}
 // the schema's state colours (gamma/schema.json "states"; always shown with the word, never colour alone)
 var SS_GX_COL={positive:'#2563eb',negative:'#e11d48'};
 var SS_GX_WORD={positive:'Positive',negative:'Negative'};
@@ -18069,7 +18137,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP,BT){
   // v762: choppiness. CP = {meta, g: [sym, session, as_of, err, err_at, r] | null}, false when the read failed, null while it loads;
   // r = the lab's snapshot dict (engine/choppiness.py v1: today, yesterday, last {3,5,10,20} with across_days, usual) + aqa_prev.
   var cpRec=CP&&CP.g?CP.g:null,cpR=cpRec&&cpRec[5]?cpRec[5]:null;
-  row.cpMiss=CP===false?'Choppiness could not be loaded (↻ Refresh tries again)':(CP==null?'Loading choppiness…':
+  row.cpMiss=CP===false?'Overlap and efficiency could not be loaded (↻ Refresh tries again)':(CP==null?'Loading overlap and efficiency…':
     (cpR?null:(cpRec&&cpRec[3]?'The choppiness run could not read this name: '+cpRec[3]:(base.extra?'No choppiness figures for this name yet: a name just added gets them at the next run (trading days every 30 minutes from 10:33 am ET to after the close)':'No choppiness figures for this name yet'))));
   if(cpR){var cpT=cpR.today||{},cpY=cpR.yesterday||{},cpP=cpR.aqa_prev||null,cpDone=cpT.status==='complete',cpErr=cpRec[3];
     var cpMt=CP.meta||{};row.cpOld=!!(cpErr||(cpMt.made&&Date.parse(cpRec[2])<Date.parse(cpMt.made)-60000));
@@ -18097,7 +18165,12 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP,BT){
     row.cpHist=row.cpuN!=null&&row.cpuN<250?'its previous '+row.cpuN+' sessions (all it has)':'its previous 250 sessions';
     // v763: a name whose day spans a cent or two (cash funds: BIL, SGOV) has every half-hour touching the whole day's range (usual overlap
     // 13, the ceiling; the next highest on the lists is 4.3): its figures measure one-cent ticks. Greyed with a note, as Back and forth did (v740).
-    row.cpTick=row.cpuO!=null&&row.cpuO>=SS_CP_TICK;if(row.cpTick)row.cpCtx+=' · this stock’s day usually spans a cent or two, so each half-hour touches most of the day’s range (usual overlap '+row.cpuO.toFixed(2)+'; liquid stocks 3.2 to 3.4): its efficiency and overlap measure one-cent ticks and its chop scores say little';}
+    row.cpTick=row.cpuO!=null&&row.cpuO>=SS_CP_TICK;if(row.cpTick)row.cpCtx+=' · this stock’s day usually spans a cent or two, so each half-hour touches most of the day’s range (usual overlap '+row.cpuO.toFixed(2)+'; liquid stocks 3.2 to 3.4): its efficiency and overlap measure one-cent ticks and its chop scores say little';
+    // v768: Overlap and Efficiency: the lab's figures as they are (the page ranks are added once every row is built: ssOeRanks)
+    Object.keys(SS_OE_SRC).forEach(function(k){var src=SS_OE_SRC[k];row[k]=k==='ovu'?row.cpuO:(k==='efu'?row.cpu:(row[src+(k.charAt(0)==='o'?'O':'E')]!=null?row[src+(k.charAt(0)==='o'?'O':'E')]:null));});
+    // the current session's half-hours done: names are ranked only against names at the same point of the day
+    row.cpCsK=cpDone||cpSt==='no session today'?13:(/in progress: (\d+)/.test(cpSt)?+RegExp.$1:null);}
+  row.oeBond=!!((SS_FUND_TYPES[base.type]&&SS_OE_BOND.test(base.name||''))||row.cpTick);   // v768: bond and cash funds
   // v767: Beta return. BT = {s: [the two newest stored bot days], g: {session: [sym, session, net, ret, cycles, profit, fees, exposure, peak,
   // open_lots, open_cost, unreal, first, last, low, high, start_t, end_t, note, err, run_made, bars]}}, false when the read failed, null while
   // it loads. Last session = the newest stored bot day, Previous day = the one before it (the same for every name).
@@ -18160,7 +18233,7 @@ function ssSortVal(row,k){
   if(k==='yr'||k==='trr'){var v=row[k];return SS_RATE.hasOwnProperty(v)?SS_RATE[v]*1000+(+row[k+'n']||0):null;}
   if(k==='toplist')return row.toplistO!=null?5-row.toplistO:null;   // v724: descending = the biggest band first
   if(k==='lastt')return row.lastMs;
-  if(k==='cpu')return row.cpuO==null?null:row.cpuO;   // v763: Usual choppiness sorts by the usual overlap (higher = choppier, as the other columns)
+  if(SS_OE_SRC.hasOwnProperty(k))return row.oeBond||row[k]==null?null:row[k];   // v768: bond and cash funds sort last, as blanks
   var pc=SS_BYK[k];if(pc&&pc.hk)return row[pc.hk]==null?null:row[pc.hk];   // v732: a high / low column sorts by the high
   return row[k];
 }
@@ -18226,6 +18299,17 @@ function SsHealthLine(p){var o=useState(null),open=o[0],setOpen=o[1];
       <span style={{color:C.txtDim}}>{' · '+(r.asOf||'–')}</span>{r.note?<span style={{color:r.level==='red'?C.red:(r.level==='amber'?C.gold:C.txtDim)}}>{' · '+r.note}</span>:null}</div>;})}</div>}
   </div>;}
 
+// v768: one table row, drawn again only when its row object, its place, the columns on screen, the date lines or the theme change
+// (a live update used to re-draw all ~300 rows x up to 120 cells, most of them unchanged)
+var SsTr=React.memo(function(p){var r0=p.r0;return <tr data-ss-row={r0.ticker}>
+          <td style={{position:'sticky',left:0,background:C.bg,zIndex:1,minWidth:30,maxWidth:30,width:30,padding:'4px 4px',boxSizing:'border-box',color:C.txtDim,borderBottom:'1px solid '+C.border+'44'}}>{p.ri+1}</td>
+          <td style={{position:'sticky',left:p.left1,background:C.bg,zIndex:1,minWidth:p.stockW,maxWidth:p.stockW,width:p.stockW,boxSizing:'border-box',padding:'4px 6px',whiteSpace:'nowrap',borderBottom:'1px solid '+C.border+'44'}}>
+            <span style={{color:C.txtBright,fontWeight:700,verticalAlign:'middle'}} title={r0.name||''}>{r0.ticker}</span>
+            <a href={'https://finance.yahoo.com/quote/'+r0.ticker.replace(/\./g,'-')} target="_blank" rel="noopener noreferrer" title="Yahoo Finance" data-ss-sq="y" style={ssSq(C.blue,true)}>Y</a>
+            <a href={'https://finviz.com/quote.ashx?t='+encodeURIComponent(r0.ticker.replace(/\./g,'-'))} target="_blank" rel="noopener noreferrer" title="Finviz" data-ss-sq="fv" style={ssSq(C.accent)}>F</a>
+            <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Special Charts & Export" data-ss-sq="cx" style={ssSq(C.gold)}>C</a></td>
+          {p.vcols.map(function(c){return p.cell(r0,c,p.edge[c.k]);})}
+        </tr>;},function(a,b){return a.r0===b.r0&&a.ri===b.ri&&a.colSig===b.colSig&&a.dkSig===b.dkSig&&a.theme===b.theme&&a.stockW===b.stockW&&a.left1===b.left1;});
 function StockSelectionPage(p){
   var PROXY='https://alpaca-proxy.alcharles1980.workers.dev';
   var s1=useState(null),lists=s1[0],setLists=s1[1];            // {rows:[segmented_lists rows], meta}
@@ -18462,7 +18546,8 @@ function StockSelectionPage(p){
         if(qs&&qb&&aqaLiveFeed(t0)==='sip'&&t0-qs.t<120000&&t0-qb.t<120000){
           var bb=Math.max(qs.bp>0?qs.bp:0,qb.bp>0?qb.bp:0),ba=Math.min(qs.ap>0?qs.ap:Infinity,qb.ap>0?qb.ap:Infinity);
           qt={bp:bb,ap:isFinite(ba)?ba:0,t:Math.max(qs.t,qb.t),feed:'sip+boats',bFeed:bb===qs.bp?'sip':'boats',aFeed:ba===qs.ap?'sip':'boats'};}
-        out[tk]={snap:sn||o.snap||null,trade:trd,quote:qt};});
+        var nv={snap:sn||o.snap||null,trade:trd,quote:qt};
+        out[tk]=o.snap!==undefined&&JSON.stringify(o)===JSON.stringify(nv)?o:nv;});   // v768: an unchanged name keeps its object (its row is not built or drawn again)
         return out;});
       var t1=Date.now(),R=liveRetry.current,wait=30000;
       if(fails){R.step=Math.min((R.step||0)+1,3);wait=R.step===1?5000:(R.step===2?15000:30000);
@@ -18510,7 +18595,7 @@ function StockSelectionPage(p){
     sbRpcRetry('chop_read',{},20000)
       .then(function(x){if(dead)return;var m={};((x&&x.rows)||[]).forEach(function(a){m[a[0]]=a;});
         setChp({meta:(x&&x.meta)||null,rows:m,n:Object.keys(m).length});setSt('chp','');try{window.__ssChp={meta:x&&x.meta,n:Object.keys(m).length};}catch(e0){}})
-      .catch(function(ex){if(!dead){setChp({err:ex.message});setSt('chp','Choppiness could not be loaded ('+ex.message+'): the Choppiness columns are blank. ↻ Refresh tries again.');}});
+      .catch(function(ex){if(!dead){setChp({err:ex.message});setSt('chp','Overlap and efficiency could not be loaded ('+ex.message+'): the Overlap and Efficiency columns are blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,endKey,poke.chop]);
   // ---- v767: Beta return (beta_returns + beta_meta through rpc beta_read: one JSON value, the meta, the two newest bot days and one array
   // per (name, day), ~0.2 MB). Written each night with the cycles reports (cycles.yml, 02:11 UTC Tue-Sat) and for a name just added by
@@ -18573,14 +18658,15 @@ function StockSelectionPage(p){
       // v759: the names on screen first, and their figures shown as soon as they are worked out (onPart); a later run keeps the last
       // figures on screen until its own come, and a name that fails keeps its last good value for the same session
       var onPart=function(part){if(dead)return;setWdl(function(old){var keep=old&&old.d===part.d&&old.rows?old.rows:null,rows=Object.assign({},keep||{});
-        Object.keys(part.rows).forEach(function(tk){var nr=part.rows[tk];if(nr&&nr.err&&keep&&keep[tk]&&!keep[tk].err)return;rows[tk]=nr;});
+        Object.keys(part.rows).forEach(function(tk){var nr=part.rows[tk];if(nr&&nr.err&&keep&&keep[tk]&&!keep[tk].err)return;if(keep&&keep[tk]&&JSON.stringify(keep[tk])===JSON.stringify(nr))return;rows[tk]=nr;});
         return {d:part.d,prog:part.prog,at:part.at,rows:rows,partial:!(old&&old.d===part.d&&old.rows&&!old.partial),fails:old&&old.fails||0,names:old&&old.names||0,req:old&&old.req||0};});};
       try{var r=await ssWdLive(wdlMem.current,{alp:alp,tickers:tickers,H:x.H,CAL:x.CAL,WM:x.WM,live:x.live,now:Date.now(),first:x.first||[],onPart:onPart});
         if(dead)return;
         if(r.err){setSt('wdl','Whole day so far: '+r.err+'.');return;}
         var e1=null;Object.keys(r.rows).some(function(tk){if(r.rows[tk].err){e1=r.rows[tk].err;return true;}return false;});   // before setWdl may swap in old values
         // a name that failed this time keeps its last good value for the same session
-        setWdl(function(old){if(old&&old.d===r.d&&old.rows)Object.keys(r.rows).forEach(function(tk){if(r.rows[tk].err&&old.rows[tk]&&!old.rows[tk].err)r.rows[tk]=old.rows[tk];});return r;});
+        setWdl(function(old){if(old&&old.d===r.d&&old.rows)Object.keys(r.rows).forEach(function(tk){if(r.rows[tk].err&&old.rows[tk]&&!old.rows[tk].err)r.rows[tk]=old.rows[tk];
+          else if(old.rows[tk]&&JSON.stringify(old.rows[tk])===JSON.stringify(r.rows[tk]))r.rows[tk]=old.rows[tk];});return r;});   // v768: unchanged = the same object
         setSt('wdl',r.fails?('Whole day so far: '+r.fails+' name'+(r.fails>1?'s':'')+' could not be worked out at '+ssEtClock(Date.now())+' ET ('+e1+'); a name keeps its last value for this session, if it had one, and is tried again every 30 seconds.'):'');
         try{window.__ssWdl=r;}catch(e5){}
         wdlSave(false);}
@@ -18860,7 +18946,13 @@ function StockSelectionPage(p){
     else setNmMsg({k:u.list,res:[{ok:false,msg:/^Not added/.test(w.msg||'')?w.msg:u.ticker+' could not be put back ('+(w.msg||'no answer')+'); add it again.'}]});};
 
   // ---- rows ----
-  var allRows=React.useMemo(function(){if(!lists||!names)return {};var top={},base={};
+  // v768: the rows are built in slices of about 8 ms, giving the browser the thread back between them, so a live update no longer freezes
+  // scrolling or taps (on a phone each update had taken 3 to 5 s); a name whose inputs did not change keeps its row object, so its table row
+  // is not drawn again; the new rows reach the table as a low-priority update (React.startTransition), so a scroll or a tap goes first.
+  // Every row is built again at least once a minute (ssRow reads the clock: the session's close, the share counts' age, the earnings days).
+  var s39=useState(null),rowsSt=s39[0],setRowsSt=s39[1];
+  var rowCache=useRef({}),rowGen=useRef(0);
+  useEffect(function(){if(!lists||!names){rowGen.current++;setRowsSt(null);return;}var gen=++rowGen.current;var top={},base={};
     lists.rows.forEach(function(x){if(top[x.ticker]==null||x.list_order<top[x.ticker])top[x.ticker]=x.list_order;
       if(!base[x.ticker])base[x.ticker]={ticker:x.ticker,name:x.name,type:x.asset_type,typeL:SS_TYPE[x.asset_type]||x.asset_type,adv20l:x.adv20_notional!=null?+x.adv20_notional:null,trades20l:x.avg20_trades!=null?+x.avg20_trades:null};});
     // v757: the Other and Shortlist names that are not on the lists: name and type from market_universe_full (the name Alpaca gave when
@@ -18870,36 +18962,59 @@ function StockSelectionPage(p){
       base[tk]={ticker:tk,name:(m0&&m0.name)||own.nm[tk]||null,type:ty,typeL:ty?(SS_TYPE[ty]||ty):null,adv20l:null,trades20l:null,extra:true,xBand:inO[tk]?'Other':'Not on a list'};});
     // v747: the session for Whole-day current session true range, and the page's own result for it (stored rows win inside ssRow)
     var wS=ssWdSession(cal||{},Date.now()),wOk=!!(wS&&wdl&&wdl.d===wS.d&&wdl.rows),wPart=wOk&&wdl.partial,nowE=Date.now();   // v759: partial = the first run still going
-    var out={};Object.keys(base).forEach(function(tk){var b=base[tk];b.toplistO=top[tk];b.toplist=b.extra?b.xBand:(SS_LISTS[top[tk]-1]||{}).label;
-      out[tk]=ssRow(b,hist===false||(hist&&hist.__fail&&hist.__fail[tk])?false:(hist&&hist[tk]),live[tk],anl?(anl.yErr?false:anl.y[tk]):null,anl?(anl.tErr?false:anl.t[tk]):null,regm?(regm.err?false:(regm.rows[tk]||{})):null,mu?(mu.err?false:mu.rows[tk]):null,cal,
-        wdm?(wdm.err?false:(wdm.rows[tk]||[])):null,wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk||(wPart&&!wdl.rows[tk])}:(calErr?{calErr:true}:null),
-        earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,xErr:!!earn.xErr,now:nowE}:false):null,
-        wdu?(wdu.err?false:(wdu.rows[tk]||{n:0})):null,   // v751: the 12-month usual day
-        gam?(gam.err?false:{meta:gam.meta,g:gam.rows[tk]||null}):null,   // v760: options gamma and implied moves
-        chp?(chp.err?false:{meta:chp.meta,g:chp.rows[tk]||null}):null,   // v762: choppiness
-        bt?(bt.err?false:{s:bt.s,g:bt.rows[tk]||{}}):null);});   // v767: Beta return
-    try{window.__ssRows=out;}catch(e3){}
-    return out;},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu,gam,chp,bt]);
+    var minute=Math.floor(Date.now()/60000),C0=rowCache.current,tks=Object.keys(base),ix=0,outR={},bad=null;
+    var st3=function(o){return o===false?'f':(o==null?'n':'o');};
+    var step=function(){if(gen!==rowGen.current)return;var t0=performance.now();
+      while(ix<tks.length){var tk=tks[ix++],b=base[tk];b.toplistO=top[tk];b.toplist=b.extra?b.xBand:(SS_LISTS[top[tk]-1]||{}).label;
+        var H1=hist===false||(hist&&hist.__fail&&hist.__fail[tk])?false:(hist&&hist[tk]),Y1=anl?(anl.yErr?false:anl.y[tk]):null,T1=anl?(anl.tErr?false:anl.t[tk]):null;
+        var G1=regm?(regm.err?false:(regm.rows[tk]||SS_O0)):null,M1=mu?(mu.err?false:mu.rows[tk]):null,W1=wdm?(wdm.err?false:(wdm.rows[tk]||SS_A0)):null;
+        var WD1=wS?{d:wS.d,prog:wS.prog,r:wOk?(wdl.rows[tk]||null):null,pend:!wOk||(wPart&&!wdl.rows[tk])}:(calErr?{calErr:true}:null);
+        var EA1=earn?(earn.e?{e:earn.e[tk]||null,y:earn.y[tk]||null,x:(earn.x&&earn.x[tk])||null,xErr:!!earn.xErr,now:nowE}:false):null;
+        var WU1=wdu?(wdu.err?false:(wdu.rows[tk]||SS_WU0)):null;   // v751: the 12-month usual day
+        var GX1=gam?(gam.err?false:{meta:gam.meta,g:gam.rows[tk]||null}):null;   // v760: options gamma and implied moves
+        var CP1=chp?(chp.err?false:{meta:chp.meta,g:chp.rows[tk]||null}):null;   // v762: choppiness
+        var BT1=bt?(bt.err?false:{s:bt.s,g:bt.rows[tk]||SS_O0}):null;   // v767: Beta return
+        // the inputs that decide this name's row (wrappers made here are compared by their parts)
+        var key=[b.ticker,b.name,b.type,b.typeL,b.adv20l,b.trades20l,b.extra,b.xBand,b.toplistO,b.toplist,H1,live[tk],Y1,T1,G1,M1,cal,W1,
+          st3(WD1),WD1&&WD1.d,WD1&&WD1.prog,WD1&&WD1.r,WD1&&WD1.pend,WD1&&WD1.calErr,st3(EA1),EA1&&EA1.e,EA1&&EA1.y,EA1&&EA1.x,EA1&&EA1.xErr,WU1,
+          st3(GX1),GX1&&GX1.meta,GX1&&GX1.g,st3(CP1),CP1&&CP1.meta,CP1&&CP1.g,st3(BT1),BT1&&BT1.s,BT1&&BT1.g,minute];
+        var e=C0[tk];
+        if(e&&ssSameKey(e.k,key))outR[tk]=e.base;
+        else{var r1;try{r1=ssRow(b,H1,live[tk],Y1,T1,G1,M1,cal,W1,WD1,EA1,WU1,GX1,CP1,BT1);}catch(ex){bad=bad||(tk+': '+((ex&&ex.message)||ex));r1=Object.assign({},b);}
+          C0[tk]={k:key,base:r1};outR[tk]=r1;}
+        if(performance.now()-t0>8)break;}
+      if(ix<tks.length){ssYield(step);return;}
+      // the page ranks of Overlap and Efficiency, then the final rows: a row keeps its object while its figures and its ranks are unchanged
+      var RK=ssOeRanks(outR),fin={};
+      tks.forEach(function(tk){var e=C0[tk],rk=RK[tk]||null,sig=rk?JSON.stringify(rk):'';
+        if(e.fin&&e.finBase===e.base&&e.sig===sig)fin[tk]=e.fin;else{fin[tk]=rk?Object.assign({},e.base,rk):e.base;e.fin=fin[tk];e.finBase=e.base;e.sig=sig;}});
+      Object.keys(C0).forEach(function(tk){if(!base.hasOwnProperty(tk))delete C0[tk];});
+      setSt('rows',bad?'A row could not be worked out ('+bad+'): it shows the name only. ↻ Refresh tries again.':'');
+      try{window.__ssRows=fin;}catch(e3){}
+      React.startTransition(function(){setRowsSt(fin);});};
+    step();},[lists,names,own,extras,hist,live,anl,regm,mu,cal,calErr,wdm,wdl,earn,wdu,gam,chp,bt]);
+  var allRows=rowsSt||SS_O0;
   // every name once, ranked by its snapshot ADV (= rank_in_list on the $500m list, checked); a band tab keeps the names whose
   // highest list is that band, All keeps them all
   var bandRows=React.useMemo(function(){if(!lists)return [];var seen={},out=[];
     lists.rows.forEach(function(x){if(!seen[x.ticker]&&allRows[x.ticker]){seen[x.ticker]=1;out.push(allRows[x.ticker]);}});
     out.sort(function(a,b){return ((b.adv20l||0)-(a.adv20l||0))||(a.ticker<b.ticker?-1:1);});
-    return out.map(function(r0,i){return Object.assign({},r0,{rank:i+1});});},[lists,allRows]);
+    return out;},[lists,allRows]);   // v768: the rows themselves, not copies with a rank (each place is in rankOf), so an unchanged row keeps its object
   // v757: Other (its names not on the lists; one that has joined them since shows in its band) and the Shortlist (all its names),
   // ranked like the bands by 20-day average daily $ volume, here each name's own (worked out on this page), biggest first
   var ownRank=function(arr){var out=arr.map(function(t){return allRows[t];}).filter(Boolean);
     out.sort(function(a,b){return ((b.adv20||0)-(a.adv20||0))||(a.ticker<b.ticker?-1:1);});
-    return out.map(function(r0,i){return Object.assign({},r0,{rank:i+1});});};
+    return out;};
   var otherShown=own.other.filter(function(t){return listTk[t]==null;}),otherJoined=own.other.filter(function(t){return listTk[t]!=null;});
   var members=React.useMemo(function(){if(listO===6)return ownRank(otherShown);if(listO===7)return ownRank(own.shortlist);
     return listO===5?bandRows:bandRows.filter(function(r0){return r0.toplistO===listO;});},[bandRows,listO,allRows,own,listTk]);
+  var rankOf=React.useMemo(function(){var m={};members.forEach(function(r0,i){m[r0.ticker]=i+1;});return m;},[members]);   // v768: each name's place in the list (the order when no column is sorted, and the tie-break)
   var ownKey=listO===6?'other':(listO===7?'shortlist':null);
   var view=members;
   if(q.trim()){var Q=q.trim().toUpperCase();view=view.filter(function(r0){return r0.ticker.indexOf(Q)===0||(r0.name||'').toUpperCase().indexOf(Q)>=0;});}
   var srt=work&&work.sort;
   if(srt&&srt.k){view=view.slice().sort(function(a,b){var x=ssSortVal(a,srt.k),y=ssSortVal(b,srt.k);
-    if(x==null&&y==null)return a.rank-b.rank;if(x==null)return 1;if(y==null)return -1;
+    if(x==null&&y==null)return (rankOf[a.ticker]||0)-(rankOf[b.ticker]||0);if(x==null)return 1;if(y==null)return -1;
     if(typeof x==='string')return srt.dir==='asc'?x.localeCompare(y):y.localeCompare(x);
     return srt.dir==='asc'?x-y:y-x;});}
   wdlIn.current.first=view.map(function(r0){return r0.ticker;});   // v759: the whole day so far works out the names on screen first
@@ -18924,13 +19039,14 @@ function StockSelectionPage(p){
   var todayEt=cxEt(Date.now()).date;
   var colDate=function(dk){var cnt={},best=null;members.forEach(function(r0){var d=r0[dk];if(d){cnt[d]=(cnt[d]||0)+1;if(best==null||cnt[d]>cnt[best])best=d;}});return best;};
   var DK={};cols.forEach(function(c){var dk=SS_BYK[c.k].dk;if(dk&&!DK.hasOwnProperty(dk))DK[dk]=colDate(dk);});
+  var colSig=vcols.map(function(c){return c.k+(edge[c.k]||'');}).join(','),dkSig=JSON.stringify(DK);   // v768: what a table row's cells depend on besides the row (SsTr)
   var wdS=ssWdSession(cal||{},Date.now());   // v747: "so far" while the session is in progress (4 am to 8 pm ET; v766: from 9 pm the evening before)
   var dateLine=function(k){var dk=SS_BYK[k].dk,d=dk?DK[dk]:null;if(!d)return null;
     if(dk==='wcsDate')return ssDay(d)+(wdS&&wdS.prog&&wdS.d===d?(d!==todayEt?' · night so far':' · so far'):(d!==todayEt?' · latest session':''));   // v766: from 9 pm the next session's night
     if(dk==='cpCsDate')return ssDay(d)+(d!==todayEt?' · latest session':(members.some(function(r0){return r0.cpCsDate===d&&r0.cpCsProg;})?' · so far':''));   // v762
     if(dk==='gxExp'||dk==='g2Exp'||dk==='ivExp'||dk==='iv2Exp')return 'exp. '+ssDay(d)+(d===todayEt?' · 0DTE':'');   // v760: the option expiry
     return ssDay(d)+((dk==='rvolDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate'||dk==='rlsDate')&&d!==todayEt?' · latest session':'');};
-  var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker'||k==='enext';   // v748: the soonest report first
+  var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker'||k==='enext'||!!(SS_BYK[k]&&SS_BYK[k].asc);   // v748: the soonest report first
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
     else w.sort={k:k,dir:txt?'asc':'desc'};});};
 
@@ -18976,19 +19092,21 @@ function StockSelectionPage(p){
       case 'chp':txt=ssSp(v,2);if(v!=null&&v<0)st.color=C.red;break;   // v737: close to next-day high, red when the high stayed under the close
       case 'chd':txt=v==null||!isFinite(v)?'–':(v<0?'−':'+')+ssPx(Math.abs(v));if(v!=null&&v<0)st.color=C.red;break;
       case 'p0':txt=v==null||!isFinite(v)?'–':Math.round(v)+'%';break;
-      // v762: choppiness: the chop score on top (coloured by the lab's words), efficiency · overlap under it
-      case 'cps':{var cE=r0[c.k+'E'],cO=r0[c.k+'O'];if(v==null&&cE==null){txt='–';st.title=r0[c.k+'Note']||r0.cpMiss||r0.cpCtx||undefined;break;}
-        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(r0.cpOld||r0.cpTick)st.opacity=0.55;var cOd=col.dk?r0[col.dk]:null,acr=c.k.slice(0,3)==='cpa';
-        var cTi=(r0[c.k+'L']||'')+': chop score '+(v==null?'–':Math.round(v))+' ('+ssCpWord(v)+') · '+(acr?'across days: ':'')+'efficiency '+(cE==null?'–':cE.toFixed(2))+' ('+ssOrd(r0[c.k+'Ep'])+' percentile of '+(r0.cpHist||'its previous 250 sessions')+'), overlap '+(cO==null?'–':cO.toFixed(2))+' ('+ssOrd(r0[c.k+'Op'])+' percentile)'+
-          (v==null?' · no chop score: the percentiles need at least 20 earlier sessions'+(r0.cpuN!=null&&r0.cpuN<20?' ('+r0.cpuN+' so far)':''):'')+(r0[c.k+'U']?' · '+r0[c.k+'U']:'')+' · '+r0.cpCtx;
-        return <td key={c.k} style={st} title={cTi}><div data-ss-cp={v==null?'':v} style={{color:ssCpCol(v),fontWeight:600}}>{v==null?'–':Math.round(v)}
-          {cOd&&cOd!==DK[col.dk]?<span data-ss-od={cOd} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(cOd)}</span>:null}</div>
-          <div data-ss-eo={(cE==null?'':cE)+'|'+(cO==null?'':cO)} style={{fontSize:8.5,color:C.txtDim}}>{(cE==null?'–':cE.toFixed(2))+' · '+(cO==null?'–':cO.toFixed(2))}</div></td>;}
-      case 'cpu':{if(v==null){txt='–';st.title=r0.cpMiss||undefined;break;}
-        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(r0.cpOld||r0.cpTick)st.opacity=0.55;
-        var uTi='Usual day for this stock: median efficiency '+v.toFixed(2)+', median overlap '+(r0.cpuO==null?'–':r0.cpuO.toFixed(2))+' over its last '+r0.cpuN+' full sessions (a chop score of 50) · '+r0.cpCtx;
-        return <td key={c.k} style={st} title={uTi}><div data-ss-cu={v+'|'+(r0.cpuO==null?'':r0.cpuO)} style={{color:C.txt,fontWeight:600}}>{v.toFixed(2)+' · '+(r0.cpuO==null?'–':r0.cpuO.toFixed(2))}</div>
-          <div style={{fontSize:8.5,color:C.txtDim}}>{r0.cpuN+' sessions'}</div></td>;}
+      // v768: Overlap / Efficiency: the lab's figure as it is, coloured by its rank among all the names on the page for the same window
+      // (red = the choppiest tenth, blue = the cleanest tenth); bond and cash funds and figures from an earlier run greyed; the stock's own
+      // past in the hover
+      case 'oe':{var oSrc=SS_OE_SRC[c.k],isO=c.k.charAt(0)==='o',oNm=isO?'overlap':'efficiency',oU=c.k==='ovu'||c.k==='efu',oCs=c.k==='ovcs'||c.k==='efcs',oAcr=/^(ov|ef)a\d/.test(c.k);
+        if(v==null){txt='–';st.title=(oCs&&r0.cpcsNote?r0.cpcsNote+' · '+(r0.cpCtx||''):null)||r0[oSrc+'Note']||r0.cpMiss||r0.cpCtx||undefined;break;}
+        var oRk=r0[c.k+'Rk'],oRc=r0[c.k+'Rc'],oN=r0[c.k+'Rn'],oCut=oN?Math.max(1,Math.round(oN/10)):0,oGrey=r0.oeBond||r0.cpOld;
+        var oCol=oGrey||!oN?C.txt:(oRk<=oCut?C.red:(oRc<=oCut?C.blue:C.txt));if(oGrey)st.opacity=0.55;
+        var oOd=col.dk?r0[col.dk]:null,oUs=isO?r0.cpuO:r0.cpu,oPc=oU?null:r0[oSrc+(isO?'Op':'Ep')];
+        var oLab=oU?'Usual day (the median of its last '+r0.cpuN+' full sessions)':(r0[oSrc+'L']||'');
+        var oTi=oLab+': '+oNm+' '+v.toFixed(2)+' · '+(r0.oeBond?'bond or cash fund: greyed and left out of the page ranks (its day is narrow, a few cents for a cash fund and well under a dollar for most bond funds, so its half-hours keep touching the same prices and the figure runs high for reasons that are not back-and-forth trading)':
+            (oN?'#'+oRk+' of '+oN+' names on the page '+(isO?'by overlap (1 = the most back-and-forth)':'by efficiency, lowest first (1 = the choppiest)')+(oCs&&r0.cpCsK!=null&&r0.cpCsK<13?' after '+r0.cpCsK+' of 13 half-hours':''):'not ranked'))+
+          (!oU&&!oAcr&&oUs!=null&&oUs>0?' · this stock’s usual '+oNm+' '+oUs.toFixed(2)+' ('+(v/oUs).toFixed(2)+'× its usual'+(oPc!=null?'; '+ssOrd(oPc)+' percentile of '+(r0.cpHist||'its previous 250 sessions'):'')+')':(oAcr&&oPc!=null?' · '+ssOrd(oPc)+' percentile of '+(r0.cpHist||'its previous 250 sessions'):''))+
+          (oCs&&r0.cpcsU?' · '+r0.cpcsU:'')+' · '+(r0.cpCtx||'');
+        return <td key={c.k} style={st} title={oTi}><span data-ss-oe={v} data-ss-oer={oN?oRk+'/'+oRc+'/'+oN:''} style={{color:oCol,fontWeight:oCol===C.txt?400:700}}>{v.toFixed(2)}</span>
+          {oOd&&oOd!==DK[col.dk]?<span data-ss-od={oOd} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(oOd)}</span>:null}</td>;}
       // v767: Beta return: the return after fees on top (green when above 0), the cycles under it
       case 'btr':{var bC=r0[c.k+'C'],bTi=r0[c.k+'Note']||undefined;if(v==null&&bC==null){txt='–';st.title=bTi;break;}
         st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;var bOd=col.dk?r0[col.dk]:null;
@@ -19106,7 +19224,7 @@ function StockSelectionPage(p){
   // v725: the lists are rebuilt every Saturday (cycles workflow -> adv_tier_lists). A snapshot over 9 days old means a rebuild failed.
   var lsOld=!!(lsMeta.snap&&(Date.parse(cxEt(Date.now()).date)-Date.parse(lsMeta.snap))/864e5>9);
   var counts={5:bandRows.length,6:otherShown.length,7:own.shortlist.length};bandRows.forEach(function(r0){counts[r0.toplistO]=(counts[r0.toplistO]||0)+1;});
-  var statusLines=['lists','names','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu','gam','chp','bt'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg; v757: names
+  var statusLines=['lists','names','bars','mcap','cal','reg','anl','earn','wd','wdl','wdu','gam','chp','bt','rows'].map(function(k){return stat[k];}).filter(Boolean);   // v754: reg; v757: names
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
@@ -19246,17 +19364,9 @@ function StockSelectionPage(p){
               style={Object.assign({},thBase,{color:act?C.gold:C.txtDim,textAlign:left?'left':'right',boxShadow:sh})}>{hdr(c)}{act?(srt.dir==='desc'?' ▾':' ▴'):''}
               {dateLine(c.k)&&<div data-ss-hd={c.k} style={{fontWeight:400,color:C.txt,marginTop:1}}>{dateLine(c.k).split(' · ').map(function(part,pi){return <span key={pi} style={{whiteSpace:pi?'normal':'nowrap'}}>{(pi?' · ':'')+part}</span>;})}</div>}</th>;})}
         </tr></thead>
-        <tbody>{view.map(function(r0,ri){return <tr key={r0.ticker} data-ss-row={r0.ticker}>
-          <td style={{position:'sticky',left:0,background:C.bg,zIndex:1,minWidth:30,maxWidth:30,width:30,padding:'4px 4px',boxSizing:'border-box',color:C.txtDim,borderBottom:'1px solid '+C.border+'44'}}>{ri+1}</td>
-          <td style={{position:'sticky',left:lefts[1],background:C.bg,zIndex:1,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',padding:'4px 6px',whiteSpace:'nowrap',borderBottom:'1px solid '+C.border+'44'}}>
-            <span style={{color:C.txtBright,fontWeight:700,verticalAlign:'middle'}} title={r0.name||''}>{r0.ticker}</span>
-            <a href={'https://finance.yahoo.com/quote/'+r0.ticker.replace(/\./g,'-')} target="_blank" rel="noopener noreferrer" title="Yahoo Finance" data-ss-sq="y" style={ssSq(C.blue,true)}>Y</a>
-            <a href={'https://finviz.com/quote.ashx?t='+encodeURIComponent(r0.ticker.replace(/\./g,'-'))} target="_blank" rel="noopener noreferrer" title="Finviz" data-ss-sq="fv" style={ssSq(C.accent)}>F</a>
-            <a href={'#chartexport:'+r0.ticker} target="_blank" rel="noopener noreferrer" title="Special Charts & Export" data-ss-sq="cx" style={ssSq(C.gold)}>C</a></td>
-          {vcols.map(function(c){return cell(r0,c,edge[c.k]);})}
-        </tr>;})}</tbody>
+        <tbody>{view.map(function(r0,ri){return <SsTr key={r0.ticker} r0={r0} ri={ri} vcols={vcols} edge={edge} cell={cell} colSig={colSig} dkSig={dkSig} theme={CURRENT_THEME} stockW={stockW} left1={lefts[1]}/>;})}</tbody>
       </table></div>}
-    {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{q?'No name on this list matches “'+q+'”.':(ownKey?'No names yet: add tickers above.':'No names.')}</div>}
+    {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{!rowsSt?'Working out the table…':(q?'No name on this list matches “'+q+'”.':(ownKey?'No names yet: add tickers above.':'No names.'))}</div>}
 
     <div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:8,lineHeight:1.7}}>
       {lsOld&&<div data-testid="ss-lists-old" style={{color:C.warn,fontWeight:700}}>{'The lists are the '+lsMeta.snap+' snapshot, over a week old: the Saturday rebuild has not published newer ones.'}</div>}
@@ -19265,7 +19375,7 @@ function StockSelectionPage(p){
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+(hm&&hm.cache&&hm.cache.kept?'; kept on this device: this open topped up '+hm.cache.kept+' names from the copy here and read '+(hm.cache.full+hm.cache.redo.length)+' in full':'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
       {'Options gamma and implied vol: '+(gam?(gam.err?'could not be loaded ('+gam.err+')':(gam.meta?'the research lab’s gamma code run by this app, '+ssGxWhen(gam.meta.made)+' for the session of '+ssDay(gam.meta.session)+' ('+gam.n+' names; quotes: '+(gam.meta.quotes||'–')+'; open interest of '+(gam.meta.oi_date?ssDay(gam.meta.oi_date):'–')+'), on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and after the close':'no run stored yet')):'loading')+'. '}
-      {'Choppiness: '+(chp?(chp.err?'could not be loaded ('+chp.err+')':(chp.meta?'the research lab’s choppiness code (v1) run by this app, '+ssGxWhen(chp.meta.made)+' ('+chp.n+' names, '+((chp.meta.counts||{}).with_figures||0)+' with figures; regular-session half-hour bars from Alpaca, each stock against its own previous 250 sessions)':'no run stored yet')):'loading')+'. '}
+      {'Overlap and efficiency: '+(chp?(chp.err?'could not be loaded ('+chp.err+')':(chp.meta?'the research lab’s choppiness code (v1) run by this app, '+ssGxWhen(chp.meta.made)+' ('+chp.n+' names, '+((chp.meta.counts||{}).with_figures||0)+' with figures; regular-session half-hour bars from Alpaca; colours rank each figure among the names on the page, bond and cash funds left out)':'no run stored yet')):'loading')+'. '}
       {'Beta return: '+(bt?(bt.err?'could not be loaded ('+bt.err+')':(bt.meta?'the cycles bot simulator (a level every 0.5%, sold 1.5% above, $500 a level, 8 pm to 8 pm ET) run by this app '+ssGxWhen(bt.meta.made)+' for the bot days of '+(bt.s||[]).filter(Boolean).map(ssDay).join(' and ')+' ('+bt.n+' names)':'no run stored yet')):'loading')+'. '}
       {'Usual day for the × usual columns: '+(wdu?(wdu.err?'could not be loaded ('+wdu.err+')':'median whole-day true range of the last 252 finished sessions, for '+wdu.n+' names, to '+(wdu.last||'–')):'loading')+'. '}
       {'Whole-day ranges (4 am–8 pm ET, since 7 Dec from 9 pm the evening before; a pre-market or after-hours price counts with 3 trades or $100k at or beyond it): '+(wdm?(wdm.err?'could not be loaded ('+wdm.err+')':'night job, finished sessions to '+(wdm.last||'–')+' for '+wdm.n+' names'):'loading')+'. '}
@@ -19282,8 +19392,8 @@ function StockSelectionPage(p){
           <b style={{color:C.gold}}>Whole-day ATR, in plain words. </b>{SS_WD_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Close to next-day high';})&&<div data-testid="ss-ch-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Close → next-day high, in plain words. </b>{SS_CH_EXPLAIN}</div>}
-        {cols.some(function(c){return SS_BYK[c.k].g==='Choppiness';})&&<div data-testid="ss-cp-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
-          <b style={{color:C.gold}}>Choppiness, in plain words. </b>{SS_CP_EXPLAIN}</div>}
+        {cols.some(function(c){var g=SS_BYK[c.k].g;return g==='Overlap'||g==='Efficiency';})&&<div data-testid="ss-oe-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
+          <b style={{color:C.gold}}>Overlap and efficiency, in plain words. </b>{SS_OE_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Beta return';})&&<div data-testid="ss-bt-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>
           <b style={{color:C.gold}}>Beta return, in plain words. </b>{SS_BT_EXPLAIN}</div>}
         {cols.some(function(c){return SS_BYK[c.k].g==='Earnings dates';})&&<div data-testid="ss-earn-explain" style={{marginBottom:8,fontSize:9.5,lineHeight:1.5,color:C.txt,padding:'6px 8px',background:C.bg,borderRadius:5,border:'1px solid '+C.border+'66'}}>

@@ -14,7 +14,7 @@ working in the AQA repo, and check `git log` for versions newer than this skill.
 
 One table of ~306 US stocks and ETFs: the four **ADV segmented lists** (20-day average daily $ volume bands $10bn+, $5bn-10bn,
 $1bn-5bn, $500m-1bn; the lists are nested, the tabs are bands), plus **All**, **Other** (names the user adds, not on the lists) and
-**★ Shortlist** (any names). 191 columns in 17 chooser groups (15 of them fold up on the table); the built-in **Standard** view shows 115 of them, the user picks, orders,
+**★ Shortlist** (any names). 203 columns in 18 chooser groups (16 of them fold up on the table, v768); the built-in **Standard** view shows 123 of them, the user picks, orders,
 renames and saves the rest as named views. Every column has a written definition (`SS_COLS[].d`, shown as the header hover and in
 "What the columns on screen mean"). Live prices every 30 s; every stored source is checked for freshness every 10 minutes and read
 again by itself when a newer copy is stored.
@@ -25,7 +25,7 @@ again by itself when a newer copy is stored.
 | Whole-day ATR (`wd`) | ATR20/5/3, previous day, last session, current session so far, relative | `wholeday_ranges` (night job, 4 am-8 pm, 3 trades or $100k rule) + the page's own tape read for the session in progress |
 | $ volume (`vol`), Trades (`tc`) | 20/5/3-day averages, previous day, last session, relative | Alpaca daily bars (`split,spin-off`) + the live snapshot |
 | Close → next-day high (`ch`) | 20/5/3 days, previous day, last session, relative | `wholeday_ranges` |
-| Choppiness (`cp`) | 20/10/5/3 days, previous day, last session, current session, usual | `chop_levels` via rpc `chop_read` (lab code `choplab/`, job `chop.yml`) |
+| Overlap (`ov`), Efficiency (`ef`) | 20/10/5/3 days, previous day, last session, current session, usual (each group; across-days figures in the chooser) | `chop_levels` via rpc `chop_read` (lab code `choplab/`, job `chop.yml`); raw figures, coloured by rank among the page names, bond and cash funds greyed (v768) |
 | Beta return (`bt`) | previous day, last session (return after fees, cycles) | `beta_returns` via rpc `beta_read` (`cycles/beta_rank.py` in `cycles.yml`: the cycles bot simulator, 0.5% increment, 1.5% profit taker, $500 a level) |
 | Price range (`px`) | Last, From peak, 52w/6m/3m/20d/5d/3d/previous day/today high-low | daily bars + live |
 | Moving averages (`ma`) | 200/100/50/20/10/5/3-day | daily bars + live Last |
@@ -89,6 +89,10 @@ step ends with a check. In short:
 - A new column: add it to `SS_COLS` (key, header, group, format, **definition**), to `ssRow` (value, plus a `k+'Note'` hover for a
   blank cell: loading / could not be loaded / not there / needs N sessions), to `ssSortVal` if it does not sort by its own value, to
   `SS_STD` and `SS_FOLD` if it belongs there, then run `scripts/catalog.mjs` and the audit suite. A blank cell must always say why.
+- **Keep it light** (v768, `CLAUDE.md` §9 v768): build `Intl` formatters once (`ssNf`, `ssDtf`), never per call; rows are built in 8 ms
+  slices with a per-name cache and committed in a transition; the row component `SsTr` is memoised, so give it stable props (no row
+  copies, no new objects for unchanged data); nothing in the app shell may change text every second (the clock is a canvas); no
+  blocking touch listener. Run `smooth.js` after any change that adds work per row or per pull.
 - A new data source: a read with a time limit (`ssFetchJson` / `sbRpcRetry`), a status line on failure, a row in
   `ops.freshness_rules` so the health line and the server check cover it, the read added to every audit script's allow list
   (`grep -l 'chop_read' scripts/ss-audit/*`), and its reload on a newer stored copy (`data_freshness` `ver`).
@@ -107,7 +111,7 @@ step ends with a check. In short:
 ```bash
 R=/home/claude/alpha-quant-analytics/scripts/ss-audit
 node $R/cap.js 1280 cap.json [dist] && python3 $R/check.py cap.json && python3 $R/fmtcheck.py cap.json && ZBACK=1 python3 $R/wdlive.py cap.json
-node $R/gxpage.js [dist] gx.json && python3 $R/gxcheck.py gx.json;  node $R/cppage.js [dist] cp.json
+node $R/gxpage.js [dist] gx.json && python3 $R/gxcheck.py gx.json;  node $R/oepage.js [dist] oe.json;  node $R/smooth.js [dist]
 node $R/unit.js; node $R/gamma.js; node $R/wdmarks.js;  node $R/reg.js 1280   # build vs deployed on the same data
 ```
 

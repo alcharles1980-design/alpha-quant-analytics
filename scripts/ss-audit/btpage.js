@@ -47,7 +47,7 @@ const usd = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', 
   const shown = cap.hk.filter(k => k === 'btls' || k === 'btprev');
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['btls']), 'phone: folded to Last session beta return (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(['btprev', 'btls']), 'Standard: Previous day, Last session (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('btprev'); ok(cap.hk[i0 - 1] === 'cpu' && cap.hk[i0 + 2] === 'last', 'between Usual choppiness and Last (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + 2] + ')');
+    const i0 = cap.hk.indexOf('btprev'); ok(cap.hk[i0 - 1] === 'efu' && cap.hk[i0 + 2] === 'last', 'between Usual choppiness and Last (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + 2] + ')');
     const ss = S.length === 1 ? [null, S[0]] : S;
     ok((cap.hd.btls || '') === day(ss[1]) && (ss[0] ? (cap.hd.btprev || '') === day(ss[0]) : !cap.hd.btprev), 'date lines: "' + cap.hd.btprev + '", "' + cap.hd.btls + '" (bot days ' + ss.join(', ') + ')'); }
   ok(cap.band.some(b => /^Beta return \(2\)|^Beta \(2\)/.test(b)), 'fold heading: ' + cap.band.filter(b => /Beta/.test(b)).join(' | '));

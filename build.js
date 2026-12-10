@@ -35,7 +35,7 @@ const appJs = '/* Alpha Quant Analytics, ' + srcFile + ' */\nwindow.__aqaMain=fu
 try { new Function(appJs); } catch (e) { console.error('SYNTAX ERROR (wrapped app):', e.message); process.exit(1); }
 const hash = crypto.createHash('sha256').update(appJs).digest('hex').slice(0, 12);
 const appName = 'app.' + hash + '.js';
-const banner = 'var BUILD_TS="v767 | Built: ' + buildTS + '";var AQA_BUILD="' + hash + '";';
+const banner = 'var BUILD_TS="v768 | Built: ' + buildTS + '";var AQA_BUILD="' + hash + '";';
 
 const html = `<!DOCTYPE html>
 <html lang="en">
@@ -66,7 +66,13 @@ button:active{transform:scale(0.93)!important;opacity:0.6!important;}
      before the body script appends Recharts. -->
 <script crossorigin src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
 </head>
-<body ontouchstart="">
+<body>
+<script>
+// v768: the old <body ontouchstart=""> (an iOS trick for :active styles) was a BLOCKING touch handler over the whole page: every
+// touch scroll had to wait for the main thread to answer it first, so scrolling stalled whenever the page was busy (Stock Selection
+// re-draws ~300 rows every 30 s). A passive listener keeps :active working on iOS and never holds a scroll.
+document.addEventListener('touchstart',function(){},{passive:true});
+</script>
 <div id="root"></div>
 <script>
 // The fallback below used to hang off onerror ALONE, which only fires when the script fails to

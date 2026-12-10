@@ -57,7 +57,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const REG = { compression: 0, normal: 1, elevated: 2, extreme: 3 }, RATE = { 'Strong Buy': 5, 'Buy': 4, 'Moderate Buy': 4, 'Hold': 3, 'Underperform': 2, 'Moderate Sell': 2, 'Sell': 1, 'Strong Sell': 0 };
     const HK = { rg252: 'hi252', rg126: 'hi126', rg63: 'hi63', rg20: 'hi20', rg5: 'hi5', rg3: 'hi3', rgp: 'hip', rgt: 'hi' };
     const sv = (r, k) => { if (k === 'reg') return r.reg in REG ? REG[r.reg] : null; if (k === 'regs') return r.regs === 'up' ? 2 : r.regs === 'steady' ? 1 : r.regs === 'down' ? 0 : null;
-      if (k === 'yr' || k === 'trr') return r[k] in RATE ? RATE[r[k]] * 1000 + (+r[k + 'n'] || 0) : null; if (HK[k]) return r[HK[k]] == null ? null : r[HK[k]]; if (k === 'cpu') return r.cpuO == null ? null : r.cpuO; /* v763: Usual choppiness sorts by the usual overlap */ const v = r[k]; return v === undefined ? null : v; };
+      if (k === 'yr' || k === 'trr') return r[k] in RATE ? RATE[r[k]] * 1000 + (+r[k + 'n'] || 0) : null; if (HK[k]) return r[HK[k]] == null ? null : r[HK[k]]; if (/^(ov|ef)(\d+|prev|ls|cs|u|a\d+)$/.test(k)) return r.oeBond || r[k] == null ? null : r[k]; /* v768: bond and cash funds sort last */ const v = r[k]; return v === undefined ? null : v; };
     const rank = {}; base.forEach((t, i) => rank[t] = i);
     const exp = (k, dir) => base.slice().sort((a, b) => { const x = sv(rows[a], k), y = sv(rows[b], k);
       if (x == null && y == null) return rank[a] - rank[b]; if (x == null) return 1; if (y == null) return -1;
@@ -65,7 +65,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       return (dir === 'asc' ? x - y : y - x) || rank[a] - rank[b]; });
     let nb = 0;
     for (const k of keys.concat(['__stock'])) {
-      const first = (k === 'enext' || k === '__stock') ? 'asc' : 'desc', second = first === 'asc' ? 'desc' : 'asc';
+      const first = (k === 'enext' || k === '__stock' || /^ef(\d+|prev|ls|cs|u|a\d+)$/.test(k)) ? 'asc' : 'desc', second = first === 'asc' ? 'desc' : 'asc';
       const sel = k === '__stock' ? 'tr[data-ss-hrow] th:nth-child(2)' : `[data-ss-h="${k}"]`, kk = k === '__stock' ? 'ticker' : k;
       const snap = () => page.evaluate(() => { const o = {}; Object.values(window.__ssRows).forEach(r => { o[r.ticker] = JSON.parse(JSON.stringify(r, (k, v) => (k.endsWith('Note') || k === 'regRow' || k.endsWith('Ck')) ? undefined : v)); });
         return { o, ord: [...document.querySelectorAll('tr[data-ss-row]')].map(tr => tr.getAttribute('data-ss-row')) }; });
@@ -185,7 +185,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(400);
     const dk = await page.evaluate(() => [...document.querySelectorAll('[data-ss-def]')].map(e => e.getAttribute('data-ss-def'))), hk = await hdrKeys();
     ok(dk.join() === hk.join(), 'definitions = the columns on screen, in order (' + dk.length + ')');
-    const ex = await page.evaluate(() => ['ss-tr-explain', 'ss-wd-explain', 'ss-ch-explain', 'ss-cp-explain', 'ss-earn-explain', 'ss-an-explain', 'ss-ret-explain']   /* v762: Choppiness's box replaced Back and forth's */.filter(id => document.querySelector(`[data-testid="${id}"]`)));
+    const ex = await page.evaluate(() => ['ss-tr-explain', 'ss-wd-explain', 'ss-ch-explain', 'ss-oe-explain', 'ss-earn-explain', 'ss-an-explain', 'ss-ret-explain']   /* v762: Choppiness's box replaced Back and forth's */.filter(id => document.querySelector(`[data-testid="${id}"]`)));
     ok(ex.length === 7, 'plain-words boxes: ' + ex.join(','));
     await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300); ok(!(await page.$('[data-ss-def]')), 'definitions close again');
   }

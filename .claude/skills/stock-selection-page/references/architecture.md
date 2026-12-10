@@ -9,9 +9,9 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 ## Layers
 
 1. **Constants** (`SS_*`): `SS_LISTS` (tabs: 1-4 bands, 5 All, 6 Other, 7 Shortlist), `SS_OWN` (limits of Other / Shortlist: 100 each),
-   `SS_COLS` (189 columns: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
-   `SS_GROUPS` (chooser groups, in order), `SS_FOLD` (14 fold-up groups: id, heading, short heading, lead column, members), `SS_STD`
-   (the Standard view: 113 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_FUND`
+   `SS_COLS` (203 columns at v768: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
+   `SS_GROUPS` (chooser groups, in order), `SS_FOLD` (16 fold-up groups: id, heading, short heading, lead column, members), `SS_STD`
+   (the Standard view: 123 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_FUND`
    (ETF, ETV, ETN, ETS), the `SS_*_EXPLAIN` plain-words texts, thresholds (`SS_STALE_S` 300 s, `SS_SHARES_DAYS` 10, `SS_WU_MIN` 60,
    `SS_CP_TICK` 8, `SS_STALL_MS` 2 min, `SS_BAND_H` 40 px).
 2. **Formatters** (`ssPx`, `ssSp`, `ssPc`, `ssCap`, `ssBig`, `ssInt`, `ssRg`, `ssStrike`, `ssGxM`, `ssDay`, `ssDmy`, `ssEtHm`,
@@ -69,8 +69,14 @@ content (a new array with the same names must not restart the effects: `CLAUDE.m
 
 ## The rows and the table
 
-`rows = names of the tab` → `ssRow(...)` each → filter (`q`) → sort (`ssSortVal`, three clicks: desc / asc / list order; a text column
-asc first; blanks last both ways) → render. Columns come from the view (`work` or the selected saved view or `SS_STD`), filtered by
+Rows (v768): one effect builds every name’s row with `ssRow(...)` in **8 ms slices** (yielding through a `MessageChannel`), keeping a
+per-name cache keyed on that name’s inputs plus the minute, so a live pull rebuilds only the names whose data changed; then
+`ssOeRanks` ranks the Overlap / Efficiency figures across the page names, `window.__ssRows` is set and the result is committed with
+`React.startTransition` (`rowsSt`; "Working out the table…" until the first one). A failed build shows a status line. Then
+`rows of the tab` → filter (`q`) → sort (`ssSortVal`, three clicks: desc / asc / list order; a text column, or one marked `asc`, asc first;
+blanks last both ways; ties by list rank from the `rankOf` map, never by copying rows) → render through the memoised row component
+`SsTr` (re-renders a row only when its row object, position, columns, header dates, theme or frozen widths change; the live and
+whole-day-so-far loaders keep the old objects when nothing changed so unchanged rows stay the same object). render. Columns come from the view (`work` or the selected saved view or `SS_STD`), filtered by
 `SS_BYK` (a removed column in a saved view is dropped). Fold groups: a run of two or more adjacent columns of one `SS_FOLD` group gets a
 heading cell with Fold / Expand; folded leaves the lead column; the state is per device (`ss_fold`), default folded on a phone
 (`ssPhoneScreen()`: the screen's shortest side under 600 px). Two sticky header rows (the heading row 40 px high, never wraps), `#` and
@@ -79,8 +85,8 @@ Stock frozen. Each header carries its definition as `title` and, for dated colum
 
 `renderCell` switches on the column's format `f` (36 formats at v764; `references/columns.md` gives each column's): numbers (`int`, `big`,
 `cap`, `px`, `usd`, `p0`, `p2`, `sp1`, `susd`, `x2`), prices (`last`, `lastt`, `quote`, `spread`, `hl`, `peak`, `prange`), two-line cells
-(`hlp` high / low / range, `mav` distance over the average, `chp` / `chd` close → high, `cps` chop score over efficiency · overlap,
-`cpu` usual day, `gpx` distance over a gamma strike, `pm1` implied move over its $ range, `vote` count over share, `tgt` distance over
+(`hlp` high / low / range, `mav` distance over the average, `chp` / `chd` close → high, `oe` an overlap or efficiency figure coloured by its page rank (v768; was `cps` / `cpu`),
+ `gpx` distance over a gamma strike, `pm1` implied move over its $ range, `vote` count over share, `tgt` distance over
 target), words (`txt`, `toplist`, `reg`, `shift`, `gst`, `rating`), and `gmu`, `ivp`, `edate`. After the switch, every blank cell (`–`) gets a hover: its group's miss text or the row's `k+'Note'` (v764: no blank cell
 without a reason).
 

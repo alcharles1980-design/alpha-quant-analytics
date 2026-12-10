@@ -34,7 +34,8 @@ under load). Add `dist` to test the local build served at the live origin (real 
 | `fmtcheck.py cap.json` (`--control`) | every rendered cell from an independent formatter with JS rounding; colours; links | 0 mismatches (gamma formats are `gxcheck.py`'s) |
 | `ZBACK=1 wdlive.py cap.json` (`raw` = control) | the whole day so far against the night job's own code at the page's moment | `mismatches 0`; minute bounds inside except Form T prints |
 | `gxpage.js [dist] gx.json` + `gxcheck.py gx.json` (`CONTROL=1`) | every gamma / implied-vol cell from the `gamma_read` reply the page used | 37 checks; 0 mismatches |
-| `cppage.js [dist] cp.json` (`W=390`; `CONTROL=swap`) | every choppiness cell against its own mapping of `chop_read` | 16 checks (10 on a phone) |
+| `oepage.js [dist] oe.json` (`W=390`; `CONTROL=flip`) | every Overlap / Efficiency cell against its own ranks from `chop_read`: figure, rank, colour, greying, hover; order, sorts | 23 checks (11 on a phone) |
+| `smooth.js [dist]` | phone at 4x slower CPU: no blocking touch listener, no long task, main thread mostly idle | 6 checks; live v767 fails 4 |
 | `unit.js`, `gamma.js`, `wdmarks.js` | the shipped `ssRow` / `ssWdLive` under a fake clock in every time state | 62 / 34 / 26 checks, 0 fails |
 | `ui.js [dist]` | every control: tabs, sorting every column, folds, chooser, saved views, filter, Refresh, definitions, hidden tab, Back | `fails 0`; ~20 min: background it, read the summary line |
 | `dev.js [dist]` (`ONLY=se320,lap1280`) | nine devices: no sideways scroll, folds, Market cap first, sticky rows, frozen columns | `fails 0` |
@@ -48,7 +49,7 @@ under load). Add `dist` to test the local build served at the live origin (real 
 ## 3. Live
 
 After `git push origin main` (Actions deploys in ~1 minute): `prod-check.sh`, then `cap.js` / `check.py` / `fmtcheck.py` and
-`cppage.js live`, `gxpage.js live` on the live site; `dev.js` on a phone and a laptop.
+`oepage.js live`, `gxpage.js live`, `smooth.js live` on the live site; `dev.js` on a phone and a laptop.
 
 ## Traps already paid for (read before trusting a red or a green)
 
