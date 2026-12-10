@@ -1939,6 +1939,8 @@ current day = **every hour, round the clock** while a bot day is in progress.
   the same moment equals the stored rows on **306 of 306**, and `betacheck.py` (the grid rules written again) on it: 118 name-days, 0 mismatches.
 - `reg.js 1280` against deployed v770 on replayed Alpaca data (623 replies, 0 misses): **37,638 cells identical, 0 different**; the only header
   differences are the six new columns, the only group difference Beta 2 → 8 columns.
+- `ui.js` on the build: 237 checks, 130 of 130 columns sort right, the test views written and deleted (`stock_selector_views` empty after); one
+  failure, "visible again": one snapshot request at once and the other three not within 8 s (00:4x ET); section H run again alone: 4 of 4.
 - `xp.js` 28 of 28 (every column explained, the six new ones included); `dev.js` (320, 390, iPad 820, 1280) 40 checks, 0 failures; `fail.js beta`:
   every Beta cell "could not be loaded", the health line red for Beta return and Beta current day.
 - `ops.tracked_fill_beta` (live md5 `091abaa0…`): nothing to start (all 306 names have 20 rows); with BBW added (rolled back) `start` at 16:00
