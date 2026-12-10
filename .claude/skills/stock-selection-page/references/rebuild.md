@@ -98,7 +98,7 @@ ops default privileges do not cover new functions). Check:
 | `chop-dispatch` | :03 :05 :33 :35 of 14-21, Mon-Fri | `ops.chop_dispatch()` on `ops.chop_slots` |
 | `freshness-check` | :04 :19 :34 :49 | `ops.freshness_check()` |
 | `tracked-fill` | :13 :28 :43 :58 | `ops.tracked_fill()` |
-| `workflow-dispatch-check` | every 10 min | alerts on a dispatch GitHub did not accept |
+| `workflow-dispatch-check` | every 30 min (`8,38 * * * *`, since 10 Dec 2026) | alerts on a dispatch GitHub did not accept |
 | `cycles-failure-check` (10 Dec 2026, job 104) | :01 :16 :31 :46 | `ops.cycles_failure_check()`: a failed `cycles.yml` run → push, re-run with its own inputs 15 min later (twice at most), recovered / still failing pushes (MANIFEST 30) |
 
 When adding a job, check what else fires in that minute (`:00` is the busiest) and write ET times for both UTC offsets with an

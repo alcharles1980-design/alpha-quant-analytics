@@ -1624,7 +1624,7 @@ timer deserves to be deliberate.
 
 **Dispatch path.** `ops.dispatch_workflow(workflow, inputs)` POSTs to the GitHub `workflow_dispatch`
 API using `github_pat` from `app_config`, and logs the pg_net request id in `workflow_dispatch_log`.
-`ops.workflow_dispatch_check()` (job `workflow-dispatch-check`, every 10 min) reads each status into
+`ops.workflow_dispatch_check()` (job `workflow-dispatch-check`, every 30 min since 10 Dec 2026, was 10) reads each status into
 `workflow_dispatch_status`: **204** accepted, **-1** no status, **-2** response pruned before it was
 read. Anything other than 204 writes a **critical** `integrity_log` row and sends a phone push.
 `ops` is not exposed by PostgREST, so the anon key cannot call these (PGRST106, verified). Proven
@@ -1750,7 +1750,7 @@ Grail page shows a price as live only if stamped within 2 h, so from ~22:00 ET t
 **Already DST-safe, deliberately untouched:** `overnight-level-scan` (gates on the ET hour; cron
 `*/2 0-9`), the `nvda-switch-*` jobs (retired 10 Dec 2026; see the OPS entry of that date), `data_integrity_check` / `session_pace_ratio` /
 `shortlist_signal` / `hidden_levels_view` (all read the ET clock), `chop-price-refresh` (ET date), and
-`regime-classify` (02:00 UTC, after the close in both seasons).
+`regime-classify` (02:00 UTC; job 22 removed 10 Dec 2026: nothing read its `market_regime` rows).
 
 **Superseded but left in place.** In the chat that did this, replacing or dropping an existing object
 was blocked, so these remain and are unused: `public.chop_scan_integrity_check` (job 53 now calls
@@ -1890,6 +1890,37 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > top and check the heading below it is the next version down.** This is the same class as §11e's
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
+
+### OPS — database load cuts after the load audit (Dec 10 2026; no app version)
+
+**User request** (Thu 10 Dec, 16:00 ET): list everything that runs and uses data, cut load and unneeded tasks, make sure nothing grows
+unchecked. After the audit (and v776 / the NVDA retirement the same evening) he answered "Yes go ahead" (17:49 ET) to six changes.
+SQL, reasons and checks: `docs/sql/2026-12-10-load-cuts.sql`; revert beside it.
+- **Jobs removed:** 2 and 3 (deletes from the empty `optimal_tp_hourly` / `cached_daily_optimal_tp`), 10 and 11 (weekly vacuums of the
+  same), 22 `regime-classify-daily` (wrote `market_regime`, 14 ETFs, which nothing reads; the Edge Function stays).
+- **Less often:** `data_integrity_check` (38) and `ladder_integrity_check` (49) every 3 hours, `db_watchdog_snap` (54) every 15 minutes,
+  `ops.workflow_dispatch_check` (69) every 30 minutes.
+- **Retention:** job 105 `purge_small_logs` (03:57 UTC) keeps 180 days of `workflow_dispatch_log` / `_status`, `gamma_runs`, `chop_runs`,
+  `db_size_history` (nothing deleted them). `predictor_snapshots` and `iv_history` are kept as history.
+- **Overnight scanner** (Edge Function `overnight-actives` v9): its stock list (11,738 names) comes from one call, rpc
+  `overnight_scan_universe` (service role only), instead of ~12 pages of `market_universe_full` through PostgREST (~700 MB of buffer
+  work a run); same names in the same order (checked), paging kept as the fallback. Dry run on session 10 Dec: 1,917 rows, 4 s.
+- **Prior closes:** index `prev_rth_closes_date_cover (trade_date, ticker) include (close)`: `get_prev_rth_closes` reads 47 buffers
+  instead of 9,366, same output.
+- **Pre/after-market stock list:** `premarket_scan_universe()` keeps its last answer in `ops.scan_universe_cache` and recomputes only when
+  an input changes (a new screener scan, a new overnight session, rows added to or removed from `overnight_actives`, any write to
+  `market_universe_full`; the last two from the statistics counters, so the key is cheap). Cached call 4.6 ms (was 683 ms); output
+  identical (2,830 names). Execute is now service role only (the app never called it). The first key (screener and overnight date only)
+  would have kept the list cached at the 20:05 ET after-market settle for the next pre-market, without the names that traded later that
+  night and with the market caps from before the nightly refresh; replaced at 18:11 ET before any pre-market run used it.
+- **After-market save: measured, not changed.** The audit's 234k buffers a call (10x pre-market) is the average since 2 Dec; three live
+  calls on 10 Dec 18:00-18:06 ET took 38.5k each (pre-market 22.5k, overnight 41k), the code equals the pre-market save, and no forward
+  recompute or extra baseline rebuild ran. A rolled-back test of fillfactor 70 without `idx_am_actives_date_trades` made 46% of updates
+  HOT and cut WAL 29%: small against the host's disk traffic, not applied. Lesson: buffer touches of pages already in memory are not
+  what makes this instance swap; judge memory load by distinct pages and process memory (§10).
+- Checked: 67 jobs, 65 active; the new schedules in `cron.job`; job 105's deletes planned with EXPLAIN; the cache row in the new key
+  format. **To check:** the first overnight run on v9 (20:00 ET 10 Dec) writes as before and the `market_universe_full` paging calls in
+  `pg_stat_statements` stop growing; pre-market at 04:00 ET recomputes the list once, then reads the cache.
 
 ### v776 — Narrow Range Screener, Band Prediction and Evening Swing Screen removed, with all their data (Dec 10 2026)
 
@@ -8573,7 +8604,7 @@ xargs -0` worked.)*
 Everything running without anyone present. **Re-verify with `./scripts/prod-check.sh` plus the cron
 query below; do not trust this list on its own.**
 
-**69 pg_cron jobs active, 71 in all (counted 10 Dec 2026 17:45 ET, after the NVDA switch jobs 57-60 and the NRS jobs 52 and 62 were removed; job 40 `alert-dispatcher` and job 51 `overnight-level-scan` paused) (Dec 10 2026: job 104 `cycles-failure-check` added (a failed cycles run alerts and is re-run), job 103 `beta-live-dispatch` added for v771; Dec 9 2026: `purge_beta_returns` added for v767, `tracked-fill` also runs `ops.tracked_fill_beta`; Dec 7 2026: job 101 `chop-dispatch` added for v762; Dec 3 2026: job 100 `purge_signal_rth_bars` added, job 40 `alert-dispatcher` paused, job 54 `db-watchdog` every 5 minutes; Dec 2 2026: job 99 `gamma-dispatch` added for v760, job `tracked-fill` for v757, job 97 `freshness-check` for v756; Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
+**65 pg_cron jobs active, 67 in all (counted 10 Dec 2026 18:15 ET, after the NVDA switch jobs 57-60, the NRS jobs 52 and 62 and jobs 2, 3, 10, 11, 22 were removed and job 105 `purge_small_logs` added; job 40 `alert-dispatcher` and job 51 `overnight-level-scan` paused) (Dec 10 2026: load cuts, see the OPS entry of that date; job 104 `cycles-failure-check` added (a failed cycles run alerts and is re-run), job 103 `beta-live-dispatch` added for v771; Dec 9 2026: `purge_beta_returns` added for v767, `tracked-fill` also runs `ops.tracked_fill_beta`; Dec 7 2026: job 101 `chop-dispatch` added for v762; Dec 3 2026: job 100 `purge_signal_rth_bars` added, job 40 `alert-dispatcher` paused, job 54 `db-watchdog` every 5 minutes; Dec 2 2026: job 99 `gamma-dispatch` added for v760, job `tracked-fill` for v757, job 97 `freshness-check` for v756; Dec 1 2026: job `wholeday-usual-refresh` added for v751; Nov 30 2026: job 95 `earnings-crosscheck` added for v749, job 94 `pipeline-earnings-edgar` for v748; Nov 27 2026: jobs 92 `wholeday-nightly` and 93 `purge_wholeday_ranges` added for v736; 64 on Nov 22, when job 91 `cleanup_chop_screener` was added; 63 on Nov 1, when `cycles-nightly`
 and `cycles-weekly` were added for v700; 61 after
 job 88 `purge_hidden_levels` on Oct 31; 60 after removing `pipeline-nightly-onon` on Oct 29; 44 on
 Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in §8y. The ones most often relevant:
@@ -8581,15 +8612,17 @@ Jul 30).** 13 are ET-guarded and 8 dispatch GitHub workflows; both lists are in 
 | job | schedule (UTC) | what |
 |---|---|---|
 | **51** | `*/2 0-9 * * *` | `overnight-level-scan` → fills `hidden_levels` (§9c). **Paused 8 Dec 2026** (`active = false`, Nasdaq 23/5; rebase on the NBBO first) |
-| 24 | `*/5 0-8 * * *` | overnight-actives live scan (skips outside 20:00–04:00 ET); since 8 Dec (v8) every venue from 21:00 ET, Blue Ocean 20:00–20:59 |
+| 24 | `*/5 0-8 * * *` | overnight-actives live scan (skips outside 20:00–04:00 ET); since 8 Dec (v8) every venue from 21:00 ET, Blue Ocean 20:00–20:59; since 10 Dec (v9) its stock list comes from one call, rpc `overnight_scan_universe` |
 | 29 | `*/3 8-14 * * 1-5` | pre-market actives (skips outside 04:00–10:00 ET) |
 | 34 · 85 | `*/3 20-23 * * 1-5` · `*/3 0 * * 2-6` | after-market actives (skips outside 16:00–20:00 ET) |
-| 38 | `7 * * * *` | `data_integrity_check()` → `integrity_log` |
+| 38 | `7 */3 * * *` | `data_integrity_check()` → `integrity_log` (every 3 h since 10 Dec 2026, was hourly) |
 | **40** | `*/5 * * * *` | **alert-dispatcher**, see below. **Paused Dec 3 2026** (`active = false`; 0 schedules, 0 recipients) |
 | 21 | `30 1 * * 2-6` | chop-scan-daily → `ops.dispatch_workflow` |
 | 53 | `40 * * * *` | `ops.chop_scan_integrity_check(true)` |
-| 69 | `*/10 * * * *` | `ops.workflow_dispatch_check()`: alerts on any non-204 dispatch |
+| 69 | `8,38 * * * *` | `ops.workflow_dispatch_check()`: alerts on any non-204 dispatch (every 30 min since 10 Dec 2026) |
 | 26 | `20 */6 * * *` | db size guard |
+| 54 | `2,17,32,47 * * * *` | `db_watchdog_snap()` (every 15 min since 10 Dec 2026, was 5) |
+| 105 | `57 3 * * *` | `purge_small_logs`: keeps 180 days of `workflow_dispatch_log` / `_status`, `gamma_runs`, `chop_runs`, `db_size_history` |
 | **97** | `4,19,34,49 * * * *` | `ops.freshness_check()`: every source against when it was due; one automatic re-run; a push only if that fails (§8y, v756) |
 
 **Written from the browser (v718): `stock_selector_views`**, the Stock Selection page's saved column views (a few rows, layout only).

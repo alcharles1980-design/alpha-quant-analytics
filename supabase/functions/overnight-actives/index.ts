@@ -54,9 +54,19 @@ function J(o: unknown, status = 200): Response {
 
 function utcDate(d: Date): string { return d.toISOString().slice(0, 10); }
 
-// PostgREST silently caps result sets (~1000 rows) regardless of &limit=, so the universe must be
-// paged explicitly with Range headers or we'd scan only a fraction of the market.
+// UNIVERSE (v9, 10 Dec 2026): one call to rpc overnight_scan_universe() (text[], one pass over the table, ~6.5 MB of buffer
+// reads). Until v8 every 5-minute run paged market_universe_full 1,000 rows at a time with ORDER BY + OFFSET: 12 requests and
+// ~700 MB of buffer reads a run, 20% of the database's memory work. The paged read stays as the fallback.
+// PostgREST silently caps result sets (~1000 rows) regardless of &limit=, so the fallback pages with Range headers; the RPC
+// returns one scalar array, which the cap does not touch.
 async function loadUniverse(): Promise<string[]> {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/overnight_scan_universe`, { method: "POST", headers: sb, body: "{}" });
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j) && j.length > 1000) return j.filter((t) => typeof t === "string" && t);
+    }
+  } catch (_e) { /* fall back to paging */ }
   const out: string[] = [];
   const PAGE = 1000;
   for (let offset = 0; offset < 40000; offset += PAGE) {
