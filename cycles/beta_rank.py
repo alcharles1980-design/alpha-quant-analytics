@@ -21,17 +21,51 @@ fee. Needs at least $250 in use on average (half a lot, the kit's MINCAP rule) f
 the hover (open lots, their cost and paper P&L).
 
   python3 beta_rank.py DAY [DAY ...] [--names A,B,...]    compute and print (no publish); run_cycles.py beta publishes.
+
+Optimal profit taker (v775, Albert, 10 Dec 2026 04:04 ET: "set up the optimal profit taker discovery ... continue using the 0.5% increment
+of $500 per range ... for the respective periods, display what the optimal profit taker would have been in hindsight"; his choices: profit
+takers 0.5% to 3% in 0.1% steps; windows = the average of each day's best; each cell the best profit taker with its return and cycles;
+the current day hourly). For every name and bot day the same simulation is run once per profit taker in PTS (the Beta settings otherwise
+unchanged: increment 0.5%, $500 a level, fresh start at 8 pm, fee $0.70 a completed cycle, at least $250 in use on average for a return).
+The optimal profit taker = the one with the highest return after fees (ties: the lowest); none when no profit taker had $250 in use
+('u') or none completed a cycle ('z'). The 1.5% run of the sweep must equal the Beta row exactly (checked on every row).
 """
 import os, sys, json, time, datetime as dt, numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C, botsim as BS
 
-VERSION = 'beta v2 (9 Dec 2026): increment 0.5%, profit taker 1.5%, $500 a level, fee $0.70 a cycle, 8 pm-8 pm ET bot day, fresh start'
+VERSION = 'beta v2 (9 Dec 2026): increment 0.5%, profit taker 1.5%, $500 a level, fee $0.70 a cycle, 8 pm-8 pm ET bot day, fresh start; optimal profit taker sweep 0.5%-3% in 0.1% steps (v775, 10 Dec 2026)'
 LOT = 500.0
 BETA = dict(inc=0.5, inc_type='percent', pt=1.5, pt_type='percent', amount=LOT, quantity=None, shape=None)
 MINCAP = LOT / 2
 CYCLE_FEE = 0.70                               # $ per completed cycle (buy + sale), Beta only (v2, 9 Dec 2026)
 MINBARS = 10                                   # day_rank.py's rule: a bot day with fewer 1-minute bars is not simulated
+PTS = [round(0.5 + 0.1 * i, 1) for i in range(26)]   # v775: the profit takers tried, 0.5% .. 3.0% in 0.1% steps (Albert, 10 Dec 2026)
+I15 = PTS.index(1.5)
+
+
+def pt_sweep(g, day, beta, end=None, elapsed=None):
+    """v775: the bot day once per profit taker in PTS (Beta settings otherwise). `beta` = the Beta row just computed (1.5%), which the
+    sweep's 1.5% run must reproduce. Finished days: exposure = botsim.daily's 24-hour average; so far (end, elapsed): capital-days so far /
+    days elapsed, as beta_live.compute. Returns the row fields: sw_net, sw_cyc (one per profit taker; sw_net None when under $250 in
+    use), opt_pt / opt_net / opt_cyc / opt_exp (the best: highest return after fees, the lowest profit taker on a tie) or opt_why."""
+    nets, cycs, exps = [], [], []
+    for pt in PTS:
+        cyc, opn, _ = BS.run_stock(g, dict(BETA, pt=pt))
+        D = BS.daily(cyc, opn, [day], **({'end': end} if end is not None else {})).iloc[0]
+        exp = float(D.exposure) / elapsed if elapsed else float(D.exposure); n = int(D.cycles)
+        nets.append(round((float(D.profit) - CYCLE_FEE * n) / exp, 8) if exp >= MINCAP else None); cycs.append(n); exps.append(round(exp, 4))
+    b = beta.get('net')
+    if cycs[I15] != beta['cycles'] or (b is None) != (nets[I15] is None) or (b is not None and abs(nets[I15] - b) > 1e-7):
+        raise RuntimeError(f'{beta["sym"]} {day}: the sweep at 1.5% ({cycs[I15]} cycles, {nets[I15]}) differs from Beta ({beta["cycles"]}, {b})')
+    out = dict(sw_net=nets, sw_cyc=cycs)
+    ok = [i for i, v in enumerate(nets) if v is not None]
+    if not ok: out['opt_why'] = 'u'
+    else:
+        i = max(ok, key=lambda j: (nets[j], -j))
+        if nets[i] <= 0: out['opt_why'] = 'z'
+        else: out.update(opt_pt=PTS[i], opt_net=nets[i], opt_cyc=cycs[i], opt_exp=exps[i])
+    return out
 
 
 def page_names():
@@ -112,7 +146,8 @@ def run_day(day, names):
                     g = g.copy(); k = g.t < t4
                     for c in 'ohlc': g.loc[k, c] = g.loc[k, c] / rel
                     note += '; the night before traded on the old share basis and its prices are put on the new one'
-        cyc, opn, info = BS.run_stock(g[['t', 'o', 'h', 'l', 'c']], BETA)
+        g5 = g[['t', 'o', 'h', 'l', 'c']]
+        cyc, opn, info = BS.run_stock(g5, BETA)
         D = BS.daily(cyc, opn, [day]).iloc[0]
         last = float(g.c.iloc[-1]); exp = float(D.exposure); fee = CYCLE_FEE * int(D.cycles)      # not botsim's per-share fee (D.fees)
         ok = exp >= MINCAP
@@ -123,6 +158,7 @@ def run_day(day, names):
                          low=float(g.l.min()), high=float(g.h.max()), bars=int(len(g)), levels=int(info['levels']),
                          start_t=pd.Timestamp(g.t.iloc[0]).strftime('%Y-%m-%dT%H:%M'), end_t=pd.Timestamp(g.t.iloc[-1]).strftime('%Y-%m-%dT%H:%M'),
                          note=note))
+        rows[-1].update(pt_sweep(g5, day, rows[-1]))                    # v775: the optimal profit taker
     return rows
 
 
@@ -132,7 +168,8 @@ def compute(days, names):
         r = run_day(d, names); rows += r
         print(f'beta {d}: {sum(1 for x in r if "err" not in x)} of {len(names)} names simulated', flush=True)
     meta = dict(made=pd.Timestamp.now(tz='UTC').isoformat(), sessions=list(days), version=VERSION,
-                settings=dict(inc_pct=0.5, pt_pct=1.5, lot_usd=LOT, fee_per_cycle=CYCLE_FEE, min_capital=MINCAP, day='20:00 ET -> 20:00 ET'),
+                settings=dict(inc_pct=0.5, pt_pct=1.5, lot_usd=LOT, fee_per_cycle=CYCLE_FEE, min_capital=MINCAP, day='20:00 ET -> 20:00 ET',
+                              pt_sweep=PTS, pt_sweep_rule='best = highest return after fees, the lowest profit taker on a tie (v775)'),
                 counts=dict(names=len(names), rows=len(rows), with_figures=sum(1 for x in rows if 'err' not in x)),
                 seconds=round(time.time() - t0, 1))
     return meta, rows

@@ -10,7 +10,12 @@ run being checked (the kit's minute and night files), and compared field by fiel
   python3 beta_live.py --day D --now "D HH:MM" --out live.json --bars live.parquet; python3 betacheck.py live.json live.parquet
                                                     # v771: a current-day run, its own bars (average capital over the elapsed part)
 
-Passing: "checked N name-days, 10 fields each: 0 mismatches" (9 Dec 2026: 918 name-days, 0; the control 1,160)."""
+Passing: "checked N name-days, 10 fields each: 0 mismatches" (9 Dec 2026: 918 name-days, 0; the control 1,160).
+
+v775: SWEEP=1 also recomputes the optimal profit taker: the same rules once per profit taker 0.5% .. 3.0% in 0.1% steps, compared with
+the row's sw_net / sw_cyc element by element, and the optimum by this script's own rule (highest return after fees, the lowest profit
+taker on a tie; 'u' when no profit taker had $250 in use, 'z' when the best made no cycle) against opt_pt / opt_net / opt_cyc / opt_why.
+PTSHIFT=0.05 (control) tries 0.55% .. 3.05% instead: the arrays must mismatch."""
 import sys, json, math, os
 import pandas as pd
 
@@ -28,11 +33,12 @@ def levels(anchor, lo, hi):
     return sorted({float(x) for x in np.round(anchor * (1 + INC) ** ks, 2) if x > 0})
 
 
-def sim(g, s0, s1):
+def sim(g, s0, s1, pt=None):
     t = list(g.t); o, h, l, c = (list(g[k]) for k in 'ohlc')
     L = levels(o[0], min(l) * 0.9, max(h) * 1.1)
     import numpy as np
-    T = {x: float(np.round(x * (1 + PT), 2)) for x in L}
+    P = PT if pt is None else pt
+    T = {x: float(np.round(x * (1 + P), 2)) for x in L}
     held = {}                                   # level -> [buy minute, fill price, qty, target]
     cycles = []; prev = o[0]; held_cost = 0.0; peak = 0.0
     for k in range(len(o)):
@@ -63,6 +69,8 @@ def sim(g, s0, s1):
 
 
 bad = n = 0; fields = ['cycles', 'profit', 'fees', 'exposure', 'peak', 'open_lots', 'open_cost', 'unreal', 'ret', 'net']
+SWEEP = os.environ.get('SWEEP') == '1'; SHIFT = float(os.environ.get('PTSHIFT', '0'))
+GRID = [round(0.5 + 0.1 * i, 1) + SHIFT for i in range(26)]; sw_n = sw_bad = opt_bad = 0
 UPTO = (out['meta'].get('counts') or {}).get('upto')       # v771: a current-day run (beta_live.py): DATA_DIR = its --bars parquet
 for d in out['meta']['sessions']:
     s0, s1 = pd.Timestamp(d) - pd.Timedelta(hours=4), pd.Timestamp(d) + pd.Timedelta(hours=20)
@@ -94,4 +102,25 @@ for d in out['meta']['sessions']:
             tol = 1e-6 * max(1.0, abs(b)) if f not in ('cycles', 'open_lots') else 0
             if f in ('profit', 'fees', 'exposure', 'peak', 'open_cost', 'unreal'): tol = max(tol, 6e-4)   # stored rounded to 4 places
             if abs(a - b) > tol: bad += 1; print('MISMATCH', d, r['sym'], f, a, round(b, 6))
+        if SWEEP:
+            nets, cycs = [], []
+            for p in GRID:
+                q = sim(g.reset_index(drop=True), s0, s1, p / 100)
+                ex = q['exposure'] / el if UPTO else q['exposure']
+                nets.append((q['profit'] - q['fees']) / ex if ex >= MINCAP else None); cycs.append(q['cycles'])
+            sw_n += 1; rn, rc = r.get('sw_net'), r.get('sw_cyc')
+            if rn is None or rc is None or len(rn) != 26 or len(rc) != 26: sw_bad += 1; print('SWEEP missing', d, r['sym']); continue
+            for i in range(26):
+                if rc[i] != cycs[i] or (rn[i] is None) != (nets[i] is None) or (rn[i] is not None and abs(rn[i] - nets[i]) > 2e-6):
+                    sw_bad += 1; print('SWEEP MISMATCH', d, r['sym'], GRID[i], rn[i], rc[i], nets[i], cycs[i]); break
+            ok = [i for i, v in enumerate(nets) if v is not None]
+            if not ok: want = dict(opt_why='u')
+            else:
+                i = max(ok, key=lambda j: (nets[j], -j))     # the lowest profit taker on a tie
+                want = dict(opt_why='z') if nets[i] <= 1e-12 else dict(opt_pt=round(GRID[i], 2), opt_net=nets[i], opt_cyc=cycs[i])
+            got = dict(opt_why=r.get('opt_why'), opt_pt=r.get('opt_pt'), opt_net=r.get('opt_net'), opt_cyc=r.get('opt_cyc'))
+            same = (got['opt_why'] or None) == want.get('opt_why') and (want.get('opt_pt') is None) == (got['opt_pt'] is None) and (
+                want.get('opt_pt') is None or (abs(got['opt_pt'] - want['opt_pt']) < 1e-9 and got['opt_cyc'] == want['opt_cyc'] and abs(got['opt_net'] - want['opt_net']) < 2e-6))
+            if not same: opt_bad += 1; print('OPT MISMATCH', d, r['sym'], got, want)
 print(f'checked {n} name-days, {len(fields)} fields each: {bad} mismatches')
+if SWEEP: print(f'sweep: {sw_n} name-days x 26 profit takers: {sw_bad} arrays differ; optimum: {opt_bad} differ')

@@ -271,7 +271,22 @@ def publish_lists(snap, dry_run=False):
 BETA_ERR = None
 BETA_FN = 'beta-publish'                                    # Supabase Edge Function; checks this job's GitHub OIDC token
 BETA_AUD = 'aqa-beta'
-BETA_NUM = ['net', 'ret', 'cycles', 'profit', 'fees', 'exposure', 'peak', 'open_lots', 'open_cost', 'unreal', 'first_px', 'last_px', 'low_px', 'high_px']
+BETA_NUM = ['net', 'ret', 'cycles', 'profit', 'fees', 'exposure', 'peak', 'open_lots', 'open_cost', 'unreal', 'first_px', 'last_px', 'low_px', 'high_px',
+            'opt_pt', 'opt_net', 'opt_cyc', 'opt_exp']                      # v775: the optimal profit taker
+BETA_SEL = 'opt_why,sw_net,sw_cyc,' + ','.join(BETA_NUM)
+
+
+def beta_row_diff(x, a):
+    """The first field where a stored Beta row differs from the one sent (numbers to 1e-9 relative; v775 the sweep arrays element by
+    element), or None."""
+    near = lambda v, w: (v is None) == (w is None) and (v is None or abs(float(v) - float(w)) <= 1e-9 * max(1.0, abs(float(v))))
+    for k in BETA_NUM:
+        if not near(x.get(k), a.get(k)): return k
+    if x.get('opt_why') != a.get('opt_why'): return 'opt_why'
+    for k in ('sw_net', 'sw_cyc'):
+        v, w = x.get(k), a.get(k)
+        if (v is None) != (w is None) or (v is not None and (len(v) != len(w) or not all(near(p, q) for p, q in zip(v, w)))): return k
+    return None
 
 
 def beta_payload(meta, rows):
@@ -309,7 +324,7 @@ def beta(day_arg=None, names_arg=None):
     got, off = {}, 0
     while True:
         g = requests.get(f'{url}/rest/v1/beta_returns', headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}),
-                         params={'select': 'sym,session,err,' + ','.join(BETA_NUM), 'session': f'in.({",".join(sessions)})'}, timeout=60)
+                         params={'select': 'sym,session,err,' + BETA_SEL, 'session': f'in.({",".join(sessions)})'}, timeout=60)
         g.raise_for_status(); pg = g.json(); got.update({(a['sym'], a['session']): a for a in pg})
         if len(pg) < 1000: break
         off += 1000
@@ -320,9 +335,8 @@ def beta(day_arg=None, names_arg=None):
         if x.get('err'):
             if a['err'] != x['err'] and a['cycles'] is None: bad.append(f'{x["sym"]} {x["session"]} err')
             continue
-        for k in BETA_NUM:
-            v, w = x.get(k), a[k]
-            if (v is None) != (w is None) or (v is not None and abs(float(v) - float(w)) > 1e-9 * max(1.0, abs(float(v)))): bad.append(f'{x["sym"]} {x["session"]} {k}'); break
+        k = beta_row_diff(x, a)
+        if k: bad.append(f'{x["sym"]} {x["session"]} {k}')
     if bad: raise RuntimeError(f'beta read-back: {len(bad)} rows differ: {", ".join(bad[:8])}')
     rb = requests.post(f'{url}/rest/v1/rpc/beta_read', headers=sb_headers(), data='{}', timeout=60); rb.raise_for_status(); rb = rb.json()
     newest = [str(x) for x in (rb.get('sessions') or [])]
@@ -356,7 +370,7 @@ def beta_live(day_arg=None):
     got, off = {}, 0
     while True:
         g = requests.get(f'{url}/rest/v1/beta_live', headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}),
-                         params={'select': 'sym,session,upto,err,run_made,' + ','.join(BETA_NUM)}, timeout=60)
+                         params={'select': 'sym,session,upto,err,run_made,' + BETA_SEL}, timeout=60)
         g.raise_for_status(); pg = g.json(); got.update({a['sym']: a for a in pg})
         if len(pg) < 1000: break
         off += 1000
@@ -368,9 +382,8 @@ def beta_live(day_arg=None):
             if a['err'] != x['err'] and not (a['session'] == day and a['cycles'] is not None): bad.append(f'{x["sym"]} err')
             continue
         if a['session'] != day: bad.append(f'{x["sym"]} session {a["session"]}'); continue
-        for k in BETA_NUM:
-            v, w = x.get(k), a[k]
-            if (v is None) != (w is None) or (v is not None and abs(float(v) - float(w)) > 1e-9 * max(1.0, abs(float(v)))): bad.append(f'{x["sym"]} {k}'); break
+        k = beta_row_diff(x, a)
+        if k: bad.append(f'{x["sym"]} {k}')
     if bad: raise RuntimeError(f'beta live read-back: {len(bad)} rows differ: {", ".join(bad[:8])}')
     print(f'beta live read back: {len(body["rows"])} rows ({meta["counts"]["with_figures"]} with bars) for the bot day of {day} to {meta["counts"]["upto"]}', flush=True)
     return meta

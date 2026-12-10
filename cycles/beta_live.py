@@ -124,7 +124,8 @@ def compute(D, names, now_utc):
                     g = g.copy(); k = g.t < t4
                     for c in 'ohlc': g.loc[k, c] = g.loc[k, c] / rel
                     note += '; the night before traded on the old share basis and its prices are put on the new one'
-        cyc, opn, info_s = BS.run_stock(g[['t', 'o', 'h', 'l', 'c']], BR.BETA)
+        g5 = g[['t', 'o', 'h', 'l', 'c']]
+        cyc, opn, info_s = BS.run_stock(g5, BR.BETA)
         Dd = BS.daily(cyc, opn, [day], end=upto).iloc[0]
         avg = float(Dd.exposure) / elapsed                                  # capital-days so far / days elapsed
         last = float(g.c.iloc[-1]); fee = BR.CYCLE_FEE * int(Dd.cycles); ok = avg >= BR.MINCAP
@@ -135,9 +136,11 @@ def compute(D, names, now_utc):
                          low=float(g.l.min()), high=float(g.h.max()), bars=int(len(g)), levels=int(info_s['levels']),
                          start_t=pd.Timestamp(g.t.iloc[0]).strftime('%Y-%m-%dT%H:%M'), end_t=pd.Timestamp(g.t.iloc[-1]).strftime('%Y-%m-%dT%H:%M'),
                          note=note))
+        rows[-1].update(BR.pt_sweep(g5, day, rows[-1], end=upto, elapsed=elapsed))   # v775: the optimal profit taker so far
     meta = dict(made=pd.Timestamp.now(tz='UTC').isoformat(), sessions=[day], version=VERSION,
                 settings=dict(inc_pct=0.5, pt_pct=1.5, lot_usd=BR.LOT, fee_per_cycle=BR.CYCLE_FEE, min_capital=BR.MINCAP, day='20:00 ET -> 20:00 ET',
-                              so_far='return so far = profit / average capital in use so far'),
+                              so_far='return so far = profit / average capital in use so far', pt_sweep=BR.PTS,
+                              pt_sweep_rule='best = highest return after fees, the lowest profit taker on a tie (v775)'),
                 counts=dict(names=len(names), rows=len(rows), with_figures=sum(1 for x in rows if 'err' not in x),
                             upto=pd.Timestamp(upto).tz_localize(ET).isoformat(), elapsed_h=round(elapsed * 24, 3), **info),
                 seconds=round(time.time() - t0, 1))
