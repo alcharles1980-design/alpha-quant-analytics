@@ -63,8 +63,12 @@ def status(st, msg, pct=0):
         if STATUS_ID is None:
             r = requests.post(f'{url}/rest/v1/pipeline_status', headers=h, json=body, timeout=30)
             if r.ok and r.json(): STATUS_ID = r.json()[0]['id']
-        else:
-            requests.patch(f'{url}/rest/v1/pipeline_status?id=eq.{STATUS_ID}', headers=h, json=body, timeout=30)
+            else: print('status write refused:', r.status_code, r.text[:200], flush=True)
+        else:   # v771: read the answer (a refused last write left a finished run 'running', 10 Dec); try twice
+            for k in range(2):
+                r = requests.patch(f'{url}/rest/v1/pipeline_status?id=eq.{STATUS_ID}', headers=h, json=body, timeout=30)
+                if r.ok: break
+                print('status write refused:', r.status_code, r.text[:200], flush=True); time.sleep(3)
     except Exception as e:
         print('status write failed:', e, flush=True)
     print(f'[{st}] {msg}', flush=True)

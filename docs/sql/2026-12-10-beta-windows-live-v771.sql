@@ -9,7 +9,12 @@
 --     Applied 10 Dec 2026 as migrations beta_live_and_beta_read_windows_v771, beta_live_publish_no_ops_v771, beta_live_meta_v771;
 --     live md5: beta_live_publish 6653cfe684e977689f149acf808e4c0d, beta_read 7409dd732296d7dfbc782e52cf7300a6,
 --     ops.beta_live_day 35a6598e3977f40551440a5c3dfd16bd, ops.beta_live_dispatch 2b108cc44134aaf161f699b1069832fa.
---     Parts 4 and 5 (freshness rule, data_freshness branch, cron) are applied after beta-live.yml is on main.
+--     Parts 4 and 5 (freshness rule, data_freshness branch, cron job 103 beta-live-dispatch) applied 10 Dec 2026 after beta-live.yml was on
+--     main and its first run (dispatched by hand, run 48474735488) had published 306 rows: migration beta_live_freshness_v771 inserted the
+--     branch into the live definition (replace() before the 'calendar' branch, so nothing else changed: data_freshness of every other
+--     source identical before and after at two fixed moments); live md5 d0772995b81fd1a5f5c3ff55c80b926a. The full definition below is the
+--     plan it came from (the v767 definition plus this branch, which is the one applied); the live one is the source:
+--     select pg_get_functiondef('public.data_freshness(timestamptz)'::regprocedure).
 --  2. beta_read: adds hsessions (the 20 newest stored bot days), hist (per page name: a status string, '-' no row, 'e' no bars, 'u' under
 --     $250 in use, 'r' a return; nets; cycles; aligned to hsessions) and live ({meta: beta_live_meta, rows}). Existing keys unchanged.
 --  3. ops.beta_live_day(t): the trading day whose bot day (its previous calendar day 20:00 ET -> its 20:00 ET) contains t; ops.beta_live_dispatch:
@@ -366,13 +371,15 @@ begin
         v_note := ops.d_fmt(exp_d) || ' stored for ' || n || ' of ' || n_have || ' names'; end if;
 
     elsif r.src = 'beta_live' then   -- v771: Beta current day; beta-live.yml at :26 of every hour while a bot day is in progress
-      -- (ops.beta_live_day), each run due 30 minutes after its slot; keyed by the slot, so a missed hour opens its own incident
+      -- (ops.beta_live_dispatch); each run due 30 minutes after its slot and keyed by the slot (a missed hour opens its own incident);
+      -- late only while that bot day is still in progress (after 8 pm ET the nightly run stores the finished day)
       slot := (select max(h0 + interval '26 minutes') from generate_series(date_trunc('hour', p_now) - interval '96 hours', date_trunc('hour', p_now), interval '1 hour') h0
                 where h0 + interval '56 minutes' <= p_now and ops.beta_live_day(h0 + interval '26 minutes') is not null);
       select m.made, m.published_at into lat_t, lat_t2 from beta_live_meta m where m.k = 'live';
       v_ver := floor(extract(epoch from lat_t2))::bigint::text; v_asof := ops.et_fmt(lat_t);
       v_exp := to_char(slot at time zone ET, 'YYYY-MM-DD HH24:MI'); v_due := slot + interval '30 minutes';
-      if slot is not null and (lat_t is null or lat_t < slot - interval '1 minute') then v_state := 'late';
+      if slot is not null and ops.beta_live_day(slot) is not distinct from ops.beta_live_day(p_now) and (lat_t is null or lat_t < slot - interval '1 minute') then
+        v_state := 'late';
         v_note := 'the hourly run due by ' || ops.et_fmt(v_due) || ' has not published' || coalesce(' (last ' || ops.et_fmt(lat_t) || ')', ''); end if;
 
     elsif r.src = 'calendar' then

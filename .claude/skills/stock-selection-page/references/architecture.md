@@ -76,7 +76,7 @@ whole-day-so-far engine state and retry counters.
 | calendar | Alpaca `/v2/calendar` (trading API) | open, `endKey` | 4 pm assumed, status line |
 | gamma | rpc `gamma_read` | open, freshness (newer `ver`) | status line, every gamma cell says so |
 | choppiness | rpc `chop_read` | open, freshness | status line |
-| Beta return | rpc `beta_read` (one JSON value: meta, the two newest stored bot days, one array per name and day) | open, freshness (newer `ver` = `beta_meta.published_at`) | status line; every Beta cell says "could not be loaded" |
+| Beta return | rpc `beta_read` (one JSON value: meta, the two newest stored bot days, one array per name and day; v771 `hsessions` + `hist` for the windows and `live` {meta, rows} for the bot day in progress) | open, freshness (newer `ver` = `beta_meta.published_at`, or v771 `beta_live` = `beta_live_meta.published_at`, every hour) | status line; every Beta cell says "could not be loaded" |
 | data health | rpc `data_freshness` | open, every 10 min while visible, page shown | amber "could not be checked" |
 | views | `stock_selector_views` | open | localStorage copy; failed saves / deletes queued (`ss_views_pend`, `ss_views_gone`) and replayed |
 
@@ -137,7 +137,11 @@ stored figures within about an hour.
   (about 8:23-8:30 pm ET) takes over. From the session of Mon 7 Dec 2026 a session's whole day starts at 9 pm ET the evening before
   (the exchanges' night session; v766); a night extreme is labelled "overnight" with its time (`ssWdWhere`).
 - Beta return's bot day runs 8 pm ET the evening before to 8 pm ET; Last session = the newest stored bot day, Previous day = the one
-  before it, the same two for every name (from `beta_read`'s `sessions`).
+  before it, the same two for every name (from `beta_read`'s `sessions`). v771: the window columns average the daily returns of the
+  newest 20 / 10 / 5 / 3 stored bot days (`hist`; a window needs every day stored with bars, days under $250 in use left out of the return);
+  Current day = the bot day in progress (`ssBotDay(now, CAL)`: the trading day whose bot day holds now) from `live`, or when none is in
+  progress the last one (stored once the nightly run has it, else its last hourly row); Relative = Last session ÷ 20 days. One helper,
+  `btSet`, fills the three day columns from a stored or live row.
 
 ## Device storage
 

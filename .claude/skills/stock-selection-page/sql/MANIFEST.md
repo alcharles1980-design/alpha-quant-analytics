@@ -37,9 +37,12 @@ keys are set afterwards with `set_app_client_key` or an `update app_config` type
 | 24 | `docs/sql/2026-12-09-beta-return-v767-freshness.sql` | `data_freshness` with the Beta rule (the live version; revert = row 21's file) |
 | 25 | `docs/sql/2026-12-09-stock-selector-views-cols-250.sql` | `stock_selector_views_cols_check`: a saved view may hold up to 250 columns (was 120; the Standard view has 123 since v768) |
 
+| 26 | `docs/sql/2026-12-10-beta-windows-live-v771.sql` | `beta_live` / `beta_live_meta`, `beta_live_publish`, `beta_read` (hsessions, hist, live), `ops.beta_live_day`, `ops.beta_live_dispatch`, the `beta_live` freshness rule and branch (the live `data_freshness` is the source: `pg_get_functiondef`), cron `beta-live-dispatch` (revert beside it) |
+| 27 | `docs/sql/2026-12-10-tracked-fill-beta-20-days-v771.sql` | `ops.tracked_fill_beta`: a new name's 20 newest stored bot days (`cycles.yml` mode `beta` with `names`) |
+
 v768 and v769 added no SQL beyond row 25 (v769's Beta fee and midnight minute are in `cycles/` and `wholeday/`).
 
 After applying: `scripts/doctor.sql` must report every row `ok` (a weekly or brand-new cron job can show "no finished run kept"). Its
-detail column carries each function's md5; `sql/live_md5.txt` holds the md5s of the live functions (last checked 9 Dec 2026, v769). On the original project a different md5 means the function changed since (find its file
+detail column carries each function's md5; `sql/live_md5.txt` holds the md5s of the live functions (last checked 10 Dec 2026, v771). On the original project a different md5 means the function changed since (find its file
 in `docs/sql/`, or dump the live body with `pg_get_functiondef` and add one); on a rebuilt project it means a file was skipped or
 edited.

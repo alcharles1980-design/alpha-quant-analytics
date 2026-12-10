@@ -60,6 +60,7 @@ four nested lists **with the public key** (no inverse ETF), and `stock_selection
 | g | MANIFEST 18 | Edge Function `gamma-publish` (audience `aqa-gamma`); dispatch `gamma.yml` (`dry=yes` first) | `gamma_read()` ~0.6 MB, ~98% of names with figures |
 | h | MANIFEST 20, 21 | Edge Function `chop-publish` (audience `aqa-chop`); dispatch `chop.yml` (`dry=yes` first; the first run fills the bar cache, ~2.5 min) | `chop_read()` 306 rows, 0 errors; equal to the lab's own engine on a sample |
 | i | MANIFEST 23, 24 | Edge Function `beta-publish` (audience `aqa-beta`, workflow `cycles.yml`; reads the body before any reply); dispatch `cycles.yml` mode `beta` (no `day`: the last two finished bot days; ~1.5 min) | `beta_read()` shows the two newest bot days with ~306 rows each; every row's `fees` = 0.70 × `cycles`; `scripts/ss-audit/betarun.py` + `betacheck.py` 0 mismatches |
+| j | MANIFEST 26, 27 (v771) | Edge Function `beta-publish` v2 (also `beta-live.yml`, `live: true`); `beta-live.yml` by hand with `day` = the bot day in progress; then cron `beta-live-dispatch` (`26 * * * *`, `select ops.beta_live_dispatch();`); fill the windows: `cycles.yml` mode `beta` with `day` = the 20 newest bot days | `beta_read()` `live` has a row per page name and `hist` 20 days per name; `ops.tracked_fill_beta(now(), false)` returns nothing |
 
 Every writer of a protected table follows one pattern (`CLAUDE.md` §8): the job sends its GitHub OIDC token to an Edge Function that
 verifies it against GitHub's JWKS (audience, repository, workflow_ref, ref) and calls a SECURITY INVOKER, additive writer with the
@@ -83,6 +84,7 @@ reads the body before any early reply (`CLAUDE.md` §5.4).
 | `pipeline-sector-refresh` | 02:45 Tue-Sat | share counts |
 | `cycles-nightly` / `cycles-weekly` | 02:11 Tue-Sat / 13:11 Sat | reports and Beta return / lists (weekly publishes the lists) |
 | `purge_beta_returns` | 03:51 | keep 60 bot days of `beta_returns`, raise if more |
+| `beta-live-dispatch` (v771) | :26 hourly | `beta-live.yml`: the bot day in progress so far into `beta_live` (nothing while none is in progress) |
 | `pipeline-yahoo-ratings` | 15:40 daily | Yahoo |
 | `pipeline-tipranks` | 16:10 Mon-Fri | TipRanks (~140 min) |
 | `pipeline-earnings-edgar` | 13:17 / 14:17 and 22:17 / 23:17 Mon-Fri, ET-guarded | SEC at 9:17 am and 6:17 pm ET |

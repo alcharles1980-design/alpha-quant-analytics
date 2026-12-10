@@ -5,6 +5,9 @@
 -- for it is stored as an error row, so a name listed recently is not asked again every 20 hours). At most 140 names a run (140 x 20 =
 -- 2,800 rows, under beta_publish's 3,000 a call); the rest the next time. Needs cycles.yml with the `names` input (on main 10 Dec 2026).
 -- Previous definition: docs/sql/2026-12-09-beta-return-v767.sql (live md5 before this change b317b6ed78c92939388152c99205bcc4).
+-- Applied 10 Dec 2026 as migration tracked_fill_beta_20_days_v771; live md5 after 091abaa0b19a18da8b3688d46e317746. Checked: nothing to
+-- start now (all 306 names complete); with BBW added (rolled back) 'start' at 16:00 UTC, 'wait' at 02:20 UTC, before the 02:11 run and
+-- within 30 minutes of a cycles dispatch; anon and authenticated cannot execute it.
 create or replace function ops.tracked_fill_beta(p_now timestamptz default now(), p_act boolean default true)
 returns table(src text, tickers text[], action text, note text)
 language plpgsql

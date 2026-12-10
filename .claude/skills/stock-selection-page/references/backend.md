@@ -25,6 +25,7 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `earnings_crosscheck` | ~255 | read; service role writes | Edge Function `earnings-crosscheck` | 2026-11-30-earnings-crosscheck-v749 |
 | `gamma_levels`, `gamma_meta`, `gamma_runs` | ~306 / 1 / ~15 a day | read-only | `gamma_publish` | 2026-12-02-gamma-levels-v760 |
 | `chop_levels`, `chop_meta`, `chop_runs` | ~306 / 1 / ~13 a day | read-only | `chop_publish` | 2026-12-07-choppiness-v762 |
+| `beta_live`, `beta_live_meta` (v771) | one per page name / 1 | read-only (anon select) | `beta_live_publish` | 2026-12-10-beta-windows-live-v771 |
 | `beta_returns`, `beta_meta` | ~306 a bot day (60 kept) / 1 | read-only (anon select) | `beta_publish` (fee $0.70 a cycle since v769: every stored row restated on 9 Dec) | 2026-12-09-beta-return-v767 |
 | `ops.market_calendar` | 2024-01-02 to 2029-12-24 | owner | rows file (from Alpaca `/v2/calendar`) | 2026-12-02-data-freshness-v756, -market-calendar-rows |
 | `ops.freshness_rules`, `ops.freshness_state` | one per source | owner | the SQL file / `ops.freshness_check` | 2026-12-02-data-freshness-v756 (+ v757, v760, v762) |
@@ -52,8 +53,10 @@ gives the order; `sql/base.sql` holds the objects older than the change files). 
 | `mark_glance_tipranks_nocoverage(ticker)` | definer | tipranks sync |
 | `gamma_publish(...)`, `gamma_read()` | invoker writer / invoker read (15 s) | Edge Function / the page |
 | `chop_publish(...)`, `chop_read()` | invoker writer / invoker read (15 s) | Edge Function / the page |
-| `beta_publish(...)`, `beta_read()` | invoker writer (execute revoked from anon) / invoker read (15 s) | Edge Function / the page |
-| `ops.tracked_fill_beta(t, act)` | owner | cron `tracked-fill` (with `ops.tracked_fill`) |
+| `beta_publish(...)`, `beta_read()` | invoker writer (execute revoked from anon) / invoker read (15 s; v771 adds `hsessions`, `hist`, `live`) | Edge Function / the page |
+| `beta_live_publish(meta, rows, dry)` (v771) | invoker writer (execute revoked from anon) | Edge Function `beta-publish` (live) |
+| `ops.beta_live_day(t)`, `ops.beta_live_dispatch(t, act)` (v771) | owner | cron `beta-live-dispatch` (job 103, :26 hourly) |
+| `ops.tracked_fill_beta(t, act)` | owner (v771: fills a new name's 20 newest stored bot days, `cycles.yml` mode `beta` with `names`) | cron `tracked-fill` (with `ops.tracked_fill`) |
 | `data_freshness(p_now)` | definer read (dates, counts, times only; reads `ops`), 10 s | the page |
 | `ops.freshness_check(p_now, p_act)`, `ops.last_slot(...)`, `ops.last_session(...)`, `ops.et_fmt`, `ops.d_fmt` | owner | cron |
 | `ops.gamma_slots(day)`, `ops.gamma_dispatch(t, act)`, `ops.chop_slots(day)`, `ops.chop_dispatch(t, act)` | owner | cron |
@@ -76,14 +79,14 @@ anon may call them, RLS refuses its writes, only the service role (the Edge Func
 | `wholeday-publish` | GitHub OIDC (aud `aqa-wholeday`, `wholeday.yml`) | calls `wholeday_publish` |
 | `gamma-publish` | GitHub OIDC (aud `aqa-gamma`, `gamma.yml`) | calls `gamma_publish`; reads the body before any reply |
 | `chop-publish` | GitHub OIDC (aud `aqa-chop`, `chop.yml`) | calls `chop_publish` |
-| `beta-publish` | GitHub OIDC (aud `aqa-beta`, `cycles.yml`) | calls `beta_publish`; reads the body before any reply |
+| `beta-publish` | GitHub OIDC (aud `aqa-beta`, `cycles.yml`; v2 also `beta-live.yml` for a body with `live: true`) | calls `beta_publish` (or `beta_live_publish` when live); reads the body before any reply |
 | `earnings-crosscheck` | header `x-dispatch-secret` = `app_config.dispatch_secret` | Finnhub + Alpaca news → `earnings_crosscheck`; `ssearn.js` = the page's rules |
 
 ## GitHub workflows (`.github/workflows/`; none has a `schedule:`, pg_cron dispatches them)
 
 | workflow | runs | needs |
 |---|---|---|
-| `cycles.yml` | `cycles/run_cycles.py` (nightly / full / lists / backfill / beta; nightly and beta publish Beta return; `beta` with `day` = `D1,D2,...` re-runs stored days) | `id-token: write`, Polygon key, Supabase URL + anon key |
+| `cycles.yml` | `cycles/run_cycles.py` (nightly / full / lists / backfill / beta; nightly and beta publish Beta return; `beta` with `day` = `D1,D2,...` re-runs stored days, v771 `names` = `A,B` for named names; `beta_live` the bot day in progress, from `beta-live.yml`) | `id-token: write`, Polygon key, Supabase URL + anon key |
 | `wholeday.yml` | `wholeday/wholeday.py` | `id-token: write` |
 | `gamma.yml` | `gammalab/run.py` | `id-token: write` |
 | `chop.yml` | `choplab/run.py` (+ Actions cache `chop-bars-*`) | `id-token: write` |
