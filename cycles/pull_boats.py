@@ -12,7 +12,11 @@ Which feed (AQA, 8 Dec 2026, Nasdaq 23/5; Albert's choice "the consolidated tape
     from the end of the burst (the first second after which the night's TRF print count stays under 3% of its burst peak for 3
     seconds). The bar follows Alpaca's own rule (checked on 23 night minutes of 8 names: o / h / l / c / v / n equal): price from
     trades without conditions B C G H I M N P Q R U V W Z 4 7 9, volume and count from every trade, no bar if no trade sets a price.
-    TRF prints of 21:00 inside the burst are lost with it (about 1% of that minute's trades on NVDA)."""
+    TRF prints of 21:00 inside the burst are lost with it (about 1% of that minute's trades on NVDA).
+  - The tape's 00:00 ET minute bar arrives about a day late (measured 9 Dec 2026: the night before 9 Dec had no 00:00 bar for any name
+    at 22:35 ET, though NVDA traded 145 times in that minute; the night before 8 Dec had it, 58 names, a day later). Every other minute
+    arrives on time. When Alpaca has no 00:00 bar for a name, the minute is built here from the tape with the same rule as 21:00 (no
+    burst to leave out); Alpaca's bar is used whenever it exists, so a re-pull a day later replaces the built one (AQA, 9 Dec 2026)."""
 import os, sys, datetime as dt, collections, pandas as pd, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C, data as D, scan_orig as S
@@ -76,8 +80,9 @@ def burst_end(trades, open_utc):
     return 60
 
 
-def rebuild_2100(trades, open_utc, end_s):
-    """One bar per name for the 21:00 ET minute without the burst (see the module text)."""
+def rebuild_minute(trades, open_utc, end_s=0):
+    """One bar per name for the minute starting at open_utc, from its trades with Alpaca's bar rule; TRF prints (exchange D) in the
+    first end_s seconds are left out (the 21:00 ET burst; 0 = keep every trade, as for the 00:00 ET minute). See the module text."""
     cut = open_utc + pd.Timedelta(seconds=end_s); stop = open_utc + pd.Timedelta(minutes=1); rows = []
     for s, ts in trades.items():
         kept = []
@@ -109,7 +114,10 @@ def main():
             op = pd.Timestamp(s - pd.Timedelta(hours=3)).tz_localize('America/New_York').tz_convert('UTC')
             tr = pull_trades(syms, op.strftime('%Y-%m-%dT%H:%M:%SZ'), (op + pd.Timedelta(minutes=1)).strftime('%Y-%m-%dT%H:%M:%SZ'))
             e = burst_end(tr, op); burst[s] = e
-            rows += [dict(x, src='sip2100') for x in rebuild_2100(tr, op, e)]
+            rows += [dict(x, src='sip2100') for x in rebuild_minute(tr, op, e)]
+            m0 = pd.Timestamp(s).tz_localize('America/New_York').tz_convert('UTC')      # 00:00 ET of the night before session s
+            tr0 = pull_trades(syms, m0.strftime('%Y-%m-%dT%H:%M:%SZ'), (m0 + pd.Timedelta(minutes=1)).strftime('%Y-%m-%dT%H:%M:%SZ'))
+            rows += [dict(x, src='sip0000') for x in rebuild_minute(tr0, m0, 0)]
     if not rows:                                                     # AQA, 1 Nov 2026: names with no overnight trades in the range
         print('BOATS sessions 0 bars 0 symbols 0 of', len(syms)); sys.exit(0)
     X = pd.DataFrame(rows)
@@ -123,8 +131,12 @@ def main():
     X = X[X.t >= X.session - pd.Timedelta(hours=4)]          # only the night right before the session (prev day 20:00 on)
     # 23/5 rule: before SIP_FROM Blue Ocean only; from it Blue Ocean 20:00-20:59, the tape from 21:00 with its 21:00 minute rebuilt
     old = X.session < SIP_FROM; hr = X.t.dt.hour; m2100 = (hr == 21) & (X.t.dt.minute == 0)
-    keep = (old & (X.src == 'boats')) | (~old & (((X.src == 'boats') & (hr == 20)) | ((X.src == 'sip') & (hr != 20) & ~m2100) | (X.src == 'sip2100')))
+    keep = (old & (X.src == 'boats')) | (~old & (((X.src == 'boats') & (hr == 20)) | ((X.src == 'sip') & (hr != 20) & ~m2100) | (X.src == 'sip2100')
+                                                  | (X.src == 'sip0000')))
     X = X[keep]
+    key = X.sym + '|' + X.t.astype(str)                              # 00:00 built from the tape only where Alpaca has no bar yet
+    late = (X.src == 'sip0000') & ~key.isin(set(key[X.src == 'sip']))
+    X = X[(X.src != 'sip0000') | late]; filled = int(late.sum())
     dup = X.duplicated(['sym', 't']).sum()
     if dup: raise RuntimeError(f'{dup} duplicate (sym, minute) rows after the feed rule')
     n = 0
@@ -134,7 +146,8 @@ def main():
         g.sort_values(['sym', 't']).to_parquet(p); n += 1
     bt = ' '.join(f'{s:%m-%d}:{e}s' for s, e in burst.items())
     print('BOATS sessions', n, 'bars', len(X), 'symbols', X.sym.nunique(), 'of', len(syms),
-          '| 23/5 nights (Blue Ocean 20-21, tape 21-04):', len(new), ('burst ends ' + bt) if bt else '')
+          '| 23/5 nights (Blue Ocean 20-21, tape 21-04):', len(new), ('burst ends ' + bt) if bt else '',
+          f'| 00:00 ET built from the tape for {filled} names (no Alpaca bar yet)' if new else '')
 
 
 if __name__ == '__main__':

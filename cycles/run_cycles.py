@@ -8,6 +8,7 @@
   python3 run_cycles.py lists                           publish the latest lists on disk to adv_tier_lists (GitHub Actions only: OIDC)
   python3 run_cycles.py beta [--day YYYY-MM-DD]         Beta return (beta_rank.py) for every Stock Selection name, the last two bot days,
                                                        published to beta_returns (GitHub Actions only: OIDC); the nightly run does it too
+  python3 run_cycles.py beta --day D1,D2,...            the same for these finished bot days (re-runs stored days after a settings change)
 
 Environment: SUPABASE_URL + SUPABASE_KEY (the app's project; also used as the analyst source), POLYGON_API_KEY, ADV_KIT_DATA.
 Alpaca keys are read from the app (rpc get_app_client_keys, AQA's Algo Trader Plus account) into this process's environment only;
@@ -277,32 +278,48 @@ def beta_payload(meta, rows):
 
 
 def beta(day_arg=None):
-    """Beta return for every Stock Selection name, the last two finished bot days (ending on `day`), published and read back."""
+    """Beta return for every Stock Selection name, published and read back. day_arg = one day (the last two finished bot days ending
+    on it; the nightly run and mode=beta) or several comma-separated finished bot days (mode=beta --day D1,D2,...: re-run stored days,
+    e.g. after a settings change; v769)."""
     import beta_rank as BR
-    day, prev, done = last_done(day_arg)
-    sessions = done[-2:]; names = BR.page_names()
-    status('running', f'Beta return {sessions[0]} and {sessions[1]}: {len(names)} names', 92)
+    days = [x.strip() for x in (day_arg or '').split(',') if x.strip()]
+    if len(days) > 1:
+        done = last_done(max(days))[2]; sessions = sorted(set(days))
+        if not set(sessions) <= set(done): raise RuntimeError(f'beta: {sorted(set(sessions) - set(done))} are not finished bot days')
+    else:
+        sessions = last_done(days[0] if days else None)[2][-2:]
+    names = BR.page_names()
+    status('running', f'Beta return {", ".join(sessions)}: {len(names)} names', 92)
     meta, rows = BR.compute(sessions, names)
     body = beta_payload(meta, rows); url = os.environ['SUPABASE_URL']
     r = requests.post(f'{url}/functions/v1/{BETA_FN}', headers=dict(sb_headers(), **{'x-github-oidc': oidc_token(BETA_AUD)}), json=body, timeout=180)
     if not r.ok: raise RuntimeError(f'beta-publish HTTP {r.status_code} {r.text[:300]}')
     print('beta published:', r.text[:300], flush=True)
-    # read back with the app's key, by the writer's own rule: a row sent with an error keeps figures stored before for that day
-    g = requests.post(f'{url}/rest/v1/rpc/beta_read', headers=sb_headers(), data='{}', timeout=60); g.raise_for_status(); rb = g.json()
-    if rb.get('sessions') != sessions: raise RuntimeError(f'beta_read shows bot days {rb.get("sessions")}, not {sessions}')
-    got = {(a[0], a[1]): a for a in rb['rows']}; idx = {k: i for i, k in enumerate(['sym', 'session'] + BETA_NUM)}
+    # read back from the table with the app's key, by the writer's own rule: a row sent with an error keeps figures stored before for that
+    # day; then the page's read (beta_read) must show the two newest stored days
+    got, off = {}, 0
+    while True:
+        g = requests.get(f'{url}/rest/v1/beta_returns', headers=dict(sb_headers(), **{'Range-Unit': 'items', 'Range': f'{off}-{off + 999}'}),
+                         params={'select': 'sym,session,err,' + ','.join(BETA_NUM), 'session': f'in.({",".join(sessions)})'}, timeout=60)
+        g.raise_for_status(); pg = g.json(); got.update({(a['sym'], a['session']): a for a in pg})
+        if len(pg) < 1000: break
+        off += 1000
     bad = []
     for x in body['rows']:
         a = got.get((x['sym'], x['session']))
         if a is None: bad.append(f'{x["sym"]} {x["session"]} missing'); continue
         if x.get('err'):
-            if a[19] != x['err'] and a[4] is None: bad.append(f'{x["sym"]} {x["session"]} err')
+            if a['err'] != x['err'] and a['cycles'] is None: bad.append(f'{x["sym"]} {x["session"]} err')
             continue
         for k in BETA_NUM:
-            v, w = x.get(k), a[idx[k]]
+            v, w = x.get(k), a[k]
             if (v is None) != (w is None) or (v is not None and abs(float(v) - float(w)) > 1e-9 * max(1.0, abs(float(v)))): bad.append(f'{x["sym"]} {x["session"]} {k}'); break
     if bad: raise RuntimeError(f'beta read-back: {len(bad)} rows differ: {", ".join(bad[:8])}')
-    print(f'beta read back: {len(body["rows"])} rows equal ({meta["counts"]["with_figures"]} with figures)', flush=True)
+    rb = requests.post(f'{url}/rest/v1/rpc/beta_read', headers=sb_headers(), data='{}', timeout=60); rb.raise_for_status(); rb = rb.json()
+    newest = [str(x) for x in (rb.get('sessions') or [])]
+    if sessions[-1] >= (newest[-1] if newest else '') and newest != sessions[-2:]:
+        raise RuntimeError(f'beta_read shows bot days {newest}, not {sessions[-2:]}')
+    print(f'beta read back: {len(body["rows"])} rows equal ({meta["counts"]["with_figures"]} with figures); the page reads {newest}', flush=True)
     return meta
 
 
@@ -400,7 +417,7 @@ if __name__ == '__main__':
             status('complete', f'lists {snap} published to adv_tier_lists', 100)
         if a.mode == 'beta':
             bm = beta(a.day)
-            status('complete', f'Beta return published: {bm["sessions"][0]} and {bm["sessions"][1]}, {bm["counts"]["with_figures"]} of {bm["counts"]["rows"]} rows with figures', 100)
+            status('complete', f'Beta return published: {", ".join(bm["sessions"])}, {bm["counts"]["with_figures"]} of {bm["counts"]["rows"]} rows with figures', 100)
         if LIST_ERR: raise RuntimeError(LIST_ERR)
         if BETA_ERR: raise RuntimeError(BETA_ERR)
     except Exception as e:

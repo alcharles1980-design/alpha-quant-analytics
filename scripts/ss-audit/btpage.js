@@ -40,7 +40,7 @@ const usd = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', 
     return { hk: hk.filter(Boolean), hd, rows, band, sw: de.scrollWidth, cw: de.clientWidth, foot: (document.body.innerText.match(/Beta return: [^\n]*/) || [''])[0] };
   });
   await page.click('[data-testid="ss-defs-btn"]'); await page.waitForTimeout(300);
-  const ex = await page.evaluate(() => ({ bt: !!document.querySelector('[data-testid="ss-bt-explain"]'), defs: (document.querySelector('[data-testid="ss-defs"]') || {}).innerText || '' }));
+  const ex = await page.evaluate(() => ({ bt: !!document.querySelector('[data-testid="ss-bt-explain"]'), btText: (document.querySelector('[data-testid="ss-bt-explain"]') || {}).innerText || '', defs: (document.querySelector('[data-testid="ss-defs"]') || {}).innerText || '' }));
   const J = JSON.parse(reply || 'null'); const S = J ? J.sessions : []; const RR = {};
   ((J && J.rows) || []).forEach(a => { (RR[a[0]] = RR[a[0]] || {})[a[1]] = a; });
   ok(J && J.rows && J.rows.length > 0, 'beta_read answered: ' + (J ? J.rows.length + ' rows, bot days ' + S.join(', ') : 'nothing'));
@@ -62,7 +62,7 @@ const usd = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', 
     else if (a[19]) { want = { text: '–' }; hov = ['no Beta return: ' + a[19]]; }
     else { const net = a[2], cyc = a[4];
       want = { lines: [net == null ? '–' : (net * 100).toFixed(2) + '%', cyc + ' cycle' + (cyc === 1 ? '' : 's')] };
-      hov = [cyc + ' cycle' + (cyc === 1 ? '' : 's') + ', profit ' + usd(a[5]) + ', fees ' + usd(a[6]), 'average capital in use ' + usd(a[7]) + ' (most at once ' + usd(a[8]) + ')',
+      hov = [cyc + ' cycle' + (cyc === 1 ? '' : 's') + ', profit ' + usd(a[5]) + ', fees ' + usd(a[6]) + ' ($0.70 a cycle)', 'fee $0.70 a cycle', 'average capital in use ' + usd(a[7]) + ' (most at once ' + usd(a[8]) + ')',
         net == null ? 'no return: less than $250 in use on average' : 'return ' + (a[3] * 100).toFixed(2) + '% before fees, ' + (net * 100).toFixed(2) + '% after',
         a[9] ? a[9] + ' lot' + (a[9] === 1 ? '' : 's') + ' still open at 8 pm: cost ' + usd(a[10]) : 'no lots open at 8 pm', 'Bot day 8 pm ', ' → 8 pm ' + day(d) + ' ET'];
       if (a[18]) hov.push(a[18]);
@@ -70,6 +70,10 @@ const usd = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', 
     const got = want.lines ? JSON.stringify(c.lines) : c.text.trim();
     if (got !== (want.lines ? JSON.stringify(want.lines) : want.text)) bad.push([t, k, got, want.lines || want.text]);
     for (const h of hov) if (!c.title.includes(h)) { bad.push([t, k, 'hover lacks: ' + h, c.title.slice(0, 120)]); break; } }
+  // v769: the stored fee is $0.70 a completed cycle (cycles/beta_rank.py v2); rows of the v1 run ($0.005 a share sold) fail here
+  const fv = ((J && J.rows) || []).filter(a => !a[19] && a[4] != null && Math.abs(+a[6] - 0.70 * a[4]) > 0.006);
+  ok(fv.length === 0, 'stored fees = $0.70 x cycles: ' + fv.length + ' rows differ' + (fv.length ? ' e.g. ' + fv.slice(0, 3).map(a => a[0] + ' ' + a[1] + ' fees ' + a[6] + ' cycles ' + a[4]).join('; ') : ''));
+  ok(/less a fee of \$0\.70 for each cycle/.test(ex.defs) && (PHONE || /less a fee of \$0\.70 for each cycle/.test(ex.bt ? ex.btText : '')), 'definitions and plain words say $0.70 a cycle');
   ok(bad.length === 0, n + ' cells against the mapping of the reply: ' + bad.length + ' mismatches' + (bad.length ? ' e.g. ' + JSON.stringify(bad.slice(0, 3)) : ''));
   ok(Object.keys(col.pos).length <= 1 && Object.keys(col.zero).length <= 1 && Object.keys(col.pos)[0] !== Object.keys(col.zero)[0], 'colours: one for a return above 0, another for none ' + JSON.stringify(col));
   if (!PHONE) ok(ex.bt, 'plain-words box for Beta return');

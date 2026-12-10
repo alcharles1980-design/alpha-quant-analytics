@@ -48,6 +48,13 @@ exchange D, 21:00:00 to 21:00:37 on the first nights), so in the 9:00 pm minute 
 count). A night extreme is stored with src 'pre' (it is before the open; the table's check allows pre / reg / post) and the time of its
 first qualifying trade, which tells it apart (evening before, 21:00-23:59, or 00:00-03:59). Sessions before 7 Dec are unchanged.
 
+9 Dec 2026: Alpaca's 1-minute bar for 00:00 ET arrives about a day late (the night before 9 Dec had none for any name at 22:35 ET; the
+other minutes arrive on time), so a night computed the same evening never saw that minute as a candidate. When a name has no 00:00 bar,
+it is built from that minute's trades with Alpaca's bar rule (as cycles/pull_boats.py: price from trades without conditions
+B C G H I M N P Q R U V W Z 4 7 9; checked equal to Alpaca's own 00:00 bar, o / h / l / c / v / n, on the 108 bars of the nights before
+7 and 8 Dec), and side() reads its tape like any other candidate minute. No row stored for 7-9 Dec would have changed (their midnight
+minute held no name's night extreme).
+
 Writes public.wholeday_ranges through the Edge Function wholeday-publish, which accepts only this workflow's GitHub OIDC token
 (permissions: id-token: write; the v725 pattern). Alpaca keys come from the app (rpc get_app_client_keys) into this process only.
 
@@ -71,6 +78,23 @@ ADJ = 'split,spin-off'                                  # the page's price basis
 WORKERS = 8
 SWINGS = (('sw05', 0.005), ('sw10', 0.01), ('sw15', 0.015), ('sw20', 0.02))
 NIGHT_FROM = '2026-12-07'                                # v766: sessions from here include the night from 9 pm ET the evening before
+EXCL_PX = set('B C G H I M N P Q R U V W Z 4 7 9'.split())  # conditions that do not set a bar's price (Alpaca SIP bars; cycles/pull_boats.py)
+
+
+def minute_bars(trades, t0):
+    """{sym: bar} for the minute starting at t0 (UTC) from its trades, with Alpaca's bar rule (high / low from trades whose
+    conditions are not in EXCL_PX; volume from every trade); no bar for a name with no such trade."""
+    out = {}
+    for s, ts in trades.items():
+        px = []
+        for t in ts:
+            c = t.get('c') or []; c = c if isinstance(c, list) else [c]
+            if not (set(c) - {' ', '@', 'F', 'T'}) & EXCL_PX: px.append(t)
+        if not px: continue
+        px.sort(key=lambda t: t['t'])
+        out[s] = dict(t=t0.strftime('%Y-%m-%dT%H:%M:%SZ'), o=px[0]['p'], h=max(t['p'] for t in px), l=min(t['p'] for t in px),
+                      c=px[-1]['p'], v=sum(t['s'] for t in ts), n=len(ts), built=True)
+    return out
 
 
 def sb_headers():
@@ -336,6 +360,17 @@ def compute_session(d, close, tickers, with_path=True):
                 m = et_min(b['t']); tb = dt.datetime.fromisoformat(b['t'][:19] + '+00:00')
                 if (bar_day(b) == d and 240 <= m < 1200 and not (570 <= m < ch * 60 + cm)) or (night and n0 <= tb < n1):
                     ext.setdefault(s, []).append((tb, b))
+    mid = 0
+    if night:                                                       # 9 Dec 2026: the 00:00 ET bar arrives a day late; build it from the tape
+        m0 = et_at(d, 0, 0).astimezone(UTC)
+        miss = [t for t in names if not any(tb == m0 for tb, _ in ext.get(t, []))]
+        tr = {}
+        for i in range(0, len(miss), 100):
+            for s, t in pages(f'{DATA}/trades', dict(symbols=','.join(miss[i:i + 100]), start=iso(m0), end=iso(m0 + dt.timedelta(minutes=1)),
+                                                     limit=10000, feed='sip'), 'trades'):
+                tr.setdefault(s, []).append(t)
+        for s, b in minute_bars(tr, m0).items():
+            ext.setdefault(s, []).append((m0, b)); mid += 1
 
     m5 = {}                                                         # v740: 5-minute bars 4:00-20:00 ET for the path and swings
     for i in (range(0, len(names), 50) if with_path else ()):       # v751: only for the last NEED_PATH sessions
@@ -354,7 +389,7 @@ def compute_session(d, close, tickers, with_path=True):
 
     with cf.ThreadPoolExecutor(WORKERS) as ex:
         rows = list(ex.map(one, names))
-    info = dict(session=d, names=len(rows), no_bar=len(tickers) - len(names), requests=STATS['req'] - r0, trades=STATS['trades'] - tr0,
+    info = dict(session=d, names=len(rows), no_bar=len(tickers) - len(names), midnight_built=mid, requests=STATS['req'] - r0, trades=STATS['trades'] - tr0,
                 ctrl=STATS['ctrl'] - c0, night=night, night_hi=sum(1 for r in rows if r['wd_h_at'] and r['wd_h_at'] < iso(et_at(d, 4, 0))),
                 night_lo=sum(1 for r in rows if r['wd_l_at'] and r['wd_l_at'] < iso(et_at(d, 4, 0))), ext_hi=sum(1 for r in rows if r['wd_h_src'] != 'reg'), ext_lo=sum(1 for r in rows if r['wd_l_src'] != 'reg'),
                 no_path=sum(1 for r in rows if r['path5'] is None), no_pc=sum(1 for r in rows if r['pc'] is None), with_path=with_path,

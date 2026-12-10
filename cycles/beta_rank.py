@@ -13,9 +13,12 @@ The cycles bot simulator (botsim.py) is used UNCHANGED, run with the Beta settin
   - the bot day: 20:00 ET the evening before -> 20:00 ET (1-minute SIP bars 04:00-20:00 + the night's bars from pull_boats.py:
     Blue Ocean 20:00-04:00 before Mon 7 Dec 2026, Blue Ocean 20:00-20:59 and the consolidated tape 21:00-04:00 from then on);
   - each bot day starts fresh (no lots carried in).
-Return = realised profit from completed cycles / time-weighted capital in use over the 24 hours (botsim.daily); fees $0.005 per share
-sold (Albert's standing round-trip cost) are shown separately and taken off in `net`. Needs at least $250 in use on average (half a
-lot, the kit's MINCAP rule) for a return. Lots still open at 20:00 are counted only in the hover (open lots, their cost and paper P&L).
+Return = realised profit from completed cycles / time-weighted capital in use over the 24 hours (botsim.daily). Fees: $0.70 per
+completed cycle (a buy and its sale, round trip), Beta only (Albert, 9 Dec 2026 22:22 ET: "factor in fees of 0.70 cents per cycle round
+trip ... this is only for Beta simulation"; read as $0.70 = two $0.35 order minimums). Until v2 Beta used the kit's $0.005 per share
+sold (botsim.FEE, unchanged for the cycles reports). Fees are shown separately and taken off in `net`; lots still open at 20:00 carry no
+fee. Needs at least $250 in use on average (half a lot, the kit's MINCAP rule) for a return. Lots still open at 20:00 are counted only in
+the hover (open lots, their cost and paper P&L).
 
   python3 beta_rank.py DAY [DAY ...] [--names A,B,...]    compute and print (no publish); run_cycles.py beta publishes.
 """
@@ -23,10 +26,11 @@ import os, sys, json, time, datetime as dt, numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C, botsim as BS
 
-VERSION = 'beta v1 (8 Dec 2026): increment 0.5%, profit taker 1.5%, $500 a level, 8 pm-8 pm ET bot day, fresh start'
+VERSION = 'beta v2 (9 Dec 2026): increment 0.5%, profit taker 1.5%, $500 a level, fee $0.70 a cycle, 8 pm-8 pm ET bot day, fresh start'
 LOT = 500.0
 BETA = dict(inc=0.5, inc_type='percent', pt=1.5, pt_type='percent', amount=LOT, quantity=None, shape=None)
 MINCAP = LOT / 2
+CYCLE_FEE = 0.70                               # $ per completed cycle (buy + sale), Beta only (v2, 9 Dec 2026)
 MINBARS = 10                                   # day_rank.py's rule: a bot day with fewer 1-minute bars is not simulated
 
 
@@ -110,10 +114,10 @@ def run_day(day, names):
                     note += '; the night before traded on the old share basis and its prices are put on the new one'
         cyc, opn, info = BS.run_stock(g[['t', 'o', 'h', 'l', 'c']], BETA)
         D = BS.daily(cyc, opn, [day]).iloc[0]
-        last = float(g.c.iloc[-1]); exp = float(D.exposure)
+        last = float(g.c.iloc[-1]); exp = float(D.exposure); fee = CYCLE_FEE * int(D.cycles)      # not botsim's per-share fee (D.fees)
         ok = exp >= MINCAP
-        rows.append(dict(sym=s, session=day, ret=float(D.profit) / exp if ok else None, net=(float(D.profit) - float(D.fees)) / exp if ok else None,
-                         profit=round(float(D.profit), 4), fees=round(float(D.fees), 4), cycles=int(D.cycles), exposure=round(exp, 4),
+        rows.append(dict(sym=s, session=day, ret=float(D.profit) / exp if ok else None, net=(float(D.profit) - fee) / exp if ok else None,
+                         profit=round(float(D.profit), 4), fees=round(fee, 4), cycles=int(D.cycles), exposure=round(exp, 4),
                          peak=round(peak_capital(cyc, opn), 4), open_lots=int(len(opn)), open_cost=round(float(opn.cost.sum()), 4),
                          unreal=round(float((opn.qty * (last - opn.entry)).sum()), 4), first=float(g.o.iloc[0]), last=last,
                          low=float(g.l.min()), high=float(g.h.max()), bars=int(len(g)), levels=int(info['levels']),
@@ -128,7 +132,7 @@ def compute(days, names):
         r = run_day(d, names); rows += r
         print(f'beta {d}: {sum(1 for x in r if "err" not in x)} of {len(names)} names simulated', flush=True)
     meta = dict(made=pd.Timestamp.now(tz='UTC').isoformat(), sessions=list(days), version=VERSION,
-                settings=dict(inc_pct=0.5, pt_pct=1.5, lot_usd=LOT, fee_per_share=BS.FEE, min_capital=MINCAP, day='20:00 ET -> 20:00 ET'),
+                settings=dict(inc_pct=0.5, pt_pct=1.5, lot_usd=LOT, fee_per_cycle=CYCLE_FEE, min_capital=MINCAP, day='20:00 ET -> 20:00 ET'),
                 counts=dict(names=len(names), rows=len(rows), with_figures=sum(1 for x in rows if 'err' not in x)),
                 seconds=round(time.time() - t0, 1))
     return meta, rows
