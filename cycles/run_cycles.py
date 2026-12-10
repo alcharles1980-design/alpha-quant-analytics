@@ -333,7 +333,13 @@ def beta_live(day_arg=None):
     now = pd.Timestamp.now(tz='UTC')
     D = pd.Timestamp(day_arg) if day_arg else BL.bot_day(now)
     if D is None: print('no bot day in progress at', now.tz_convert('America/New_York'), flush=True); return None
-    if BL.bot_day(now) != D: raise RuntimeError(f'beta_live: the bot day of {D:%Y-%m-%d} is not in progress at {now.tz_convert("America/New_York")}')
+    if BL.bot_day(now) != D:
+        # a run dispatched at 19:26 that GitHub starts after 20:00 finishes its own bot day (to 20:00, = the finished day) rather than fail;
+        # runs are one at a time (concurrency group beta-live), so the next bot day's run still publishes after it
+        end = (D + pd.Timedelta(hours=20)).tz_localize('America/New_York').tz_convert('UTC')
+        if not (end <= now < end + pd.Timedelta(hours=2)):
+            raise RuntimeError(f'beta_live: the bot day of {D:%Y-%m-%d} is not in progress at {now.tz_convert("America/New_York")}')
+        now = end + pd.Timedelta(seconds=30)
     names = BR.page_names()
     meta, rows = BL.compute(D, names, now)
     body = dict(beta_payload(meta, rows), live=True); url = os.environ['SUPABASE_URL']

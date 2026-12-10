@@ -15,7 +15,11 @@ import { createRemoteJWKSet, jwtVerify } from "https://esm.sh/jose@5.9.6";
 // (SECURITY INVOKER: the tables are RLS read-only, so only the service role can write through it) checks the run and every row and
 // upserts them (additive: no row is deleted).
 //
-// Body: {meta: {...}, rows: [...], dry_run?}. Returns the function's JSON ({ok, rows, ...}).
+// Body: {meta: {...}, rows: [...], dry_run?, live?}. Returns the function's JSON ({ok, rows, ...}).
+//
+// v771 (10 Dec 2026): live=true carries the bot day in progress so far (cycles/beta_live.py) and goes to public.beta_live_publish
+// (table beta_live, meta beta_live_meta), for Stock Selection's "Current day beta return". It may come from cycles.yml or from
+// .github/workflows/beta-live.yml (the hourly run, pg_cron beta-live-dispatch); finished bot days (live absent) only from cycles.yml.
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -23,6 +27,7 @@ const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE = "aqa-beta";
 const REPO = "alcharles1980-design/alpha-quant-analytics";
 const WORKFLOW = `${REPO}/.github/workflows/cycles.yml@refs/heads/main`;
+const WORKFLOW_LIVE = `${REPO}/.github/workflows/beta-live.yml@refs/heads/main`;
 const JWKS = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`));
 
 const json = (status: number, body: unknown) =>
@@ -42,20 +47,24 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json(401, { error: `OIDC token rejected: ${(e as Error).message}` });
   }
-  if (claims.repository !== REPO || claims.workflow_ref !== WORKFLOW || claims.ref !== "refs/heads/main") {
-    return json(403, { error: "token is not from the cycles workflow on main", repository: claims.repository, workflow_ref: claims.workflow_ref });
-  }
-  let body: { meta?: unknown; rows?: unknown[]; dry_run?: boolean };
+  let body: { meta?: unknown; rows?: unknown[]; dry_run?: boolean; live?: boolean };
   try { body = JSON.parse(raw); } catch { return json(400, { error: "body is not JSON" }); }
+  const live = body?.live === true;
+  const okWf = claims.workflow_ref === WORKFLOW || (live && claims.workflow_ref === WORKFLOW_LIVE);
+  if (claims.repository !== REPO || !okWf || claims.ref !== "refs/heads/main") {
+    return json(403, { error: live ? "token is not from the cycles or beta-live workflow on main" : "token is not from the cycles workflow on main",
+                       repository: claims.repository, workflow_ref: claims.workflow_ref });
+  }
   if (!body?.meta || typeof body.meta !== "object") return json(400, { error: "meta is required" });
   if (!Array.isArray(body?.rows) || !body.rows.length) return json(400, { error: "rows are required" });
-  const r = await fetch(`${SB_URL}/rest/v1/rpc/beta_publish`, {
+  const fn = live ? "beta_live_publish" : "beta_publish";
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: SRK, Authorization: `Bearer ${SRK}`, "Content-Type": "application/json" },
     body: JSON.stringify({ p_meta: body.meta, p_rows: body.rows, p_dry_run: !!body.dry_run }),
   });
   const t = await r.text();
   let out: unknown; try { out = JSON.parse(t); } catch { out = { raw: t.slice(0, 500) }; }
-  if (!r.ok) return json(r.status === 400 ? 422 : 502, { error: "beta_publish refused", status: r.status, detail: out });
+  if (!r.ok) return json(r.status === 400 ? 422 : 502, { error: `${fn} refused`, status: r.status, detail: out });
   return json(200, out);
 });

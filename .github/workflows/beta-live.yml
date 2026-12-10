@@ -1,0 +1,43 @@
+name: Beta current day
+
+# Stock Selection's "Current day beta return" (AQA v771). Simulates the bot day in progress so far (20:00 ET the evening before -> the last
+# complete minute) for every page name with the Beta settings (cycles/beta_live.py: the cycles bot simulator, increment 0.5%, profit taker
+# 1.5%, $500 a level, $0.70 a completed cycle) and publishes it to public.beta_live through the Edge Function beta-publish (live=true),
+# which accepts only this workflow's (or cycles.yml's) GitHub OIDC token on main. Then reads every row back.
+# NO `schedule:` here: pg_cron job beta-live-dispatch (minute 26 of every hour) calls ops.beta_live_dispatch(), which starts this workflow
+# with `day` = the bot day in progress (ops.beta_live_day, from ops.market_calendar) and nothing between Friday 20:00 and Sunday 20:00 ET
+# or over a holiday (CLAUDE.md §8y). Each run reads the bot day so far afresh (~25 s at night, ~1-2 min late in the day); no cache.
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: 'The bot day in progress (YYYY-MM-DD); default = the one containing now'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write          # the OIDC token beta-publish checks; nothing else uses it
+
+concurrency:
+  group: beta-live
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ADV_KIT_DATA: ${{ github.workspace }}/cycles_data
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: cycles/requirements.txt
+      - run: pip install -r cycles/requirements.txt
+      - name: Run
+        run: python3 cycles/run_cycles.py beta_live ${{ inputs.day && format('--day {0}', inputs.day) || '' }}
