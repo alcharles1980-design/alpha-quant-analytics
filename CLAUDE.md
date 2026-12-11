@@ -2108,9 +2108,14 @@ SQL, reasons and checks: `docs/sql/2026-12-10-load-cuts.sql`; revert beside it.
   (pipeline_status 1813) completed 02:11:44-02:19:48 UTC with Beta for 10 Dec under v3 (`beta_meta.version` "beta v3 …", 292 names,
   584 of 584 rows with figures for 9-10 Dec; 292 of 292 notes on 10 Dec name the top range); the 02:26 UTC `beta-live.yml` run (job 103,
   0.1 s) stored the 11 Dec bot day for 292 names up to 21:26 ET, every row with bars (79) naming its top range, the other 213 "no
-  1-minute bars from Alpaca in this bot day so far" (1.4 h in, the 8-9 pm pause); job 104 every 15 min succeeded. **Still to check
-  (11 Dec):** pre-market at 04:00 ET recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor snapshots (jobs 44, 45)
-  take well under a second.
+  1-minute bars from Alpaca in this bot day so far" (1.4 h in, the 8-9 pm pause); job 104 every 15 min succeeded. **Checked 11 Dec
+  09:35 ET, all clear:** the pre-market stock list was built at the first scan and once more at 04:06:02 ET, right after the 04:05
+  overnight settle changed its input, then reused by every scan to 09:33 (key unchanged at 09:34, 2,849 names; 114 calls since the
+  restart, min 22 ms, mean 103 ms, max 902 ms); job 29 132 of 132 runs succeeded; `premarket_actives` 11 Dec 2,142 rows (2,013-2,096 on
+  7-10 Dec), 0 partial, medians on all 2,117 rows with history. Predictor snapshots: jobs 44 / 45 succeeded at 9:15 and 9:25 in
+  **1.31 s and 0.89 s** (16.6-21 s before the rebuild), 20 rows each for 2026-12-11 (ranks 1-20, every row with a confidence). Not
+  "well under a second": ~5,500 buffers a call (4.09M before) but ~160 of them read from disk on the swapping instance, so the time
+  is the cold cache, not the plan.
 
 ### v776 — Narrow Range Screener, Band Prediction and Evening Swing Screen removed, with all their data (Dec 10 2026)
 

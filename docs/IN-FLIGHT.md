@@ -21,14 +21,13 @@ lab repo were checked clean at 21:40 ET (gap check none, preflight 0 / 0, prod-c
 - Freeze at ~19:42 ET (§10), auto-restarted, nothing lost. Scratch tables (`_prof_*`, `_beta_v2_snap`) dropped 21:31 ET.
 
 **To check next (the old chat has a reminder for 09:32 ET 11 Dec; the new chat should do these itself):**
-1. Pre-market's first scan at 04:00 ET recomputed the stock list once, then read the cache: `select key, built_at from
-   ops.scan_universe_cache` (key with session 2026-12-11, built ~04:00 ET) and `pg_stat_statements` for `premarket_scan_universe`
-   (one heavy call, the rest ~5 ms).
-2. Predictor snapshots at 9:15 / 9:25 ET (jobs 44, 45) succeeded in well under a second (`cron.job_run_details`), 20 rows each in
-   `predictor_snapshots` for 2026-12-11.
+1. ~~Pre-market's first scan recomputed the stock list once, then read the cache.~~ **Done 11 Dec 09:35 ET, all clear**: built at
+   the first scan and again at 04:06 ET after the overnight settle, reused to 09:33 (CLAUDE.md §9 OPS entry of 10 Dec).
+2. ~~Predictor snapshots at 9:15 / 9:25 ET (jobs 44, 45).~~ **Done 11 Dec 09:35 ET**: succeeded in 1.31 s / 0.89 s (cold cache; 16-21 s
+   before), 20 rows each for 2026-12-11.
 3. ~~The 02:11 UTC nightly cycles run computed Beta for 10 Dec under v3; the hourly `beta-live.yml` stores the 11 Dec bot day with a
    top range in each note.~~ **Done 10 Dec 21:4x ET, all clear** (CLAUDE.md §9 OPS entry of 10 Dec).
-4. Then update the "Still to check" line of the 10 Dec OPS entry in CLAUDE.md §9.
+4. ~~Then update the "Still to check" line of the 10 Dec OPS entry in CLAUDE.md §9.~~ **Done 11 Dec 09:35 ET.**
 
 **Undecided, Albert's call:** retire Holy Grail; AI Predictor options 2-4; Yahoo's `averageAnalystRating` fallback (§10).
 **Saturday 12 Dec:** the full cycles run rebuilds the lists and the 52-week report (a failure alerts and re-runs, job 104).
