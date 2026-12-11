@@ -43,6 +43,11 @@ def ssRg(v):
     return (jsfixed(r1, 1) if r1 < 100 else '{:,}'.format(jsround(v))) + '%'
 DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 def ssDay(d): x = dt.date.fromisoformat(d); return f'{DOW[x.weekday()]} {x.day} {MON[x.month - 1]}'
+def ssWeekSpan(v):   # v780: a week's dates 'YYYY-MM-DD|YYYY-MM-DD' -> 'Mon 14 – Fri 18 Dec' (the month once when both ends share it)
+    p = str(v).split('|'); a = ssDay(p[0]); b = ssDay(p[1] if len(p) > 1 and p[1] else p[0])
+    if len(p) > 1 and p[0][:7] == p[1][:7]: a = a.rsplit(' ', 1)[0]
+    return a + ' \u2013 ' + b
+def ssDayOrSpan(d): return ssWeekSpan(d) if '|' in str(d) else ssDay(d)
 FMT = {}
 from lib import APP, ROOT; src = open(APP).read()
 for m in re.finditer(r"\{k:'(\w+)',h:'[^']*',g:'([^']*)',f:'(\w+)'(?:,hk:'(\w+)',lk:'(\w+)'(?:,nk:'(\w+)')?)?(?:,mk:'(\w+)',vk:'(\w+)',n:(\d+))?(?:,dk:'(\w+)')?", src):
@@ -55,7 +60,7 @@ for k in HS:
     dk = FMT.get(k, {}).get('dk')
     if dk and dk not in DK:
         c = collections.Counter(P[t].get(dk) for t in P if P[t].get(dk)); DK[dk] = max(c, key=lambda d: (c[d], -list(c).index(d))) if c else None
-mis = collections.Counter(); ex = collections.defaultdict(list); n = 0; colours = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
+mis = collections.Counter(); unchk = collections.Counter(); ex = collections.defaultdict(list); n = 0; colours = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
 for t, cr in CELLS.items():
     r = P[t]
     for k in HS:
@@ -110,7 +115,7 @@ for t, cr in CELLS.items():
                 day = ssDay(d) + (' ' + d[:4] if abs(dn) > 180 else '')
                 es = r.get(k + 'S')
                 exp = day + (' est.' if isN and r.get('enextEst') else '') + mark + ' ¶ ' + ((es + ' · ') if es else '') + when
-        else: mis['unchecked format ' + fm] += 1; continue
+        else: unchk[fm] += 1; continue   # checked by its own page script (gxcheck, im.js, btpage, popage, cpppage)
         dk = f.get('dk')
         if dk and exp != '–' and fm not in ('hlp', 'cps'):
             od = r.get(dk)
@@ -119,6 +124,7 @@ for t, cr in CELLS.items():
         got = c['x'].strip()
         if got != exp: mis[k] += 1; ex[k].append((t, got, exp))
 print(f'cells compared {n}; mismatches {sum(mis.values())}')
+print('left to their own page scripts (gxcheck.py, im.js, btpage.js, popage.js, cpppage.js):', dict(unchk))
 for k, cnt in mis.most_common(): print(f'  {k}: {cnt}  e.g. {ex[k][:3]}')
 # colours by sign: every positive cell of a column one colour, every negative another
 bad = []
@@ -131,7 +137,7 @@ print('colour classes with more than one colour (or shared):', len(bad), bad[:6]
 for h in D['hs']:
     f = FMT.get(h['k'], {})
     if f.get('dk'):
-        d = DK.get(f['dk']); want = ssDay(d) if d else None
+        d = DK.get(f['dk']); want = ssDayOrSpan(d) if d else None
         if want and want not in h['t']: print('  HEADER DATE', h['k'], h['t'], 'want', want)
 # Stock column links
 lk = collections.Counter()

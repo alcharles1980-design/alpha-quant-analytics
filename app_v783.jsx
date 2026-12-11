@@ -16916,7 +16916,7 @@ var SS_FOLD=[
   {id:'ef',h:'Efficiency',sh:'Effic.',lead:'ef20',ks:['ef20','ef10','ef5','ef3','efprev','efls','efcs','efu','efa20','efa10','efa5','efa3']},   // v762 (Back and forth until v761)
   {id:'cpp',h:'Chop %',sh:'Chop %',lead:'cpp20',ks:['cpp20','cpp10','cpp5','cpp3','cppprev','cppls','cppcs','rcpp']},   // v772
   {id:'bt',h:'Beta return',sh:'Beta',lead:'bt20',ks:['bt20','bt10','bt5','bt3','btprev','btls','btcs','brt'],   // v767; v771 windows, current day, relative
-   note:'0.5% increment, 1.5% profit taker, ranges from 5% above the previous day’s high · $500 a level, $0.70 a cycle'},   // v777: the top range   // v774: shown under the heading when expanded
+   note:'0.5% increment, 1.5% profit taker, ranges from 5% above the prior day’s high · $500 a level, $0.70 a cycle'},   // v777: the top range   // v774: shown under the heading when expanded
   {id:'po',h:'Optimal profit taker',sh:'Opt PT',lead:'po20',ks:['po20','po10','po5','po3','poprev','pols','pocs','rpo'],   // v775
    note:'0.5% increment, $500 a level, $0.70 fee a cycle · profit takers 0.5%–3% in 0.1% steps, best in hindsight · headers sort by profit taker'},
   {id:'px',h:'Price range',sh:'Range',lead:'last',ks:['last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','hi252','lo252','hi126','lo126','hi63','lo63','hi20','lo20','hi5','lo5','hi3','lo3','hip','lop','hi','lo']},
@@ -18043,7 +18043,7 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP,BT){
   // false when the read failed, null while it loads; r = the lab's summary_row (gamma/levels.py; keys as gamma/schema.json v3).
   // Distances from Last (live); the lab's own are from the price when computed (r.price).
   var gxRec=GX&&GX.g?GX.g:null,gxR=gxRec&&gxRec[5]?gxRec[5]:null;
-  row.gxMiss=GX===false?'The gamma levels could not be loaded (↻ Refresh tries again)':(GX==null?'Loading the gamma levels…':
+  row.gxMiss=GX===false?'The options figures (gamma levels, implied vol and implied moves) could not be loaded (↻ Refresh tries again)':(GX==null?'Loading the gamma levels…':
     (gxR?null:(gxRec&&gxRec[3]?'The gamma run could not read this name: '+gxRec[3]:(base.extra?'No gamma levels for this name yet: a name just added gets them at the next run (trading days: 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm, and after the close)':'No gamma levels for this name yet'))));
   if(gxR){var gxMt=GX.meta||{},gxS0=+gxR.price,gxLx=row.last>0?row.last:gxS0,gxAt=gxRec[1],gxErr=gxRec[3];
     row.gxOld=!!(gxErr||(gxMt.made&&Date.parse(gxAt)<Date.parse(gxMt.made)-60000));
@@ -18521,7 +18521,7 @@ function StockSelectionPage(p){
     sbRpcRetry('gamma_read',{},20000)
       .then(function(x){if(dead)return;var m={};((x&&x.rows)||[]).forEach(function(a){m[a[0]]=a;});
         setGam({meta:(x&&x.meta)||null,rows:m,n:Object.keys(m).length});setSt('gam','');try{window.__ssGam={meta:x&&x.meta,n:Object.keys(m).length};}catch(e0){}})
-      .catch(function(ex){if(!dead){setGam({err:ex.message});setSt('gam','Gamma levels could not be loaded ('+ex.message+'): the GEX & gamma and Options implied volatility columns are blank. ↻ Refresh tries again.');}});
+      .catch(function(ex){if(!dead){setGam({err:ex.message});setSt('gam','Gamma levels could not be loaded ('+ex.message+'): the GEX & gamma, Options implied volatility and Options implied moves columns are blank. ↻ Refresh tries again.');}});
     return function(){dead=true;};},[reload,endKey,poke.gamma]);
   // ---- v762: choppiness (chop_levels + chop_meta through rpc chop_read: one JSON value, the meta and one array per name on the page,
   // ~0.5 MB). Written by .github/workflows/chop.yml on trading days every 30 minutes from 10:33 am ET to 33 minutes after the close; read
@@ -19375,10 +19375,12 @@ function StockSelectionPage(p){
                 {!fo&&(function(){var SG=ssSegs(cols),si=-1;SG.forEach(function(s,i){if(s.a[0].k===r0.cs[0].k)si=i;});if(si<0)return null;
                   var mv=function(j){return function(ev){ev.stopPropagation();if(j<0||j>=SG.length)return;editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});w.cols=ssMoveSeg(a,si,j);});};};
                   var ab=function(on){return Object.assign({},foldBtn,{padding:'2px 6px',opacity:on?1:0.3,cursor:on?'pointer':'default'});};
-                  return <span style={{display:'inline-flex',gap:3,flex:'0 0 auto'}}>
+                  // v783: the arrows sit with the Fold button at the right end (they were in the middle, where a tap meant to fold moved the group)
+                  return <span style={{display:'inline-flex',gap:3,flex:'0 0 auto',alignItems:'center'}}>
                     <span data-ss-segl={g.id} title={'Move the '+g.h+' columns left'} style={ab(si>0)} onClick={mv(si-1)}>{'◂'}</span>
-                    <span data-ss-segr={g.id} title={'Move the '+g.h+' columns right'} style={ab(si<SG.length-1)} onClick={mv(si+1)}>{'▸'}</span></span>;})()}
-                <span data-ss-fold={g.id} style={foldBtn}>{fo?'Expand ▸':'◂ Fold'}</span></div></th>;})}
+                    <span data-ss-segr={g.id} title={'Move the '+g.h+' columns right'} style={ab(si<SG.length-1)} onClick={mv(si+1)}>{'▸'}</span>
+                    <span data-ss-fold={g.id} style={Object.assign({},foldBtn,{marginLeft:5})}>{'◂ Fold'}</span></span>;})()}
+                {(fo||!ssSegs(cols).some(function(s){return s.a[0].k===r0.cs[0].k;}))&&<span data-ss-fold={g.id} style={foldBtn}>{fo?'Expand ▸':'◂ Fold'}</span>}</div></th>;})}
         </tr>}<tr data-ss-hrow="1">
           <th style={Object.assign({},thBase,{left:0,zIndex:3,minWidth:30,maxWidth:30,width:30,padding:'5px 4px',boxSizing:'border-box',textAlign:'left',cursor:'default'})}>#</th>
           <th style={Object.assign({},thBase,{left:lefts[1],zIndex:3,minWidth:stockW,maxWidth:stockW,width:stockW,boxSizing:'border-box',textAlign:'left',color:srt&&srt.k==='ticker'?C.gold:C.txtDim})}
@@ -19399,7 +19401,7 @@ function StockSelectionPage(p){
       {'Other: '+otherShown.length+' name'+(otherShown.length===1?'':'s')+' not on the lists'+(otherJoined.length?' ('+otherJoined.length+' more on the lists now)':'')+'; Shortlist: '+own.shortlist.length+' name'+(own.shortlist.length===1?'':'s')+(names&&names.err?' (this device’s last copy: the database could not be read)':' (kept in the database, the same on every device)')+'.'}<br/>
       {'Daily bars: Alpaca, prices as traded (adjusted for splits and spin-offs, not for dividends), finished sessions to '+(hm&&hm.lastD||'–')+' (a session is finished at 8 pm ET)'+(hm&&hm.stale.length?'; older for '+hm.stale.join(', '):'')+(hm&&hm.noBars.length?'; none for '+hm.noBars.join(', '):'')+(hm&&hm.cache&&hm.cache.kept?'; kept on this device: this open topped up '+hm.cache.kept+' names from the copy here and read '+(hm.cache.full+hm.cache.redo.length)+' in full':'')+'.'}<br/>
       {'Regime: '+(regm?(regm.err?'could not be loaded ('+regm.err+')':'the research lab’s labels as of '+(regm.meta&&regm.meta.asof||'–')):'loading')+'. '}
-      {'Options gamma and implied vol: '+(gam?(gam.err?'could not be loaded ('+gam.err+')':(gam.meta?'the research lab’s gamma code run by this app, '+ssGxWhen(gam.meta.made)+' for the session of '+ssDay(gam.meta.session)+' ('+gam.n+' names; quotes: '+(gam.meta.quotes||'–')+'; open interest of '+(gam.meta.oi_date?ssDay(gam.meta.oi_date):'–')+'), on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and after the close':'no run stored yet')):'loading')+'. '}
+      {'Options gamma, implied vol and implied moves (nearest expiry and weeks 1–4): '+(gam?(gam.err?'could not be loaded ('+gam.err+')':(gam.meta?'the research lab’s gamma code run by this app, '+ssGxWhen(gam.meta.made)+' for the session of '+ssDay(gam.meta.session)+' ('+gam.n+' names; quotes: '+(gam.meta.quotes||'–')+'; open interest of '+(gam.meta.oi_date?ssDay(gam.meta.oi_date):'–')+'), on trading days at 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm and after the close':'no run stored yet')):'loading')+'. '}
       {'Overlap and efficiency: '+(chp?(chp.err?'could not be loaded ('+chp.err+')':(chp.meta?'the research lab’s choppiness code (v1) run by this app, '+ssGxWhen(chp.meta.made)+' ('+chp.n+' names, '+((chp.meta.counts||{}).with_figures||0)+' with figures; regular-session half-hour bars from Alpaca; colours rank each figure among the names on the page, names whose day spans a cent or two left out)':'no run stored yet')):'loading')+'. '}
       {'Chop %: '+(chp?(chp.err?'could not be loaded ('+chp.err+')':(chp.meta&&chp.meta.bars&&chp.meta.bars.min1&&chp.meta.bars.min1.s?'Albert’s chop-percent skill, run by this app with the choppiness run '+ssGxWhen(chp.meta.made)+' (1-minute SIP bars of the full sessions '+ssDay(chp.meta.bars.min1.s[0])+' to '+ssDay(chp.meta.bars.min1.s[chp.meta.bars.min1.s.length-1])+'; colours rank each figure among the names on the page, names whose day spans a cent or two left out)':'comes with the next choppiness run')):'loading')+'. '}
       {'Beta return: '+(bt?(bt.err?'could not be loaded ('+bt.err+')':(bt.meta?'the cycles bot simulator (a level every 0.5% down from 5% above the previous day’s high, sold 1.5% above, $500 a level, 8 pm to 8 pm ET) run by this app '+ssGxWhen(bt.meta.made)+' for the bot days of '+(bt.s||[]).filter(Boolean).map(ssDay).join(' and ')+' ('+bt.n+' names)':'no run stored yet')):'loading')+'. '}

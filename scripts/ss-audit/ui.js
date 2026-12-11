@@ -113,9 +113,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.click('[data-testid="ss-rm-adv5"]'); await page.waitForTimeout(400);
     let k1 = await hdrKeys(); ok(!k1.includes('adv5') && k1.length === k0.length - 1, 'remove: Avg daily $ volume (5 days) gone');
     ok(!!(await page.$('text=unsaved changes')), 'remove: unsaved changes shown');
-    // move: the second shown column (watr20) up -> it becomes first
-    const up = await page.$$('[data-cx-col] span'); await (await page.$('[data-cx-col="watr20"] span')).click(); await page.waitForTimeout(400);
-    k1 = await hdrKeys(); ok(k1[0] === 'watr20' && k1[1] === 'mcap', 'move up: Whole-day ATR20 first, Market cap second (' + k1.slice(0, 3) + ')');
+    // move: the second shown column up -> it becomes first (v783: read from the view; Beta return (20 days) since v781, Whole-day ATR20 before)
+    const k2 = k1[1]; await (await page.$(`[data-cx-col="${k2}"] span`)).click(); await page.waitForTimeout(400);
+    k1 = await hdrKeys(); ok(k1[0] === k2 && k1[1] === 'mcap', 'move up: ' + k2 + ' first, Market cap second (' + k1.slice(0, 3) + ')');
     await page.fill('[data-testid="ss-hdr-watr20"]', 'My ATR'); await page.waitForTimeout(400);
     ok((await page.innerText('[data-ss-h="watr20"]')).startsWith('My ATR'), 'rename: the header reads My ATR');
     await page.fill('[data-testid="ss-hdr-watr20"]', ''); await page.waitForTimeout(400);
@@ -199,13 +199,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (!ONLY || ONLY.includes('H')) {
     const cnt = (a, b) => req.filter(x => x.t >= a && x.t < b && /\/v2\/stocks\/snapshots/.test(x.p)).length;
     const t0 = Date.now(); await sleep(65000); const n1 = cnt(t0, Date.now());
-    ok(n1 >= 4 * 2 && n1 <= 4 * 3, '65 s visible: ' + n1 + ' snapshot requests (4 groups every 30 s)');
+    ok(n1 >= 3 * 2 && n1 <= 4 * 3, '65 s visible: ' + n1 + ' snapshot requests (one per 100 names, every 30 s)');   // v783: 292 names = 3 groups (4 when 336)
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
     const t1 = Date.now(); await sleep(65000); const n2 = cnt(t1, Date.now());
     ok(n2 === 0, 'hidden for 65 s: ' + n2 + ' snapshot requests');
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
     const t2 = Date.now(); await sleep(8000); const n3 = cnt(t2, Date.now()); const fst = req.filter(x => x.t >= t2 && /\/v2\/stocks\/snapshots/.test(x.p)).map(x => x.t - t2);
-    ok(n3 >= 4 && fst.length && fst[0] < 1500, 'visible again: an immediate pull (' + n3 + ' requests, first after ' + fst[0] + ' ms: ' + fst.join(',') + ')');
+    ok(n3 >= Math.ceil(n1 / 3) && fst.length && fst[0] < 1500, 'visible again: an immediate pull (' + n3 + ' requests, first after ' + fst[0] + ' ms: ' + fst.join(',') + ')');
     const t3 = Date.now(); await page.click('text=↻ Refresh');
     await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && R.filter(r => r.r252 != null).length > 270 && R.filter(r => r.yr).length > 200; }, null, { timeout: 180000 });
     // v764: the earnings loader reads SEC, Yahoo and then the cross-check one after another; on a slow database the cross-check came

@@ -3,7 +3,7 @@
 const { chromium, URL, serveDist } = require('./lib');
 const USE_DIST = process.argv[2] === 'dist', W = +(process.env.W || 1280), PHONE = W < 600;
 const fails = []; let n = 0; const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
-const NOTE = '0.5% increment, 1.5% profit taker, ranges from 5% above the previous day’s high · $500 a level, $0.70 a cycle';   // v777 (v774: 'Based on a 0.5% increment and a 1.5% profit taker · $500 a level, $0.70 fee a cycle · headers sort by return %')
+const NOTE = '0.5% increment, 1.5% profit taker, ranges from 5% above the prior day’s high · $500 a level, $0.70 a cycle';   // v777 (v774: 'Based on a 0.5% increment and a 1.5% profit taker · $500 a level, $0.70 fee a cycle · headers sort by return %')
 (async () => {
   const br = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const ctx = await br.newContext(PHONE ? { viewport: { width: W, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : { viewport: { width: W, height: 900 } });

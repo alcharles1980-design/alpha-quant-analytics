@@ -15,7 +15,7 @@ const USE_DIST = process.argv[2] === 'dist';
   await page.waitForFunction(() => { const R = window.__ssRows ? Object.values(window.__ssRows) : []; return R.length > 270 && R.filter(r => r.watr20 != null).length > 270 && R.filter(r => r.yr && r.yr !== 'fund').length > 200 && R.filter(r => r.elastD).length > 200; }, null, { timeout: 240000 });
   await page.waitForTimeout(20000);   // the first load done (analysts kept on the device for 6 hours from here)
   const SRC = { lists: /segmented_lists/, bars: /timeframe=1Day/, mu: /market_universe_full/, regime: /cached_regime_labels/, wd: /wholeday_recent2/, wdu: /wholeday_usual/,
-    yahoo: /yahoo_ratings\?select=ticker,reco_key/, tipranks: /tipranks_cache/, sec: /cached_earnings/, yahooEarn: /yahoo_ratings\?select=ticker,earn_next/, xcheck: /earnings_crosscheck/, cal: /\/v2\/calendar/ };
+    yahoo: /yahoo_ratings\?select=ticker,reco_key/, tipranks: /tipranks_cache/, sec: /cached_earnings/, yahooEarn: /yahoo_ratings\?select=ticker,earn_next/, xcheck: /earnings_crosscheck/, cal: /\/v2\/calendar/, gamma: /rpc\/gamma_read/, chop: /rpc\/chop_read/, beta: /rpc\/beta_read/, fresh: /rpc\/data_freshness/ };
   const count = (a, b) => { const o = {}; for (const [k, re] of Object.entries(SRC)) o[k] = req.filter(x => x.t >= a && x.t < b && re.test(x.u + ' ' + x.p)).length; return o; };
   const t0 = Date.now(); await page.click('text=↻ Refresh'); await page.waitForTimeout(45000);
   console.log((USE_DIST ? 'build' : 'deployed') + ' Refresh, requests in 45 s:', JSON.stringify(count(t0, Date.now())));

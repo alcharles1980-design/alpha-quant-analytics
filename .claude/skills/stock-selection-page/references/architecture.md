@@ -1,7 +1,7 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 16550-19415 of `app_v782.jsx`, 2,866 lines). `scripts/extract_page.mjs` prints the exact range and
+`function StockSelectionPage` (lines 16550-19415 of `app_v783.jsx`, 2,866 lines). `scripts/extract_page.mjs` prints the exact range and
 every outside helper it needs (21 at v775: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
@@ -11,7 +11,7 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 ## Layers
 
 1. **Constants** (`SS_*`): `SS_LISTS` (tabs: 1-4 bands, 5 All, 6 Other, 7 Shortlist), `SS_OWN` (limits of Other / Shortlist: 100 each),
-   `SS_COLS` (225 columns at v775: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
+   `SS_COLS` (240 columns at v783: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
    `SS_GROUPS` (21 chooser groups, in order), `SS_FOLD` (19 fold-up groups; v780: `im` Options implied moves (lead `imx`), formats `imv` / `imm` / `imr`, row fields `imx*` / `iw1*`-`iw4*` built in `ssRow` from `gamma_read` (`aqa_wk`: per week start, end, days, sessions, own vol, vol to its close, source, note; `aqa_term`) and Last; `ssWeekSpan` writes a week's dates ("Mon 14 – Fri 18 Dec"), `ssXpWeekTi` its hover; v779: `ssSegs` / `ssMoveSeg` treat each run of one group, or a column in no group, as a segment the chooser and the open table headings move whole, and `ssAddAt` puts an added column at the end of its own segment: id, heading, short heading, lead column, members, and an optional `note`: a line under the heading
    while the group is open; `bt` (v774) and `po` (v775) have one), `SS_STD`
    (the Standard view: 160 column keys in order; v781/v782: Market cap, then Beta return, Optimal profit taker, Options implied moves and Price range, then the rest), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
@@ -99,7 +99,8 @@ Relative by its ratio, never by the cycles under them, pinned in `ssSortVal`, v7
 `SsTr` (re-renders a row only when its row object, position, columns, header dates, theme or frozen widths change; the live and
 whole-day-so-far loaders keep the old objects when nothing changed so unchanged rows stay the same object). render. Columns come from the view (`work` or the selected saved view or `SS_STD`), filtered by
 `SS_BYK` (a removed column in a saved view is dropped). Fold groups: a run of two or more adjacent columns of one `SS_FOLD` group gets a
-heading cell with Fold / Expand (and, open, the group's `note` line under the heading: width 0 + min-width 100% so it never widens the
+heading cell with Fold / Expand; a tap anywhere on it folds or opens the group except on its buttons (open: the ◂ ▸ segment moves, v779, sit
+beside Fold at the right end since v783, so the middle of the heading stays a fold target; they stop the tap from reaching the heading) (and, open, the group's `note` line under the heading: width 0 + min-width 100% so it never widens the
 columns, ending in … if they are narrow; v774); folded leaves the lead column; the state is per device (`ss_fold`), default folded on a phone
 (`ssPhoneScreen()`: the screen's shortest side under 600 px). Two sticky header rows (the heading row 40 px high, never wraps), `#` and
 Stock frozen. Each header carries its definition as `title` and, for dated columns, the most common date among the tab's names

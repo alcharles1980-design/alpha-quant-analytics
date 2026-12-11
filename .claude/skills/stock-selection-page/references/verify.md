@@ -33,7 +33,7 @@ under load). Add `dist` to test the local build served at the live origin (real 
 |---|---|---|
 | `cap.js 1280 cap.json [dist]` | captures every row value, every rendered cell, headers, payloads of one moment | `errs 0`, `blocked 0` |
 | `check.py cap.json` (`--control`) | every value recomputed from its definition with Python's own reads and Alpaca bars; inverse ETFs and bond funds left out like the page (v773) | mismatches only in `wcs` (checked by `wdlive.py`); 75,642 values on 292 names on 10 Dec 2026 |
-| `fmtcheck.py cap.json` (`--control`) | every rendered cell from an independent formatter with JS rounding; colours; links | 0 mismatches (gamma formats are `gxcheck.py`'s) |
+| `fmtcheck.py cap.json` (`--control`) | every rendered cell from an independent formatter with JS rounding; colours; links; header date lines (v783: week spans too) | 0 mismatches; the formats of the newer groups (gamma, implied moves, Beta, profit taker, chop %) are listed as "left to their own page scripts" (v783: they used to be counted as mismatches) |
 | `ZBACK=1 wdlive.py cap.json` (`raw` = control) | the whole day so far against the night job's own code at the page's moment | `mismatches 0`; minute bounds inside except Form T prints |
 | `gxpage.js [dist] gx.json` + `gxcheck.py gx.json` (`CONTROL=1`) | every gamma / implied-vol cell from the `gamma_read` reply the page used | 37 checks; 0 mismatches |
 | `xp.js [dist] [390\|1280]` (run without `dist` on a build before v770 = the control: it fails) | the explainer: closed with a +, groups in order and closed, one group alone, Open all = every column word for word from the source's `SS_XP` / `SS_COLS` / `ssXpHow`, no history notes, every group's plain words, the page notes, the "in this view" tags = Only this view = the view's columns, search and no match, Close all, no sideways scroll | 28 checks, `fails 0` |
@@ -71,6 +71,15 @@ the live app file is the tested build: `curl .../version.json` gives the same ha
 
 ## Traps already paid for (read before trusting a red or a green)
 
+- **A button placed in the middle of a tap target takes the tap** (v783): `space-between` put the ◂ ▸ segment moves at the centre of
+  every open group heading, so `ui.js`'s centre click (and a finger) moved the group instead of folding it. When a control is added to
+  something the page tells the user to tap, click that thing's centre in a probe and check what happened.
+- **Rows are rebuilt twice after a live pull** (in slices, committed in a transition: at ~0.3-0.8 s and ~1.2-1.6 s, measured 11 Dec
+  2026 with 160 columns). `cap.js` read them at a fixed 1.5 s and got the previous pull's prices on 45 names (Last, Bid, Ask, and all
+  that follows from Last); since v783 it waits until the rows have stopped changing for 1.5 s. Any probe of live cells should do the same.
+- **Overnight Alpaca can still revise the last session's daily bar** (11 Dec 2026, 03:29 vs 03:31 ET: Thu 10 Dec's volume moved by
+  2-3 trades on 276 names, e.g. AKAM 5,293,010 → 5,268,009 shares). `check.py` prints `HIST DIFF` for every such name; re-run it a few
+  minutes later before calling the page's history wrong.
 - **The checker can be the defect.** After the close `wdlive.py` used to read after-hours minutes into the regular bounds (54 false
   flags, v764); a probe that clicked the summary table's header of the same name; a regex on `textContent`, which has no spaces.
   Explain every failure before dismissing it.

@@ -40,8 +40,13 @@ const W = +(process.argv[2] || 1280), OUT = process.argv[3] || 'cap.json', USE_D
   const loadS = (Date.now() - t0) / 1000;
   // wait for the next live pull to land, then dump within ~1.5 s (nothing newer can arrive for ~28 s)
   const la0 = await page.evaluate(() => window.__ssLiveAt);
+  // v782 audit: the rows are rebuilt (in slices, committed in a transition) twice after a pull, at ~0.3-0.8 s and ~1.2-1.6 s
+  // (measured 11 Dec 2026); a fixed 1.5 s wait read the previous pull's prices on 45 names. Wait until the rows object has stopped
+  // changing for 1.5 s instead (at most 12 s; the next pull is ~28 s away).
+  await page.evaluate(() => { window.__capRows = window.__ssRows; window.__capChg = Date.now();
+    window.__capT = setInterval(() => { if (window.__ssRows !== window.__capRows) { window.__capRows = window.__ssRows; window.__capChg = Date.now(); } }, 50); });
   await page.waitForFunction((a) => window.__ssLiveAt && window.__ssLiveAt !== a, la0, { timeout: 60000 });
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => window.__capChg > window.__ssLiveAt && Date.now() - window.__capChg > 1500 || Date.now() - window.__ssLiveAt > 12000, null, { timeout: 20000, polling: 100 });
   const D = await page.evaluate(() => {
     const strip = o => JSON.parse(JSON.stringify(o, (k, v) => (v === Infinity || v === -Infinity) ? null : v));
     const hs = [...document.querySelectorAll('[data-ss-h]')].map(h => ({ k: h.getAttribute('data-ss-h'), t: h.innerText.replace(/\n/g, ' | '), title: h.getAttribute('title') }));
