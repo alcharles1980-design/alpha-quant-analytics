@@ -1987,8 +1987,13 @@ SQL, reasons and checks: `docs/sql/2026-12-10-load-cuts.sql`; revert beside it.
   restarted it at 19:45:34 and Postgres came back at 19:52:13, which reset `pg_stat_statements`. Since then: after-market 2 calls, 56k
   buffers and 1.7 s each (the settle included); overnight 3 calls, 103k each (the first of the session rebuilt its baseline at 20:05).
   The screener still saved 2,500 of 2,500. Scratch tables `_prof_snap`, `_prof_calls`, `_prof_pss` (and `_beta_v2_snap`, v777) dropped
-  ~21:31 ET on Albert's "Run again" (checked gone; database 253 MB). **Still to check:** pre-market at 04:00 ET
-  recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor snapshots (jobs 44, 45) take well under a second.
+  ~21:31 ET on Albert's "Run again" (checked gone; database 253 MB). **Checked 10 Dec 21:4x ET:** the 02:11 UTC nightly cycles run
+  (pipeline_status 1813) completed 02:11:44-02:19:48 UTC with Beta for 10 Dec under v3 (`beta_meta.version` "beta v3 …", 292 names,
+  584 of 584 rows with figures for 9-10 Dec; 292 of 292 notes on 10 Dec name the top range); the 02:26 UTC `beta-live.yml` run (job 103,
+  0.1 s) stored the 11 Dec bot day for 292 names up to 21:26 ET, every row with bars (79) naming its top range, the other 213 "no
+  1-minute bars from Alpaca in this bot day so far" (1.4 h in, the 8-9 pm pause); job 104 every 15 min succeeded. **Still to check
+  (11 Dec):** pre-market at 04:00 ET recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor snapshots (jobs 44, 45)
+  take well under a second.
 
 ### v776 — Narrow Range Screener, Band Prediction and Evening Swing Screen removed, with all their data (Dec 10 2026)
 

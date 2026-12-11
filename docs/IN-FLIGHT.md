@@ -26,8 +26,8 @@ lab repo were checked clean at 21:40 ET (gap check none, preflight 0 / 0, prod-c
    (one heavy call, the rest ~5 ms).
 2. Predictor snapshots at 9:15 / 9:25 ET (jobs 44, 45) succeeded in well under a second (`cron.job_run_details`), 20 rows each in
    `predictor_snapshots` for 2026-12-11.
-3. The 02:11 UTC nightly cycles run computed Beta for 10 Dec under v3 (`beta_meta.version` = beta v3; `pipeline_status` mode cycles
-   complete); the hourly `beta-live.yml` (job 103, :26) stores the 11 Dec bot day with a top range in each note.
+3. ~~The 02:11 UTC nightly cycles run computed Beta for 10 Dec under v3; the hourly `beta-live.yml` stores the 11 Dec bot day with a
+   top range in each note.~~ **Done 10 Dec 21:4x ET, all clear** (CLAUDE.md §9 OPS entry of 10 Dec).
 4. Then update the "Still to check" line of the 10 Dec OPS entry in CLAUDE.md §9.
 
 **Undecided, Albert's call:** retire Holy Grail; AI Predictor options 2-4; Yahoo's `averageAnalystRating` fallback (§10).
