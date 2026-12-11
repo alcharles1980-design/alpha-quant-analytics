@@ -1936,6 +1936,12 @@ then let's update the skill." Done overnight on live v782 (03:28-04:31 ET), one 
 pointer count by one, 21 against 20) with 160 columns against 123; `system-check.sh` posts the hidden-levels scan with `force=1`, which
 registers levels while job 51 is paused for Nasdaq 23/5.
 
+- **Live**, deployed v783 (rebased onto main `9aa88ab`, main `3e7da79`, live ~18:00 ET 11 Dec; `version.json` hash `b5a8bef1d1df` = the
+  tested build): `seg.js` 23 of 23 and `btnote.js` 13 of 13 at 390 px; `cap.js` 1280 + `check.py` 75,641 values on 292 names, only the
+  whole day so far differs (by design), and `wdlive.py` gives it 0 mismatches at 18:03 ET (minute bounds: 4 Form T prints, §5.9);
+  `fmtcheck.py` 27,740 cells 0 mismatches, 292 links ok; writes blocked 0, page errors 0. My duplicate 11 Dec notes branch was dropped:
+  the same checks were already on main (`9aa88ab`).
+
 FULL SWEEP: app_v782 → app_v783, banner v783, package.json 7.8.3 + lock (both copies), build clean, preflight 0 failures 0 warnings; the
 stock-selection-page skill updated in full (counts, Standard order, columns regenerated, traps, md5 record).
 
