@@ -1908,6 +1908,8 @@ Routes, deep links (`#stockselection`, `#chartexport:TICKER`) and the pages unch
 page listed once; tapping the entry opens Stock Selection; no sideways scroll; 119 rows against v777's 118, and with the three new / moved
 rows taken out both menus are identical in order.
 
+- **Live**, deployed v778 (merge `ab696e9`, live 23:41 ET; `version.json` hash `e8c80bebed4a` = the tested build): the same check at 390 and 1280 px, rows 1-5 Home, Most Important Tools, Stock Selection & Opportunities, Special Charts & Export, Essential Tools; all pass.
+
 FULL SWEEP: app_v777 → app_v778, banner v778, package.json 7.7.8 + lock (both copies), build clean, preflight 0 failures 0 warnings;
 the stock-selection-page skill updated (version, menu place, file names; the column catalogue regenerated, unchanged).
 
