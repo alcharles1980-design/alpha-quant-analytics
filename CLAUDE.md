@@ -1907,9 +1907,14 @@ hourly current day. A name with no previous-session bars: 5% above the bot day's
 previous high and its day, and "the price traded above it" when it did (shown in the hover); `beta_meta.settings.top_range`.
 
 **Restated:** all 25 stored bot days (4 Nov to 9 Dec), `cycles.yml` mode `beta` in three runs (10, 10, 5 days), 292 page names each; the
-14 bond funds' old rows stay, unread. Before / after on the 10 newest days (25 Nov to 9 Dec, 2,920 name-days): cycles 24,712 → 23,703,
-profit $192,370 → $185,021, average capital in use $1,641 → $1,611, median daily return after fees 1.47% → 1.41%, average 2.79% → 3.04%;
-the price traded above the top range on 170 name-days (5.8%); the best profit taker averages 0.95% both ways.
+14 bond funds' old rows stay, unread. Before / after on the 20 bot days the page's windows use (11 Nov to 9 Dec, 5,840 name-days, the v2
+rows kept in a scratch table until compared): cycles 52,203 → 50,165 (−4%), profit $407,305 → $392,390 (−4%), average capital in use
+$1,821 → $1,794, median daily return after fees 1.40% → 1.37%, average 2.65% → 2.85%; the price traded above the top range on 308
+name-days (5.3%); the best profit taker averages 0.90% both ways; 41 of 292 names' 20-day Beta return moved by more than 0.5 points.
+**Read the % with the dollars:** on a day that runs past the top range the bot holds far less, so the return % on the capital in use
+jumps while the dollars fall (SOXL 11 Nov: profit $652 → $480, average capital $3,216 → $584, return 18.4% → 74.5%; 27 Nov 18.2% →
+66.7%), which lifts the 20-day % of fast risers (SOXL 14.25% → 20.77%, IONQ 7.35% → 11.61%, MUU 13.00% → 16.84%) though they made
+fewer dollars; the biggest fall was INSM 3.90% → 2.20%.
 
 **Page (v777):** every Beta and Optimal profit taker definition, `SS_BT_EXPLAIN`, `SS_PO_EXPLAIN`, `SS_XP`, the hovers and the footer say
 the ranges are entered from 5% above the previous day's high; the Beta heading line reads "0.5% increment, 1.5% profit taker, ranges from
