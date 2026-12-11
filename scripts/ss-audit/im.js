@@ -44,7 +44,7 @@ const near = (a, b, t) => a != null && b != null && Math.abs(a - b) <= t * Math.
   const shown = cap.hk.filter(k => /^(im|iw\d)/.test(k));
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['imx']), 'phone: folded to Implied move to the nearest expiry (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(KS), 'Standard: the 15 columns in order (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('imxi'); ok(cap.hk[i0 - 1] === 'iv2st' && cap.hk[i0 + KS.length] === 'enext', 'between Straddle move, second expiry and Next earnings'); }
+    const i0 = cap.hk.indexOf('imxi'); ok(cap.hk[i0 - 1] === 'rpo' && cap.hk[i0 + KS.length] === 'last', 'between Relative optimal profit taker and Last (v782)'); }
   ok(cap.band.some(b => /^Options implied moves \(\d+\)|^Opt moves \(\d+\)/.test(b)), 'fold heading: ' + cap.band.filter(b => /moves/.test(b)).join(' | '));
   for (const k of shown) { const d = cap.hd[k] || '';
     ok(/^imx/.test(k) ? /^exp\. (Mon|Tue|Wed|Thu|Fri) \d{1,2} [A-Z][a-z]{2}( · 0DTE)?$/.test(d) : /^(Mon|Tue|Wed|Thu|Fri) \d{1,2}( [A-Z][a-z]{2})? \u2013 (Mon|Tue|Wed|Thu|Fri) \d{1,2} [A-Z][a-z]{2}$/.test(d), 'date line ' + k + ': "' + d + '"'); }

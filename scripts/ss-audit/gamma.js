@@ -75,7 +75,7 @@ const gx = Object.keys(SS_BYK).filter(k => /^(GEX & gamma|Options implied volati
 const fold = {}; SS_FOLD.forEach(f => f.ks.forEach(k => { fold[k] = f.id; }));
 ok(gx.length === 37 && gx.every(k => fold[k] === (SS_BYK[k].g === 'GEX & gamma' ? 'gx' : 'iv')), gx.length + ' columns, each in its fold group');
 const std = SS_STD.cols.map(c => typeof c === 'string' ? c : c.k), i0 = std.indexOf('gxs');
-ok(i0 > std.indexOf('wrxl') && std.indexOf('imxi') === i0 + 29 && std.indexOf('enext') === i0 + 44 && std.slice(i0, i0 + 29).every(k => fold[k]), 'Standard: 29 gamma columns after Current regime × usual, then the 15 implied moves (v780), then Next earnings');
+ok(i0 > std.indexOf('wrxl') && std.indexOf('enext') === i0 + 29 && std.indexOf('imxi') === std.indexOf('rpo') + 1 && std.slice(i0, i0 + 29).every(k => fold[k]), 'Standard: 29 gamma columns after Current regime × usual, then Next earnings; the 15 implied moves after Relative optimal profit taker (v782)');
 ok(JSON.stringify(std.slice(i0, i0 + 23)) === JSON.stringify(['gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxn','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3']), 'Standard: call / put levels after each expiry’s gamma levels, walls out of Standard (= level 1)');
 ok(['gxp','gxc','g2p','g2c'].every(k => SS_BYK[k] && fold[k] === 'gx' && std.indexOf(k) < 0), 'walls still in the chooser');
 ok(SS_BYK.gxc1 && SS_BYK.gxc1.h === 'Call level 1' && SS_BYK.gxp3 && SS_BYK.gxp3.h === 'Put level 3' && SS_BYK.g2c1 && SS_BYK.g2c1.h === 'Call level 1, second expiry' && SS_BYK.g2p2 && SS_BYK.g2p2.h === 'Put level 2, second expiry', 'headers = the lab schema v3 labels');
