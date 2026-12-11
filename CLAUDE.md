@@ -2108,9 +2108,14 @@ SQL, reasons and checks: `docs/sql/2026-12-10-load-cuts.sql`; revert beside it.
   (pipeline_status 1813) completed 02:11:44-02:19:48 UTC with Beta for 10 Dec under v3 (`beta_meta.version` "beta v3 …", 292 names,
   584 of 584 rows with figures for 9-10 Dec; 292 of 292 notes on 10 Dec name the top range); the 02:26 UTC `beta-live.yml` run (job 103,
   0.1 s) stored the 11 Dec bot day for 292 names up to 21:26 ET, every row with bars (79) naming its top range, the other 213 "no
-  1-minute bars from Alpaca in this bot day so far" (1.4 h in, the 8-9 pm pause); job 104 every 15 min succeeded. **Still to check
-  (11 Dec):** pre-market at 04:00 ET recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor snapshots (jobs 44, 45)
-  take well under a second.
+  1-minute bars from Alpaca in this bot day so far" (1.4 h in, the 8-9 pm pause); job 104 every 15 min succeeded. **Checked 11 Dec
+  09:3x ET:** the pre-market stock list was built once at 04:06 ET (key `2026-12-10/2500|2026-12-11|2043/1391|...`, 2,849 names, after the
+  04:05 overnight settle changed the key) and served from the cache for every later scan (the row never changed again). Through PostgREST
+  a pre-market call took 22 ms at best, 104 ms on average, 902 ms at most (115 calls since the 19:52 ET restart; a cached call is ~45 ms
+  in SQL, mostly the key and returning 2,849 names, not the 4.6 ms first measured, against ~680 ms uncached). The 9:15 / 9:25 ET
+  predictor snapshots (jobs 44, 45) succeeded in 1.31 s and 0.89 s (were ~21 s), 20 rows each (`premarket_0915`, `premarket_0925`);
+  their 8:15 / 8:25 ET firings are the DST guard's no-ops (0.06 s). Noted: `overnight_scan_universe` averages 657 ms a call through
+  PostgREST (95 calls, max 7.3 s), mostly returning 11,738 names as JSON.
 
 ### v776 — Narrow Range Screener, Band Prediction and Evening Swing Screen removed, with all their data (Dec 10 2026)
 
