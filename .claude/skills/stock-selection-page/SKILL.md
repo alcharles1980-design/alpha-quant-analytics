@@ -7,7 +7,7 @@ description: Rebuild, extend, audit or explain AQA's Stock Selection & Opportuni
 
 Use this skill to **rebuild the page from scratch** (a new Supabase project, a new app, or another agent's codebase), to **add or
 change a column or data source** without breaking what is there, to **audit** it, or to **explain** what any number on it means.
-It describes the page as of **v779 (11 Dec 2026)** (v779: whole segments move in the chooser (⤒ ▲ ▼ ⤓) and from the table headings (◂ ▸), saved with the view; v778: the page moved to the top of the menu, under its new first heading Most Important Tools; Beta return v3: ranges from 5% above the previous day's high; the Optimal profit taker group v775; the cycles failure check the same day; v776 and the database load cuts changed nothing on the page); the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
+It describes the page as of **v780 (11 Dec 2026)** (v780: an Options implied moves group: the implied vol, its daily move and the ± move and upper / lower range around Last to the nearest expiry, 1 week (5 trading days) and 1 month (21), from the gamma run's term structure (`gammalab/run.py term_structure`); v779: whole segments move in the chooser (⤒ ▲ ▼ ⤓) and from the table headings (◂ ▸), saved with the view; v778: the page moved to the top of the menu, under its new first heading Most Important Tools; Beta return v3: ranges from 5% above the previous day's high; the Optimal profit taker group v775; the cycles failure check the same day; v776 and the database load cuts changed nothing on the page); the code is the source of truth. Read `CLAUDE.md` §1, §4, §4a and §5 first when
 working in the AQA repo, and check `git log` for versions newer than this skill.
 
 ## What the page is
@@ -34,7 +34,7 @@ feed rule (below) and the whole day runs from 9 pm ET the evening before.
 | Moving averages (`ma`) | 200/100/50/20/10/5/3-day | daily bars + live Last |
 | Returns (`ret`) | 12m/6m/3m/20d/10d/5d/3d, previous day, last session | daily bars + live |
 | Volatility regime (`rg`) | Regime, Days in regime, Last session × usual, Current regime × usual | `cached_regime_labels` (written by the research lab) + `wholeday_usual_cache` |
-| GEX & gamma (`gx`), Options implied volatility (`iv`) | state, flip, gamma/call/put levels 1-3, net gamma, IV, 1 SD and straddle moves, two expiries | `gamma_levels` via rpc `gamma_read` (lab code `gammalab/`, job `gamma.yml`) |
+| GEX & gamma (`gx`), Options implied volatility (`iv`), Options implied moves (`im`, v780) | state, flip, gamma/call/put levels 1-3, net gamma, IV, 1 SD and straddle moves, two expiries; implied vol, daily move, ± move and range around Last to the nearest expiry, 1 week and 1 month | `gamma_levels` via rpc `gamma_read` (lab code `gammalab/`, job `gamma.yml`; the 1-week / 1-month vols and `aqa_term` are AQA's additions in `gammalab/run.py term_structure`) |
 | Earnings dates (`ed`) | Next, Last (with ✓n / ≠ cross-check marks) | `cached_earnings` (SEC EDGAR job), `yahoo_ratings` dates, `earnings_crosscheck` (Finnhub + company announcements) |
 | Yahoo analysts (`ya`), TipRanks analysts (`tpa`) | consensus, ratings, buy/hold/sell, avg/low/high target, upside | `yahoo_ratings`, `tipranks_cache` (the app's own daily jobs) |
 
@@ -45,14 +45,14 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 
 | piece | where |
 |---|---|
-| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities", the first entry under Most Important Tools (right after Home; v778); lines 16550-19342 of `app_v779.jsx` (2,793 lines); props `alpKey`, `alpSecret`, `onBack` |
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities", the first entry under Most Important Tools (right after Home; v778); lines 16550-19388 of `app_v780.jsx` (2,839 lines); props `alpKey`, `alpSecret`, `onBack` |
 | shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*`, `aqaLiveFeed`, `AQA_235_MS` (21 at v774); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
 | database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
 | jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `beta-live.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database; the cycles kit's bars (`cycles/pull_boats.py`) also feed Beta return; a failed `cycles.yml` run (lists, reports, Beta return) is alerted and re-run by `ops.cycles_failure_check` (job 104, 10 Dec 2026) |
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v779 and the OPS entries (10 Dec 2026: the cycles failure check; the database load cuts), §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v780 and the OPS entries (10 Dec 2026: the cycles failure check; the database load cuts), §5 (failure modes; §5.9 "Nasdaq 23/5" and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 

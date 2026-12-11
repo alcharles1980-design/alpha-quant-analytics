@@ -74,6 +74,72 @@ def page_names():
     return names
 
 
+# ---- v780 (Albert, 11 Dec 2026 01:38 ET: "the options implied price moves for ... the nearest [expiry] with the implied volatility,
+# ... a range for the remaining period to that ... date, and then ... for 1 week, and then ... for 1 month out"): the term structure.
+# The lab's name_map already prices every expiry to 60 calendar days; keep its priced chain for this name (a thread of its own per
+# name, so a thread-local), then read the lab's own at-the-money implied vol (engine.implied_move) for EVERY expiry, and give the
+# vol at a fixed horizon (5 and 21 sessions from the quotes) by interpolating TOTAL variance (iv² × T) linearly in time between the
+# two expiries around it (the VIX method), flat vol outside the listed expiries. Time is the lab's session time (t_session: the rest of
+# today, later sessions, overnights at 0.3). No extra Alpaca request; the lab's files are unchanged.
+import threading  # noqa: E402
+_TL = threading.local()
+_NAME_MAP = G.name_map
+HORIZONS = (('1w', 5), ('1m', 21))
+
+
+def _name_map_keep(sym, now, W, S, adv, quotes_after=None, t_quote=None, keep=False):
+    out, T, P = _NAME_MAP(sym, now, W, S, adv, quotes_after=quotes_after, t_quote=t_quote, keep=True)
+    _TL.chain = (P, S, now, quotes_after, t_quote or now)
+    return out, T, (P if keep else None)
+
+
+G.name_map = _name_map_keep
+
+
+def term_structure(P, S, now, fresh, t_quote):
+    """[(T_years, atm_iv, expiry)] for every expiry with an at-the-money vol, and the 1-week / 1-month figures"""
+    today = now.date()
+    ex = sorted(e for e in P.expiry.unique() if e >= today)
+    pts = []
+    for k in range(len(ex)):
+        try:
+            im = G.implied_move(P, S, now, k, fresh)
+        except Exception:  # noqa: BLE001
+            im = None
+        if im and im.get('atm_iv') and (im.get('T_years') or 0) > 0:
+            pts.append((float(im['T_years']), float(im['atm_iv']), im['expiry']))
+    pts.sort()
+    cal = sorted(s for s in G.sessions() if s > t_quote.date())
+
+    def ivcal(iv, T, d):
+        # the same total variance (iv² × T) over calendar time to that day's close (/365): the way a broker quotes implied vol
+        import pandas as pd
+        d = pd.Timestamp(d).date()
+        close = pd.Timestamp(f'{d} 09:30', tz='America/New_York') + pd.Timedelta(minutes=G.close_minutes(d))
+        Tc = (close - t_quote).total_seconds() / (365 * 86400)
+        return round((iv * iv * T / Tc) ** 0.5, 4) if Tc > 0 and iv else None
+    out = dict(aqa_term=[[e, round(v, 4), round(t * 252, 3), ivcal(v, t, e)] for t, v, e in pts])
+    for tag, n in HORIZONS:
+        f = dict(iv=None, sessions=None, date=None, src=None, ivcal=None)
+        if pts and len(cal) >= n:
+            tgt = cal[n - 1]; T = float(G.t_session(t_quote, tgt))
+            f.update(date=str(tgt), sessions=round(T * 252, 3))
+            if T > 0:
+                if T <= pts[0][0]:
+                    iv = pts[0][1]; src = f'the nearest expiry {pts[0][2]} (flat vol before it)'
+                elif T >= pts[-1][0]:
+                    iv = pts[-1][1]; src = f'the furthest expiry read, {pts[-1][2]} (flat vol after it)'
+                else:
+                    j = max(i for i in range(len(pts)) if pts[i][0] <= T)
+                    (t1, v1, e1), (t2, v2, e2) = pts[j], pts[j + 1]
+                    w = v1 * v1 * t1 + (v2 * v2 * t2 - v1 * v1 * t1) * (T - t1) / (t2 - t1)
+                    iv = (w / T) ** 0.5; src = f'between the expiries {e1} and {e2}'
+                f.update(iv=round(iv, 4), src=src, ivcal=ivcal(iv, T, tgt))
+        for k, v in f.items():
+            out[f'aqa_iv_{k}_{tag}'] = v
+    return out
+
+
 def extra(rec):
     """a few fields of the lab's record that summary_row leaves out, for the page's headers and hovers (prefixed aqa_; outside the
     lab's schema, which is unchanged): each implied move's expiry, session time to it and quote source, the price's trade time, W's source"""
@@ -89,8 +155,15 @@ def one(sym, label, now):
     err = None
     for attempt in (1, 2):
         try:
+            _TL.chain = None
             rec = GL.snapshot(sym, now=now)
             row = GL.summary_row(rec, [label]); row.update(extra(rec))
+            ch = getattr(_TL, 'chain', None)
+            if ch is not None:
+                try:
+                    row.update(term_structure(*ch))
+                except Exception as e:  # noqa: BLE001  (the gamma figures stand without the term structure)
+                    row['aqa_term_err'] = repr(e)[:160]
             return row, None
         except Exception as e:  # noqa: BLE001
             err = repr(e)[:240]

@@ -9,7 +9,7 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
 // what the explainer should hold, from the app source itself
 const src = fs.readFileSync(APP, 'utf8');
 const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
-const exp = (() => { const code = pick('var SS_GROUPS=', 'var SS_BYK=') + '\n' + [...src.matchAll(/^var SS_(TR|WD|OE|BT|PO|CPP|CH|RET|AN|EARN|GX|IV)_EXPLAIN=.*$/mg)].map(m => m[0]).join('\n') + '\n' +
+const exp = (() => { const code = pick('var SS_GROUPS=', 'var SS_BYK=') + '\n' + [...src.matchAll(/^var SS_(TR|WD|OE|BT|PO|CPP|CH|RET|AN|EARN|GX|IV|IM)_EXPLAIN=.*$/mg)].map(m => m[0]).join('\n') + '\n' +
   (src.indexOf('var SS_XP_INTRO=') >= 0 ? pick('var SS_XP_INTRO=', 'function ssXpHow(') + src.slice(src.indexOf('function ssXpHow('), src.indexOf('\n', src.indexOf('function ssXpHow('))) : 'var SS_XP={},SS_XP_G={},SS_XP_INTRO=[];function ssXpHow(d){return d;}');
   return new Function(code + ';return {G:SS_GROUPS,C:SS_COLS,XP:SS_XP,XG:SS_XP_G,XI:SS_XP_INTRO,how:ssXpHow};')(); })();
 const norm = t => String(t || '').replace(/\s+/g, ' ').trim();

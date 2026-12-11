@@ -1,6 +1,6 @@
 # Stock Selection: column catalogue
 
-Generated from `app_v779.jsx` by `scripts/catalog.mjs` (225 columns, 145 in the Standard view, 18 fold groups). Do not edit by hand: change `SS_COLS` / `SS_STD` / `SS_FOLD` in the app and run the script again.
+Generated from `app_v780.jsx` by `scripts/catalog.mjs` (234 columns, 154 in the Standard view, 19 fold groups). Do not edit by hand: change `SS_COLS` / `SS_STD` / `SS_FOLD` in the app and run the script again.
 
 **Std** = position in the built-in Standard view (blank = chooser only). **Fold** = the fold-up group (`SS_FOLD` id; lead = the column left
 when the group is folded). **f** = the cell format (`renderCell` switch in `StockSelectionPage`). **dk** = the row key holding the date shown
@@ -9,7 +9,7 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 
 ## Standard view, in order
 
-`mcap` · `watr20` · `watr5` · `watr3` · `wtrprev` · `wtr` · `wcs` · `wrtr` · `adv20` · `adv5` · `adv3` · `dvprev` · `dvol` · `rvol` · `tr20` · `tc5` · `tc3` · `tcprev` · `ntr` · `rtc` · `wch20` · `wch5` · `wch3` · `wchprev` · `wch` · `wrch` · `ov20` · `ov10` · `ov5` · `ov3` · `ovprev` · `ovls` · `ovcs` · `ovu` · `ef20` · `ef10` · `ef5` · `ef3` · `efprev` · `efls` · `efcs` · `efu` · `cpp20` · `cpp10` · `cpp5` · `cpp3` · `cppprev` · `cppls` · `cppcs` · `rcpp` · `bt20` · `bt10` · `bt5` · `bt3` · `btprev` · `btls` · `btcs` · `brt` · `po20` · `po10` · `po5` · `po3` · `poprev` · `pols` · `pocs` · `rpo` · `last` · `frompeak` · `rg252` · `rg126` · `rg63` · `rg20` · `rg5` · `rg3` · `rgp` · `rgt` · `mv200` · `mv100` · `mv50` · `mv20` · `mv10` · `mv5` · `mv3` · `r252` · `r126` · `r63` · `r20` · `r10` · `r5` · `r3` · `rprev` · `rls` · `reg` · `regd` · `wrx1` · `wrxl` · `gxs` · `gxf` · `gx1` · `gx2` · `gx3` · `gxc1` · `gxc2` · `gxc3` · `gxp1` · `gxp2` · `gxp3` · `gxn` · `g2s` · `g2f` · `g21` · `g22` · `g23` · `g2c1` · `g2c2` · `g2c3` · `g2p1` · `g2p2` · `g2p3` · `ivn` · `ivsd` · `ivst` · `iv2` · `iv2sd` · `iv2st` · `enext` · `elast` · `yr` · `yan` · `yab` · `yah` · `yas` · `ytg` · `yup` · `yalo` · `yahi` · `trr` · `tpn` · `tpb` · `tph` · `tps` · `trt` · `trup` · `tplo` · `tphi`
+`mcap` · `watr20` · `watr5` · `watr3` · `wtrprev` · `wtr` · `wcs` · `wrtr` · `adv20` · `adv5` · `adv3` · `dvprev` · `dvol` · `rvol` · `tr20` · `tc5` · `tc3` · `tcprev` · `ntr` · `rtc` · `wch20` · `wch5` · `wch3` · `wchprev` · `wch` · `wrch` · `ov20` · `ov10` · `ov5` · `ov3` · `ovprev` · `ovls` · `ovcs` · `ovu` · `ef20` · `ef10` · `ef5` · `ef3` · `efprev` · `efls` · `efcs` · `efu` · `cpp20` · `cpp10` · `cpp5` · `cpp3` · `cppprev` · `cppls` · `cppcs` · `rcpp` · `bt20` · `bt10` · `bt5` · `bt3` · `btprev` · `btls` · `btcs` · `brt` · `po20` · `po10` · `po5` · `po3` · `poprev` · `pols` · `pocs` · `rpo` · `last` · `frompeak` · `rg252` · `rg126` · `rg63` · `rg20` · `rg5` · `rg3` · `rgp` · `rgt` · `mv200` · `mv100` · `mv50` · `mv20` · `mv10` · `mv5` · `mv3` · `r252` · `r126` · `r63` · `r20` · `r10` · `r5` · `r3` · `rprev` · `rls` · `reg` · `regd` · `wrx1` · `wrxl` · `gxs` · `gxf` · `gx1` · `gx2` · `gx3` · `gxc1` · `gxc2` · `gxc3` · `gxp1` · `gxp2` · `gxp3` · `gxn` · `g2s` · `g2f` · `g21` · `g22` · `g23` · `g2c1` · `g2c2` · `g2c3` · `g2p1` · `g2p2` · `g2p3` · `ivn` · `ivsd` · `ivst` · `iv2` · `iv2sd` · `iv2st` · `imxi` · `imx` · `imxr` · `imwi` · `imw` · `imwr` · `immi` · `imm` · `immr` · `enext` · `elast` · `yr` · `yan` · `yab` · `yah` · `yas` · `ytg` · `yup` · `yalo` · `yahi` · `trr` · `tpn` · `tpb` · `tph` · `tps` · `trt` · `trup` · `tplo` · `tphi`
 
 ## Fold groups
 
@@ -30,6 +30,7 @@ key of a gamma level, `n` the window length, `hn` the hover name.
 | rg | Volatility regime (Regime) | reg | reg, regd, wrx1, wrxl, wusual, regs, rego |
 | gx | GEX & gamma (GEX) | gxs | gxs, gxf, gx1, gx2, gx3, gxc1, gxc2, gxc3, gxp1, gxp2, gxp3, gxp, gxc, gxn, gxt, gxa, gxaf, gxW, g2s, g2f, g21, g22, g23, g2c1, g2c2, g2c3, g2p1, g2p2, g2p3, g2p, g2c |
 | iv | Options implied volatility (Opt IV) | ivn | ivn, ivsd, ivst, iv2, iv2sd, iv2st |
+| im | Options implied moves (Opt moves) | imx | imxi, imx, imxr, imwi, imw, imwr, immi, imm, immr |
 | ed | Earnings dates (Earnings) | enext | enext, elast |
 | ya | Yahoo analysts (Yahoo) | yr | yr, yan, yab, yah, yas, ytg, yup, yalo, yahi |
 | tpa | TipRanks analysts (TipRanks) | trr | trr, tpn, tpb, tph, tps, trt, trup, tplo, tphi |
@@ -564,6 +565,32 @@ What each means and how to use it (the page’s explainer, `SS_XP`):
 - `iv2sd` **1 SD move, second expiry**: The move the options price by that expiry at one standard deviation: about two closes in three would land inside the range if returns were normal. *Use:* A range to the expiry: set gamma levels, recent highs and lows against it, or gauge how far the price may travel by then.
 - `iv2st` **Straddle move, second expiry**: What an at-the-money straddle (a call plus a put) costs: the move the market charges for to that expiry. *Use:* The market’s price of the move: if the stock usually moves more than this by the expiry, the options look cheap, and the reverse (a description, not tested here).
 
+## Options implied moves
+
+| key | header | f | Std | Fold | extra | definition |
+|---|---|---|---|---|---|---|
+| `imxi` | Implied vol, nearest expiry | imv | 126 | im | dk=imxDate | The nearest expiry’s at-the-money implied volatility (the lab’s, the same figure as Implied vol), a year’s worth; under it the move it prices for one trading day: implied vol × √(1.3 / 252), a session and the night after it (the lab counts a night as 0.3 of a session). The hover gives the figure a broker would quote (calendar days). |
+| `imx` | Implied move to the nearest expiry | imm | 127 | im (lead) | dk=imxDate | Last × implied vol × √(time from the options’ quotes to the nearest expiry’s close): one standard deviation, about two closes in three inside if returns were normal. On top: ± the move in %; under it: ± the move in dollars. Centred on Last, the live price (the move in % comes from the options; Last is where the price is now). |
+| `imxr` | Range to the nearest expiry | imr | 128 | im | dk=imxDate | Last plus (upper, on top) and minus (lower, under it) the implied move to the nearest expiry’s close. Sorts by the move in %. |
+| `imwi` | Implied vol, 1 week | imv | 129 | im | dk=imwDate | The at-the-money implied volatility for 5 trading days from the options’ quotes (to the close of the date under the header): the total variance (vol² × time) of the two listed expiries around that day, interpolated in time (the VIX method); flat vol before the first expiry. Under it: the move it prices for one trading day, as for the nearest expiry. |
+| `imw` | Implied move, 1 week | imm | 130 | im | dk=imwDate | Last × the 1-week implied vol × √(time to the close 5 trading days out): one standard deviation. On top: ± the move in %; under it: ± the move in dollars. Centred on Last, the live price (the move in % comes from the options; Last is where the price is now). |
+| `imwr` | Range, 1 week | imr | 131 | im | dk=imwDate | Last plus (upper, on top) and minus (lower, under it) the 1-week implied move. Sorts by the move in %. |
+| `immi` | Implied vol, 1 month | imv | 132 | im | dk=immDate | The at-the-money implied volatility for 21 trading days from the options’ quotes (to the close of the date under the header), interpolated in total variance between the two expiries around that day. Under it: the move it prices for one trading day. |
+| `imm` | Implied move, 1 month | imm | 133 | im | dk=immDate | Last × the 1-month implied vol × √(time to the close 21 trading days out): one standard deviation. On top: ± the move in %; under it: ± the move in dollars. Centred on Last, the live price (the move in % comes from the options; Last is where the price is now). |
+| `immr` | Range, 1 month | imr | 134 | im | dk=immDate | Last plus (upper, on top) and minus (lower, under it) the 1-month implied move. Sorts by the move in %. |
+
+What each means and how to use it (the page’s explainer, `SS_XP`):
+
+- `imxi` **Implied vol, nearest expiry**: How much movement the options price in, as a yearly figure, for that horizon; under it the same as a move for one trading day. *Use:* Compare the three: a nearest-expiry vol well above the 1-month one usually means an event (a report) before that expiry; set the daily move against the stock’s ATR to see whether options price more or less movement than recent days.
+- `imx` **Implied move to the nearest expiry**: One standard deviation of the move the options price by that horizon, in % and dollars around the live price. *Use:* A yardstick for how far the price may travel by then: set targets, stops or grid spacing against it; a move bigger than this is a one-in-three event if returns were normal (more often in practice).
+- `imxr` **Range to the nearest expiry**: Last plus and minus that move: the upper and lower bound of the one-standard-deviation range to that horizon’s close. *Use:* Set levels against it: a gamma level, a recent high or low inside the range is within reach by then, one outside it needs more than a typical move.
+- `imwi` **Implied vol, 1 week**: How much movement the options price in, as a yearly figure, for that horizon; under it the same as a move for one trading day. *Use:* Compare the three: a nearest-expiry vol well above the 1-month one usually means an event (a report) before that expiry; set the daily move against the stock’s ATR to see whether options price more or less movement than recent days.
+- `imw` **Implied move, 1 week**: One standard deviation of the move the options price by that horizon, in % and dollars around the live price. *Use:* A yardstick for how far the price may travel by then: set targets, stops or grid spacing against it; a move bigger than this is a one-in-three event if returns were normal (more often in practice).
+- `imwr` **Range, 1 week**: Last plus and minus that move: the upper and lower bound of the one-standard-deviation range to that horizon’s close. *Use:* Set levels against it: a gamma level, a recent high or low inside the range is within reach by then, one outside it needs more than a typical move.
+- `immi` **Implied vol, 1 month**: How much movement the options price in, as a yearly figure, for that horizon; under it the same as a move for one trading day. *Use:* Compare the three: a nearest-expiry vol well above the 1-month one usually means an event (a report) before that expiry; set the daily move against the stock’s ATR to see whether options price more or less movement than recent days.
+- `imm` **Implied move, 1 month**: One standard deviation of the move the options price by that horizon, in % and dollars around the live price. *Use:* A yardstick for how far the price may travel by then: set targets, stops or grid spacing against it; a move bigger than this is a one-in-three event if returns were normal (more often in practice).
+- `immr` **Range, 1 month**: Last plus and minus that move: the upper and lower bound of the one-standard-deviation range to that horizon’s close. *Use:* Set levels against it: a gamma level, a recent high or low inside the range is within reach by then, one outside it needs more than a typical move.
+
 ## Trend and position
 
 | key | header | f | Std | Fold | extra | definition |
@@ -584,8 +611,8 @@ What each means and how to use it (the page’s explainer, `SS_XP`):
 
 | key | header | f | Std | Fold | extra | definition |
 |---|---|---|---|---|---|---|
-| `enext` | Next earnings | edate | 126 | ed (lead) |  | The next report day, then before the open / after the close and how many days away; gold within a week. From Yahoo’s earnings calendar, marked "est." while it is Yahoo’s estimate (no marker once Yahoo marks it confirmed); when Yahoo has no date, the company’s own announcement of the day (found in the news by the cross-check on Mondays, Wednesdays and Fridays; the date then links to it). The mark after the day: ✓2 or ✓3 = that many sources give the same day (Yahoo, the company’s announcement, Finnhub; Finnhub’s far-off dates often fall a day early and count as the same), ≠ = the company or Finnhub gives another day (gold when the company does, or within three weeks). Hover for every source and the earnings-call time. A blank: no source has a date after the last report yet. Sorting sorts by date; the first click puts the soonest first. |
-| `elast` | Last earnings | edate | 127 | ed |  | When the company last released its quarterly results: the day, then before the open / after the close (ET) and how long ago. US companies: the 8-K with Item 2.02 (Results of Operations and Financial Condition) that SEC received with the release, checked against Yahoo; the date links to the filing. A filing accepted after 5:30 pm ET counts for the next business day, before the open (EDGAR publishes it at 6 am that day). When Yahoo dates the release 1–4 days before the 8-K (filed the next morning, or a Saturday release such as Berkshire’s), Yahoo’s day is shown. Foreign companies that file 6-K reports (TSM, ASML, ARM …): Yahoo’s day. Hover for the times, the report before and the cross-check. The mark after the day: ✓2 or ✓3 = that many sources have the same report (SEC, Yahoo, Finnhub), ≠ = a source has a later report than this one. Sorting sorts by date. |
+| `enext` | Next earnings | edate | 135 | ed (lead) |  | The next report day, then before the open / after the close and how many days away; gold within a week. From Yahoo’s earnings calendar, marked "est." while it is Yahoo’s estimate (no marker once Yahoo marks it confirmed); when Yahoo has no date, the company’s own announcement of the day (found in the news by the cross-check on Mondays, Wednesdays and Fridays; the date then links to it). The mark after the day: ✓2 or ✓3 = that many sources give the same day (Yahoo, the company’s announcement, Finnhub; Finnhub’s far-off dates often fall a day early and count as the same), ≠ = the company or Finnhub gives another day (gold when the company does, or within three weeks). Hover for every source and the earnings-call time. A blank: no source has a date after the last report yet. Sorting sorts by date; the first click puts the soonest first. |
+| `elast` | Last earnings | edate | 136 | ed |  | When the company last released its quarterly results: the day, then before the open / after the close (ET) and how long ago. US companies: the 8-K with Item 2.02 (Results of Operations and Financial Condition) that SEC received with the release, checked against Yahoo; the date links to the filing. A filing accepted after 5:30 pm ET counts for the next business day, before the open (EDGAR publishes it at 6 am that day). When Yahoo dates the release 1–4 days before the 8-K (filed the next morning, or a Saturday release such as Berkshire’s), Yahoo’s day is shown. Foreign companies that file 6-K reports (TSM, ASML, ARM …): Yahoo’s day. Hover for the times, the report before and the cross-check. The mark after the day: ✓2 or ✓3 = that many sources have the same report (SEC, Yahoo, Finnhub), ≠ = a source has a later report than this one. Sorting sorts by date. |
 
 What each means and how to use it (the page’s explainer, `SS_XP`):
 
@@ -596,15 +623,15 @@ What each means and how to use it (the page’s explainer, `SS_XP`):
 
 | key | header | f | Std | Fold | extra | definition |
 |---|---|---|---|---|---|---|
-| `yr` | Yahoo consensus | rating | 128 | ya (lead) |  | Yahoo’s consensus rating (Strong Buy, Buy, Hold, Underperform, Sell), from the app’s daily Yahoo snapshot; "fund" for funds. Hover for Yahoo’s mean score (1 = strong buy, 5 = strong sell). Called Analyst rating (#) until v738; the number of ratings is now its own column. |
-| `yan` | Yahoo ratings | int | 129 | ya |  | Number of analyst ratings in Yahoo’s count for the current month: strong buy + buy + hold + sell + strong sell. Hover for the five counts and how many analysts give a price target (often a different number). |
-| `yab` | Yahoo buy | vote | 130 | ya |  | Strong buy + buy ratings, with their share of Yahoo ratings under the number. |
-| `yah` | Yahoo hold | vote | 131 | ya |  | Hold ratings, with their share of Yahoo ratings under the number. |
-| `yas` | Yahoo sell | vote | 132 | ya |  | Sell + strong sell ratings, with their share of Yahoo ratings under the number. |
-| `ytg` | Yahoo avg target | px | 133 | ya |  | Yahoo’s average analyst price target (analysts’ 12-month targets). Called Avg target until v738. |
-| `yup` | Yahoo upside | sp1 | 134 | ya |  | Yahoo avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Called Upside, and measured from Close, until v738. |
-| `yalo` | Yahoo lowest target | tgt | 135 | ya |  | How far the lowest Yahoo analyst price target is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance. |
-| `yahi` | Yahoo highest target | tgt | 136 | ya |  | How far the highest Yahoo analyst price target is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance. |
+| `yr` | Yahoo consensus | rating | 137 | ya (lead) |  | Yahoo’s consensus rating (Strong Buy, Buy, Hold, Underperform, Sell), from the app’s daily Yahoo snapshot; "fund" for funds. Hover for Yahoo’s mean score (1 = strong buy, 5 = strong sell). Called Analyst rating (#) until v738; the number of ratings is now its own column. |
+| `yan` | Yahoo ratings | int | 138 | ya |  | Number of analyst ratings in Yahoo’s count for the current month: strong buy + buy + hold + sell + strong sell. Hover for the five counts and how many analysts give a price target (often a different number). |
+| `yab` | Yahoo buy | vote | 139 | ya |  | Strong buy + buy ratings, with their share of Yahoo ratings under the number. |
+| `yah` | Yahoo hold | vote | 140 | ya |  | Hold ratings, with their share of Yahoo ratings under the number. |
+| `yas` | Yahoo sell | vote | 141 | ya |  | Sell + strong sell ratings, with their share of Yahoo ratings under the number. |
+| `ytg` | Yahoo avg target | px | 142 | ya |  | Yahoo’s average analyst price target (analysts’ 12-month targets). Called Avg target until v738. |
+| `yup` | Yahoo upside | sp1 | 143 | ya |  | Yahoo avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Called Upside, and measured from Close, until v738. |
+| `yalo` | Yahoo lowest target | tgt | 144 | ya |  | How far the lowest Yahoo analyst price target is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance. |
+| `yahi` | Yahoo highest target | tgt | 145 | ya |  | How far the highest Yahoo analyst price target is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance. |
 
 What each means and how to use it (the page’s explainer, `SS_XP`):
 
@@ -622,15 +649,15 @@ What each means and how to use it (the page’s explainer, `SS_XP`):
 
 | key | header | f | Std | Fold | extra | definition |
 |---|---|---|---|---|---|---|
-| `trr` | TipRanks consensus | rating | 137 | tpa (lead) |  | TipRanks’ consensus rating over the last 3 months (Strong Buy, Moderate Buy, Hold, Moderate Sell, Strong Sell), from the app’s TipRanks cache; rows read more than 14 days ago are left out, as in the reports. Blank when TipRanks has no ratings for the name over the 3 months (it then sends a placeholder Hold). Called TipRanks (#) until v738. |
-| `tpn` | TipRanks ratings | int | 138 | tpa |  | Number of analyst ratings behind the TipRanks consensus over the last 3 months: buy + hold + sell. Hover for the counts and the date of TipRanks’ consensus. |
-| `tpb` | TipRanks buy | vote | 139 | tpa |  | Buy ratings over the last 3 months, with their share of TipRanks ratings under the number. |
-| `tph` | TipRanks hold | vote | 140 | tpa |  | Hold ratings over the last 3 months, with their share of TipRanks ratings under the number. |
-| `tps` | TipRanks sell | vote | 141 | tpa |  | Sell ratings over the last 3 months, with their share of TipRanks ratings under the number. |
-| `trt` | TipRanks avg target | px | 142 | tpa |  | TipRanks’ average analyst price target over the last 3 months. Called TipRanks target until v738. |
-| `trup` | TipRanks upside | sp1 | 143 | tpa |  | TipRanks avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Measured from Close until v738. |
-| `tplo` | TipRanks lowest target | tgt | 144 | tpa |  | How far the lowest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance. |
-| `tphi` | TipRanks highest target | tgt | 145 | tpa |  | How far the highest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance. |
+| `trr` | TipRanks consensus | rating | 146 | tpa (lead) |  | TipRanks’ consensus rating over the last 3 months (Strong Buy, Moderate Buy, Hold, Moderate Sell, Strong Sell), from the app’s TipRanks cache; rows read more than 14 days ago are left out, as in the reports. Blank when TipRanks has no ratings for the name over the 3 months (it then sends a placeholder Hold). Called TipRanks (#) until v738. |
+| `tpn` | TipRanks ratings | int | 147 | tpa |  | Number of analyst ratings behind the TipRanks consensus over the last 3 months: buy + hold + sell. Hover for the counts and the date of TipRanks’ consensus. |
+| `tpb` | TipRanks buy | vote | 148 | tpa |  | Buy ratings over the last 3 months, with their share of TipRanks ratings under the number. |
+| `tph` | TipRanks hold | vote | 149 | tpa |  | Hold ratings over the last 3 months, with their share of TipRanks ratings under the number. |
+| `tps` | TipRanks sell | vote | 150 | tpa |  | Sell ratings over the last 3 months, with their share of TipRanks ratings under the number. |
+| `trt` | TipRanks avg target | px | 151 | tpa |  | TipRanks’ average analyst price target over the last 3 months. Called TipRanks target until v738. |
+| `trup` | TipRanks upside | sp1 | 152 | tpa |  | TipRanks avg target ÷ Last − 1: how far the average target is above (+) or below (−) the current price. Measured from Close until v738. |
+| `tplo` | TipRanks lowest target | tgt | 153 | tpa |  | How far the lowest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1; green + above the current price, red − below), with the target itself under it. Sorting sorts by that distance. |
+| `tphi` | TipRanks highest target | tgt | 154 | tpa |  | How far the highest TipRanks analyst price target of the last 3 months is from Last (target ÷ Last − 1), with the target itself under it. Sorting sorts by that distance. |
 
 What each means and how to use it (the page’s explainer, `SS_XP`):
 

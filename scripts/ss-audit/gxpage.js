@@ -49,7 +49,7 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxc1', 'gxc2', 'gxc3', 'gxp1', 
   const shown = cap.hk.filter(k => /^(gx|g2|iv)/.test(k));
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['gxs', 'ivn']), 'phone: folded to Gamma state and Implied vol (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: the ' + STD.length + ' columns in order (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('gxs'); ok(cap.hk[i0 - 1] === 'wrxl' && cap.hk[i0 + STD.length] === 'enext', 'between Current regime × usual and Next earnings'); }
+    const i0 = cap.hk.indexOf('gxs'); ok(cap.hk[i0 - 1] === 'wrxl' && cap.hk[i0 + STD.length] === 'imxi', 'between Current regime × usual and Implied vol, nearest expiry (v780)'); }
   ok(cap.band.some(b => /^GEX & gamma \(\d+\)|^GEX \(\d+\)/.test(b)) && cap.band.some(b => /^Options implied volatility \(\d+\)|^Opt IV \(\d+\)/.test(b)), 'fold headings: ' + cap.band.filter(b => /GEX|IV/.test(b)).join(' | '));
   for (const k of shown) { const d = cap.hd[k] || ''; ok(/^exp\. (Mon|Tue|Wed|Thu|Fri) \d{1,2} [A-Z][a-z]{2}( · 0DTE)?$/.test(d), 'date line ' + k + ': "' + d + '"'); }
   ok(ex.gx && ex.iv, 'plain-words boxes in the definitions');

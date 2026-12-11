@@ -16620,7 +16620,7 @@ var SS_TYPE={CS:'Stock',ADRC:'ADR',ETF:'ETF',ETV:'ETV',ETN:'ETN'};
 // since v738 the analyst columns are two groups, Yahoo consensus / ratings / buy / hold / sell / avg target / upside / lowest / highest target and the
 // same for TipRanks, with upside measured from Last; since v739 the returns are the Returns group, each ending at the Last session's
 // close); the user renames any of them in the chooser.
-var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Overlap','Efficiency','Chop %','Beta return','Optimal profit taker','Volatility regime','GEX & gamma','Options implied volatility','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
+var SS_GROUPS=['List','Size and liquidity','Live price and day move','Price range','Moving averages','Returns','Whole-day ATR','Close to next-day high','Overlap','Efficiency','Chop %','Beta return','Optimal profit taker','Volatility regime','GEX & gamma','Options implied volatility','Options implied moves','Trend and position','Earnings dates','Yahoo analysts','TipRanks analysts'];   // v738: one group per source; v748: earnings dates
 var SS_SHARES_DAYS=10;   // a share count older than this is greyed (sector-refresh reads them nightly)
 var SS_COLS=[
   {k:'name',h:'Name',g:'List',f:'txt',d:'Company or fund name.'},
@@ -16834,6 +16834,15 @@ var SS_COLS=[
   {k:'iv2',h:'Implied vol, second expiry',g:'Options implied volatility',f:'ivp',dk:'iv2Exp',d:'The second expiry’s at-the-money implied volatility, a year’s worth.'},
   {k:'iv2sd',h:'1 SD move, second expiry',g:'Options implied volatility',f:'pm1',dk:'iv2Exp',d:'Price × implied vol × √(time to the second expiry): about 68% of outcomes inside if returns were normal. On top: ± the move in %; under it: the range to that expiry’s 4 pm close.'},
   {k:'iv2st',h:'Straddle move, second expiry',g:'Options implied volatility',f:'pm1',dk:'iv2Exp',d:'The at-the-money call + put price, second expiry, as a % of the price. Under it: the range, the price when computed minus to plus the straddle.'},
+  {k:'imxi',h:'Implied vol, nearest expiry',g:'Options implied moves',f:'imv',dk:'imxDate',d:'The nearest expiry’s at-the-money implied volatility (the lab’s, the same figure as Implied vol), a year’s worth; under it the move it prices for one trading day: implied vol × √(1.3 / 252), a session and the night after it (the lab counts a night as 0.3 of a session). The hover gives the figure a broker would quote (calendar days).'},   // v780
+  {k:'imx',h:'Implied move to the nearest expiry',g:'Options implied moves',f:'imm',dk:'imxDate',d:'Last × implied vol × √(time from the options’ quotes to the nearest expiry’s close): one standard deviation, about two closes in three inside if returns were normal. On top: ± the move in %; under it: ± the move in dollars. Centred on Last, the live price (the move in % comes from the options; Last is where the price is now).'},   // v780
+  {k:'imxr',h:'Range to the nearest expiry',g:'Options implied moves',f:'imr',dk:'imxDate',d:'Last plus (upper, on top) and minus (lower, under it) the implied move to the nearest expiry’s close. Sorts by the move in %.'},   // v780
+  {k:'imwi',h:'Implied vol, 1 week',g:'Options implied moves',f:'imv',dk:'imwDate',d:'The at-the-money implied volatility for 5 trading days from the options’ quotes (to the close of the date under the header): the total variance (vol² × time) of the two listed expiries around that day, interpolated in time (the VIX method); flat vol before the first expiry. Under it: the move it prices for one trading day, as for the nearest expiry.'},   // v780
+  {k:'imw',h:'Implied move, 1 week',g:'Options implied moves',f:'imm',dk:'imwDate',d:'Last × the 1-week implied vol × √(time to the close 5 trading days out): one standard deviation. On top: ± the move in %; under it: ± the move in dollars. Centred on Last, the live price (the move in % comes from the options; Last is where the price is now).'},   // v780
+  {k:'imwr',h:'Range, 1 week',g:'Options implied moves',f:'imr',dk:'imwDate',d:'Last plus (upper, on top) and minus (lower, under it) the 1-week implied move. Sorts by the move in %.'},   // v780
+  {k:'immi',h:'Implied vol, 1 month',g:'Options implied moves',f:'imv',dk:'immDate',d:'The at-the-money implied volatility for 21 trading days from the options’ quotes (to the close of the date under the header), interpolated in total variance between the two expiries around that day. Under it: the move it prices for one trading day.'},   // v780
+  {k:'imm',h:'Implied move, 1 month',g:'Options implied moves',f:'imm',dk:'immDate',d:'Last × the 1-month implied vol × √(time to the close 21 trading days out): one standard deviation. On top: ± the move in %; under it: ± the move in dollars. Centred on Last, the live price (the move in % comes from the options; Last is where the price is now).'},   // v780
+  {k:'immr',h:'Range, 1 month',g:'Options implied moves',f:'imr',dk:'immDate',d:'Last plus (upper, on top) and minus (lower, under it) the 1-month implied move. Sorts by the move in %.'},   // v780
   {k:'vs20',h:'Price difference vs 20-day moving average',g:'Moving averages',f:'sp1',d:'Last ÷ the simple average of the last 20 finished closes − 1.'},
   {k:'vs50',h:'Price difference vs 50-day moving average',g:'Moving averages',f:'sp1',d:'The same against the 50-day average.'},
   {k:'vs100',h:'Price difference vs 100-day moving average',g:'Moving averages',f:'sp1',d:'The same against the 100-day average.'},
@@ -16910,6 +16919,7 @@ var SS_FOLD=[
   {id:'rg',h:'Volatility regime',sh:'Regime',lead:'reg',ks:['reg','regd','wrx1','wrxl','wusual','regs','rego']},   // v751
   {id:'gx',h:'GEX & gamma',sh:'GEX',lead:'gxs',ks:['gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxp','gxc','gxn','gxt','gxa','gxaf','gxW','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3','g2p','g2c']},   // v760; v761 call / put levels
   {id:'iv',h:'Options implied volatility',sh:'Opt IV',lead:'ivn',ks:['ivn','ivsd','ivst','iv2','iv2sd','iv2st']},   // v760
+  {id:'im',h:'Options implied moves',sh:'Opt moves',lead:'imx',ks:['imxi', 'imx', 'imxr', 'imwi', 'imw', 'imwr', 'immi', 'imm', 'immr']},   // v780
   {id:'ed',h:'Earnings dates',sh:'Earnings',lead:'enext',ks:['enext','elast']},   // v748; v749 Next first
   {id:'ya',h:'Yahoo analysts',sh:'Yahoo',lead:'yr',ks:['yr','yan','yab','yah','yas','ytg','yup','yalo','yahi']},   // v738
   {id:'tpa',h:'TipRanks analysts',sh:'TipRanks',lead:'trr',ks:['trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
@@ -16931,7 +16941,7 @@ function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.h
 // v753 (user, 1 Dec 2026): "the market cap should always be the first": Market cap right after Stock, then the Whole-day ATR group
 // (on a phone: Market cap, then Whole-day ATR20 with the group folded), then the $ volume group.
 var SS_STD={id:'std',name:'Standard',builtin:true,sort:null,
-  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','ov20','ov10','ov5','ov3','ovprev','ovls','ovcs','ovu','ef20','ef10','ef5','ef3','efprev','efls','efcs','efu','cpp20','cpp10','cpp5','cpp3','cppprev','cppls','cppcs','rcpp','bt20','bt10','bt5','bt3','btprev','btls','btcs','brt','po20','po10','po5','po3','poprev','pols','pocs','rpo','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxn','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3','ivn','ivsd','ivst','iv2','iv2sd','iv2st','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
+  cols:['mcap','watr20','watr5','watr3','wtrprev','wtr','wcs','wrtr','adv20','adv5','adv3','dvprev','dvol','rvol','tr20','tc5','tc3','tcprev','ntr','rtc','wch20','wch5','wch3','wchprev','wch','wrch','ov20','ov10','ov5','ov3','ovprev','ovls','ovcs','ovu','ef20','ef10','ef5','ef3','efprev','efls','efcs','efu','cpp20','cpp10','cpp5','cpp3','cppprev','cppls','cppcs','rcpp','bt20','bt10','bt5','bt3','btprev','btls','btcs','brt','po20','po10','po5','po3','poprev','pols','pocs','rpo','last','frompeak','rg252','rg126','rg63','rg20','rg5','rg3','rgp','rgt','mv200','mv100','mv50','mv20','mv10','mv5','mv3','r252','r126','r63','r20','r10','r5','r3','rprev','rls','reg','regd','wrx1','wrxl','gxs','gxf','gx1','gx2','gx3','gxc1','gxc2','gxc3','gxp1','gxp2','gxp3','gxn','g2s','g2f','g21','g22','g23','g2c1','g2c2','g2c3','g2p1','g2p2','g2p3','ivn','ivsd','ivst','iv2','iv2sd','iv2st','imxi','imx','imxr','imwi','imw','imwr','immi','imm','immr','enext','elast','yr','yan','yab','yah','yas','ytg','yup','yalo','yahi','trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi'].map(function(k){return {k:k};})};
 // "Tue 24 Nov" for a YYYY-MM-DD session date
 function ssDay(ds){return ds?cxCandleWhen('day',ds):'';}
 // v724: the end of the finished history (exclusive): today's date until 8 pm ET, then tomorrow's. When it moves, the daily
@@ -17403,6 +17413,7 @@ var SS_IV_EXPLAIN='Options implied volatility: how far the options price the sto
 // without the "called ... until vNNN" history notes), what it means (m) and how to use it (u); each group opens with its plain-words text
 // (SS_XP_G). It replaces the v718 "What the columns on screen mean" box. A column missing here shows "No explanation yet" (scripts/ss-audit/xp.js
 // fails on it), so every new column needs its m and u.
+var SS_IM_EXPLAIN='Options implied moves: how far the options price the stock to move by the nearest expiry, in 1 week (5 trading days) and in 1 month (21 trading days), centred on Last, the live price. The vol is the at-the-money implied volatility the gamma run reads from the quotes (every 30 minutes in regular hours; after the close, the close’s quotes). For 1 week and 1 month no expiry falls exactly on the day, so the total variance (vol² × time) of the two listed expiries around it is interpolated in time, the way the VIX gets its 30-day figure; before the first listed expiry the first one’s vol is used. The move is one standard deviation: Last × vol × √(time), about two closes in three inside the range if returns were normal (one in three outside, and big moves come more often than that). The daily figure is the move for one trading day, a session and the night after it. The move in % is a property of the options, so it is applied to the live price: between runs the price moves and the range moves with it. Time runs from the quotes, so late in a session the nearest expiry’s range covers slightly less time than shown. A description of what the options price, not a forecast tested here.';
 var SS_XP_INTRO=[
   ['Times','Every time is New York time (ET). A session runs from 4 am to 8 pm (pre-market, regular hours 9:30 am to 4 pm, after-hours) and counts as finished at 8 pm. Since Mon 7 Dec 2026 Nasdaq trades 23 hours, and the columns that say so also count the night from 9 pm the evening before.'],
   ['Which day','Last session is the latest session. In the volume, price and return columns it is live while it trades; in the columns that need a finished day (whole-day, close → high, overlap, efficiency, Beta) it is the last finished one, so yesterday during the day. Previous day is the session before it. Windows such as 20 days count finished sessions, so during the day they end yesterday. Each dated column has its day and date under the header, which settles which day it is.'],
@@ -17429,6 +17440,7 @@ var SS_XP_G={   // group -> [[label, text, data-testid]]: the plain-words text a
   'Volatility regime':[['Volatility regime, in plain words. ','The research lab’s label for how wild a stock is moving compared with its own past (not which way): compression (unusually quiet), normal, elevated or extreme (unusually wild). With it, how wide the stock’s days have been against its usual day over the past year.']],
   'GEX & gamma':[['Options gamma, in plain words. ',SS_GX_EXPLAIN,'ss-gx-explain']],
   'Options implied volatility':[['Options implied volatility, in plain words. ',SS_IV_EXPLAIN,'ss-iv-explain']],
+  'Options implied moves':[['Options implied moves, in plain words. ',SS_IM_EXPLAIN,'ss-im-explain']],   // v780
   'Trend and position':[['Trend and position, in plain words. ','Where the price sits in its past year of closes: the year’s peak, low and range.']],
   'Earnings dates':[['Earnings dates, in plain words. ',SS_EARN_EXPLAIN,'ss-earn-explain']],
   'Yahoo analysts':[['Analyst ratings, in plain words. ',SS_AN_EXPLAIN,'ss-an-explain']],
@@ -17553,6 +17565,9 @@ ssXp('gxW','The day range the levels are built around: the lab’s forecast of t
 // ----- Options implied volatility
 ssXp('ivn iv2','How much movement the options price in, as a yearly figure: 35% is about 2.2% a day (÷ √252).','Set it against the stock’s ATR: implied above realised = options price bigger moves than recent days have shown, below = smaller. Compare the two expiries: when a report falls before one of them, that expiry usually prices a bigger move.');
 ssXp('ivsd iv2sd','The move the options price by that expiry at one standard deviation: about two closes in three would land inside the range if returns were normal.','A range to the expiry: set gamma levels, recent highs and lows against it, or gauge how far the price may travel by then.');
+ssXp('imxi imwi immi','How much movement the options price in, as a yearly figure, for that horizon; under it the same as a move for one trading day.','Compare the three: a nearest-expiry vol well above the 1-month one usually means an event (a report) before that expiry; set the daily move against the stock’s ATR to see whether options price more or less movement than recent days.');
+ssXp('imx imw imm','One standard deviation of the move the options price by that horizon, in % and dollars around the live price.','A yardstick for how far the price may travel by then: set targets, stops or grid spacing against it; a move bigger than this is a one-in-three event if returns were normal (more often in practice).');
+ssXp('imxr imwr immr','Last plus and minus that move: the upper and lower bound of the one-standard-deviation range to that horizon’s close.','Set levels against it: a gamma level, a recent high or low inside the range is within reach by then, one outside it needs more than a typical move.');
 ssXp('ivst iv2st','What an at-the-money straddle (a call plus a put) costs: the move the market charges for to that expiry.','The market’s price of the move: if the stock usually moves more than this by the expiry, the options look cheap, and the reverse (a description, not tested here).');
 // ----- Trend and position
 ssXp('peak','The highest close of the past year, and when.','How long ago the top was: a recent peak = near the highs; a peak months back = a long pullback.');
@@ -18039,7 +18054,20 @@ function ssRow(base,H,L,Y,T,G,M,CAL,W,WL,EA,WU,GX,CP,BT){
     row.iv2=gxN(gxR.iv_second);row.iv2sd=gxN(gxR.sd_move_second_pct);row.iv2sdL=gxN(gxR.sd_low_second);row.iv2sdH=gxN(gxR.sd_high_second);
     row.iv2st=gxN(gxR.straddle_move_second_pct);row.iv2stL=gxN(gxR.straddle_low_second);row.iv2stH=gxN(gxR.straddle_high_second);
     row.ivSes=gxN(gxR.aqa_iv_sessions_near);row.iv2Ses=gxN(gxR.aqa_iv_sessions_second);row.ivSrc=gxR.aqa_iv_source_near||null;row.iv2Src=gxR.aqa_iv_source_second||null;
-    row.gxS0=gxS0;row.gxLx=gxLx;}
+    row.gxS0=gxS0;row.gxLx=gxLx;
+    // v780: Options implied moves. The vol (the lab's at-the-money implied vol, a year's worth, in the lab's session time: a session
+    // and the night after it = 1.3 / 252 of a year) and the time from the options' quotes to each horizon's close come from the gamma
+    // run (gammalab/run.py term_structure); the move in % = iv × √T, applied to Last (the live price; the price when computed if no
+    // Last). 1 week / 1 month = 5 / 21 trading days, the vol interpolated in total variance between the listed expiries around it.
+    var imRef=row.last>0?row.last:gxS0;row.imRef=imRef;row.imRefLive=row.last>0;row.imNew=!gxR.hasOwnProperty('aqa_iv_iv_1w');
+    var imTerm=Array.isArray(gxR.aqa_term)?gxR.aqa_term:[],imCalOf=function(e){for(var i=0;i<imTerm.length;i++)if(imTerm[i][0]===e)return imTerm[i][3]==null?null:+imTerm[i][3]*100;return null;};
+    var imSet=function(b,iv,ses,d,src,ivc){row[b+'Date']=d||null;row[b+'Ses']=ses;row[b+'Src']=src||null;row[b+'Cal']=ivc;
+      if(iv==null||!(iv>0)||ses==null||!(ses>0)||!(imRef>0)){row[b+'i']=iv>0?iv:null;row[b]=null;row[b+'r']=null;return;}
+      var mv=iv*Math.sqrt(ses/252);row[b+'i']=iv;row[b+'iD']=iv*Math.sqrt(1.3/252);row[b]=mv;row[b+'r']=mv;
+      row[b+'M']=imRef*mv/100;row[b+'U']=imRef*(1+mv/100);row[b+'L']=imRef*(1-mv/100);};
+    imSet('imx',gxN(gxR.iv_near),gxN(gxR.aqa_iv_sessions_near),row.ivExp,row.ivSrc?'this expiry’s own quotes ('+row.ivSrc+')':null,imCalOf(row.ivExp));
+    [['imw','1w'],['imm','1m']].forEach(function(h){var v=gxN(gxR['aqa_iv_iv_'+h[1]]),vc=gxN(gxR['aqa_iv_ivcal_'+h[1]]);
+      imSet(h[0],v==null?null:v*100,gxN(gxR['aqa_iv_sessions_'+h[1]]),gxR['aqa_iv_date_'+h[1]]||null,gxR['aqa_iv_src_'+h[1]]||null,vc==null?null:vc*100);});}
   return row;
 }
 function ssSortVal(row,k){
@@ -18942,7 +18970,8 @@ function StockSelectionPage(p){
     if(dk==='btCsDate')return ssDay(d)+(members.some(function(r0){return r0.btCsDate===d&&r0.btCsProg;})?' · so far':' · latest session');   // v771
     if(dk==='cppCsDate')return ssDay(d)+(d!==todayEt?' · latest session':(members.some(function(r0){return r0.cppCsDate===d&&r0.cppCsProg;})?' · so far':''));   // v772
     if(dk==='cpCsDate')return ssDay(d)+(d!==todayEt?' · latest session':(members.some(function(r0){return r0.cpCsDate===d&&r0.cpCsProg;})?' · so far':''));   // v762
-    if(dk==='gxExp'||dk==='g2Exp'||dk==='ivExp'||dk==='iv2Exp')return 'exp. '+ssDay(d)+(d===todayEt?' · 0DTE':'');   // v760: the option expiry
+    if(dk==='gxExp'||dk==='g2Exp'||dk==='ivExp'||dk==='iv2Exp'||dk==='imxDate')return 'exp. '+ssDay(d)+(d===todayEt?' · 0DTE':'');   // v760: the option expiry
+    if(dk==='imwDate'||dk==='immDate')return 'to '+ssDay(d);   // v780: the close 5 / 21 trading days from the options' quotes
     return ssDay(d)+((dk==='rvolDate'||dk==='hlDate'||dk==='rtcDate'||dk==='lsDate'||dk==='rlsDate')&&d!==todayEt?' · latest session':'');};
   var clickHdr=function(k){editCols(function(w){var cur=w.sort;var f=SS_BYK[k]?SS_BYK[k].f:'';var txt=f==='txt'||k==='ticker'||k==='enext'||!!(SS_BYK[k]&&SS_BYK[k].asc);   // v748: the soonest report first
     if(cur&&cur.k===k){if((cur.dir==='desc')!==txt)w.sort={k:k,dir:cur.dir==='desc'?'asc':'desc'};else w.sort=null;}
@@ -19119,6 +19148,23 @@ function StockSelectionPage(p){
         return <td key={c.k} style={st} title={mTi}><div data-ss-pm={v} style={{color:C.txtBright,fontWeight:600}}>{'±'+v.toFixed(1)+'%'}
           {mOd&&mOd!==DK[col.dk]?<span data-ss-od={mOd} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(mOd)}</span>:null}</div>
           <div data-ss-pr={(mL==null?'':mL)+'|'+(mH==null?'':mH)} style={{fontSize:8.5,color:C.txtDim}}>{ssPx(mL)+'–'+ssPx(mH)}</div></td>;}
+      // v780: Options implied moves. imv: implied vol on top, the one-day move under it; imm: ± the move in %, ± dollars under it;
+      // imr: Last + the move on top, Last − the move under it. Greyed when the figures are from an earlier run or there is no live Last.
+      case 'imv':case 'imm':case 'imr':{var imB=c.k.replace(/[ir]$/,''),imIv=r0[imB+'i'],imMv=r0[imB],imD=r0[imB+'Date'];
+        if(col.f==='imv'?imIv==null:imMv==null){txt='–';st.title=r0.gxMiss||(r0.imNew&&imB!=='imx'?'The 1-week and 1-month figures come with the next gamma run (trading days: 9:12 am ET, every 30 minutes from 9:42 am to 3:42 pm, and after the close)':(r0.gxCtx?'No usable at-the-money quotes for '+(imB==='imx'?'this expiry':'the expiries around this day')+' · '+r0.gxCtx:undefined));break;}
+        st.paddingTop=2;st.paddingBottom=2;st.lineHeight=1.15;if(r0.gxOld||!r0.imRefLive)st.opacity=0.55;
+        var imSes=r0[imB+'Ses'],imCal=r0[imB+'Cal'],imSrc=r0[imB+'Src'];
+        var imTi=(imB==='imx'?'To the nearest expiry, '+ssDay(imD):(imB==='imw'?'1 week':'1 month')+', to the close of '+ssDay(imD))+
+          ' · implied vol '+imIv.toFixed(1)+'% a year in the lab’s session time'+(imCal!=null?' (a broker would quote about '+imCal.toFixed(1)+'%, calendar days)':'')+
+          (imSrc?' · from '+imSrc:'')+(imSes!=null?' · about '+(imSes/1.3).toFixed(1)+' trading days from the quotes to that close':'')+
+          (imMv!=null?' · one trading day ±'+r0[imB+'iD'].toFixed(2)+'% · to that close ±'+imMv.toFixed(2)+'% = ±'+ssPx(r0[imB+'M'])+' around '+(r0.imRefLive?'Last ':'the price when computed (no live Last) ')+ssPx(r0.imRef)+': '+ssPx(r0[imB+'L'])+' to '+ssPx(r0[imB+'U']):'')+
+          ' · '+r0.gxCtx;
+        var imOd=imD&&imD!==DK[col.dk]?<span data-ss-od={imD} style={{fontSize:8.5,color:C.gold,fontWeight:400}}>{' '+ssDay(imD)}</span>:null;
+        if(col.f==='imv')return <td key={c.k} style={st} title={imTi}><div data-ss-imv={imIv} style={{fontWeight:600}}>{Math.round(imIv)+'%'}{imOd}</div>
+          <div data-ss-imd={r0[imB+'iD']==null?'':r0[imB+'iD']} style={{fontSize:8.5,color:C.txtDim}}>{r0[imB+'iD']==null?'':'±'+r0[imB+'iD'].toFixed(2)+'% a day'}</div></td>;
+        if(col.f==='imm')return <td key={c.k} style={st} title={imTi}><div data-ss-imm={imMv} style={{color:C.txtBright,fontWeight:600}}>{'±'+imMv.toFixed(1)+'%'}{imOd}</div>
+          <div data-ss-imdol={r0[imB+'M']} style={{fontSize:8.5,color:C.txtDim}}>{'±'+ssPx(r0[imB+'M'])}</div></td>;
+        return <td key={c.k} style={st} title={imTi}><div data-ss-imu={r0[imB+'U']}>{ssPx(r0[imB+'U'])}{imOd}</div><div data-ss-iml={r0[imB+'L']}>{ssPx(r0[imB+'L'])}</div></td>;}
       case 'peak':if(v==null||!isFinite(v)){txt='–';break;}
         return <td key={c.k} style={st}>{ssPx(v)+' '}<span style={{fontSize:8.5,color:C.txtDim}}>{ssDmy(r0.peakDate)}</span></td>;
       case 'prange':if(r0.plo==null||!isFinite(r0.plo)){txt='–';break;}
@@ -19134,7 +19180,7 @@ function StockSelectionPage(p){
     if(c.k==='rpo'&&!st.title)st.title=r0.rpoNote||undefined;   // v775
     if(c.k==='rcpp'&&!st.title)st.title=r0.rcppNote||undefined;   // v772   // v771: the two figures it divides: a blank cell with a stored reason (Avg daily $ volume (20 days) on ANT)
     if((c.k==='wrx1'||c.k==='wrxl'||c.k==='wusual')){if(!st.title)st.title=r0[c.k+'Note']||undefined;if(r0.wuShort&&v!=null)st.opacity=0.55;}   // v751
-    if((col.g==='GEX & gamma'||col.g==='Options implied volatility')&&!st.title)st.title=(txt==='–'?r0.gxMiss:null)||r0.gxCtx||undefined;   // v760
+    if((col.g==='GEX & gamma'||col.g==='Options implied volatility'||col.g==='Options implied moves')&&!st.title)st.title=(txt==='–'?r0.gxMiss:null)||r0.gxCtx||undefined;   // v760
     if(col.g==='Yahoo analysts'||col.g==='TipRanks analysts'){if(!st.title)st.title=r0[c.k+'Note']||(txt==='–'?(col.g==='Yahoo analysts'?r0.yaMiss:r0.tpMiss):null)||undefined;}   // v738
     if(col.dk&&txt!=='–'){var od=r0[col.dk];
       if(od&&od!==DK[col.dk])return <td key={c.k} style={st} title={(wdG||col.g==='Returns'||c.k==='wrx1')&&st.title?st.title:'session of '+ssDay(od)}>{txt+' '}<span data-ss-od={od} style={{fontSize:8.5,color:C.gold}}>{ssDay(od)}</span></td>;}

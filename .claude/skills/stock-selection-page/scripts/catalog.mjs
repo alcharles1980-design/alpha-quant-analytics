@@ -13,7 +13,7 @@ const { SS_COLS, SS_FOLD, SS_GROUPS, SS_STD } = new Function(code)();
 // v770: the page's explainer ("Every column explained"): what each column means and how to use it (SS_XP; its group texts use the
 // SS_*_EXPLAIN constants, so those are evaluated first)
 const XP = (() => { if (src.indexOf('var SS_XP_INTRO=') < 0) return {};
-  const ex = [...src.matchAll(/^var SS_(TR|WD|OE|BT|PO|CPP|CH|RET|AN|EARN|GX|IV)_EXPLAIN=.*$/mg)].map(m => m[0]).join('\n');
+  const ex = [...src.matchAll(/^var SS_(TR|WD|OE|BT|PO|CPP|CH|RET|AN|EARN|GX|IV|IM)_EXPLAIN=.*$/mg)].map(m => m[0]).join('\n');
   return new Function(ex + '\n' + cut('var SS_XP_INTRO=', 'function ssXpHow(') + '; return SS_XP;')(); })();
 const std = new Map(SS_STD.cols.map((c, i) => [typeof c === 'string' ? c : c.k, i + 1])), fold = {};
 SS_FOLD.forEach(g => g.ks.forEach(k => { fold[k] = g.id + (g.lead === k ? ' (lead)' : ''); }));
