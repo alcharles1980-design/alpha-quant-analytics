@@ -9,6 +9,30 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 10 2026, evening (v774-v777; NVDA switch retired; load cuts; AI Predictor rebuilt) — handover point
+
+Albert is moving this work to a new chat (10 Dec, 21:33 ET). Everything below is committed and live; the repo, the skill and the
+lab repo were checked clean at 21:40 ET (gap check none, preflight 0 / 0, prod-check all green, 17 of 17 sources current, DB 253 MB).
+- **v777** live: Beta return v3 (ranges entered from 5% above the previous session's 4 am-8 pm high, nothing bought above); the
+  Optimal profit taker and the hourly current day use the same top range; all 25 stored bot days restated (§9 v777).
+- **v776**: Narrow Range, Band Prediction, Evening Swing removed with their jobs and data. **NVDA 200/20 switch** retired (OPS entry).
+- **Load cuts** (OPS entry of 10 Dec): jobs removed / slowed, job 105 retention, overnight scanner v9 (one-call stock list), prior-close
+  index, pre/after-market stock-list cache (`ops.scan_universe_cache`), `shortlist_signal` rebuilt with LATERAL (same picks).
+- Freeze at ~19:42 ET (§10), auto-restarted, nothing lost. Scratch tables (`_prof_*`, `_beta_v2_snap`) dropped 21:31 ET.
+
+**To check next (the old chat has a reminder for 09:32 ET 11 Dec; the new chat should do these itself):**
+1. Pre-market's first scan at 04:00 ET recomputed the stock list once, then read the cache: `select key, built_at from
+   ops.scan_universe_cache` (key with session 2026-12-11, built ~04:00 ET) and `pg_stat_statements` for `premarket_scan_universe`
+   (one heavy call, the rest ~5 ms).
+2. Predictor snapshots at 9:15 / 9:25 ET (jobs 44, 45) succeeded in well under a second (`cron.job_run_details`), 20 rows each in
+   `predictor_snapshots` for 2026-12-11.
+3. The 02:11 UTC nightly cycles run computed Beta for 10 Dec under v3 (`beta_meta.version` = beta v3; `pipeline_status` mode cycles
+   complete); the hourly `beta-live.yml` (job 103, :26) stores the 11 Dec bot day with a top range in each note.
+4. Then update the "Still to check" line of the 10 Dec OPS entry in CLAUDE.md §9.
+
+**Undecided, Albert's call:** retire Holy Grail; AI Predictor options 2-4; Yahoo's `averageAnalystRating` fallback (§10).
+**Saturday 12 Dec:** the full cycles run rebuilds the lists and the 52-week report (a failure alerts and re-runs, job 104).
+
 ## Status: SHIPPED — Dec 10 2026 (v765-v773; the cycles failure check; the skill updated in full)
 
 v773 is live (bond funds out of the lists; CLAUDE.md §9 v773). The cycles failure check (`ops.cycles_failure_check`, job 104) is live
