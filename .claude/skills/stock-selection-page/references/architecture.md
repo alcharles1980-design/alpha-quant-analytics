@@ -1,7 +1,7 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 16550-19314 of `app_v776.jsx`, 2,765 lines; unchanged since v775). `scripts/extract_page.mjs` prints the exact range and
+`function StockSelectionPage` (lines 16550-19314 of `app_v777.jsx`, 2,765 lines). `scripts/extract_page.mjs` prints the exact range and
 every outside helper it needs (21 at v775: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
