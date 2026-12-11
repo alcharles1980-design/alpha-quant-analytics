@@ -1898,6 +1898,8 @@ Options implied moves group (15 columns) moved; the Standard view now runs Marke
 Price range, Whole-day ATR, … (the GEX & gamma and Options implied volatility groups stay where they were, before Next earnings). Only
 `SS_STD` changed. Checks: `reg.js 1280` against live v781: 46,711 cells identical, 9 different (`wcs`, the live whole day so far, a minute
 apart), same columns; `dev.js` 90 / 0; `im.js` 25 and 9 phone; `gxpage.js` 37; `popage.js` 23 / 19; `gamma.js` 34 (neighbour checks moved).
+- **Live**, deployed v782 (main `a79cb1b`, live 03:20 ET; `version.json` hash `62519fcce95e` = the tested build): `im.js` 25 of 25 at 1280 px (a first run crashed before the table was drawn; the rerun passed), `popage.js` 19 of 19 at 390 px, `gxpage.js` 37, `btpage.js` 23.
+
 FULL SWEEP: app_v781 → app_v782, banner v782, package 7.8.2 + lock, preflight clean, skill updated.
 
 ### v781 — Stock Selection: Beta return, Optimal profit taker and Price range first, after Market cap (Dec 11 2026)
