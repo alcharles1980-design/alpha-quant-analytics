@@ -1978,9 +1978,17 @@ SQL, reasons and checks: `docs/sql/2026-12-10-load-cuts.sql`; revert beside it.
   regular-session trades or more on 88% of days, median 2.1x (ranks 16-20: 1.2x). Lesson (§5.6): a CTE with a window function
   joined to a small outer set can be re-run per outer row; read EXPLAIN's `loops=`.
 - Checked: 67 jobs, 65 active; the new schedules in `cron.job`; job 105's deletes planned with EXPLAIN; the cache row in the new key
-  format. **To check:** the first overnight run on v9 (20:00 ET 10 Dec) writes as before and the `market_universe_full` paging calls in
-  `pg_stat_statements` stop growing; pre-market at 04:00 ET recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor
-  snapshots (jobs 44, 45) take well under a second.
+  format. **Checked 10 Dec 20:15 ET:** overnight-actives v9 wrote session 2026-12-11 as before (universe 11,738; 217 → 305 → 371 rows
+  at 20:05 / 20:10 / 20:15; 20:00 had no bars yet); `overnight_scan_universe` 4 calls, ~750 buffers each, and the `market_universe_full`
+  paging query (9,252 calls, 70.4M buffers by 18:01) has not run since. The 20:05 after-market settle wrote 2,768 rows, 0 left partial.
+  The cache key moved with the new overnight session (`…|2026-12-10|0/0|…` stored, `…|2026-12-11|371/0|…` now), so pre-market's first
+  call recomputes. Per-call after-market buffers since 18:01 could not be read: **the database froze at ~19:42 ET** (during the
+  screener's save, right after the three Beta restatement runs; jobs failed with "job startup timeout" from 19:42), the watchdog
+  restarted it at 19:45:34 and Postgres came back at 19:52:13, which reset `pg_stat_statements`. Since then: after-market 2 calls, 56k
+  buffers and 1.7 s each (the settle included); overnight 3 calls, 103k each (the first of the session rebuilt its baseline at 20:05).
+  The screener still saved 2,500 of 2,500. Scratch tables `_prof_snap`, `_prof_calls`, `_prof_pss` (and `_beta_v2_snap`, v777) wait to
+  be dropped by hand: the connector asks for confirmation and the question went unanswered. **Still to check:** pre-market at 04:00 ET
+  recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor snapshots (jobs 44, 45) take well under a second.
 
 ### v776 — Narrow Range Screener, Band Prediction and Evening Swing Screen removed, with all their data (Dec 10 2026)
 
@@ -8152,6 +8160,11 @@ simulator changes only when the user asks).
 > baseline and Postgres's own ~0.5 GB a day of reads**: cumulative `disk_rd` was 2.1 TB since the Nov 28 restart. Something
 > outside Postgres reads the disk continuously (swap is the prime suspect; the Worker records no memory or swap series, only
 > 8 CPU and 5 disk counters, `metrics: "ok 13 via mgmt"`), which drains the burst budget until it stalls.
+>
+> **Freeze: Thu 10 Dec 2026 ~19:42 ET, the second that day**, while the screener saved its scan (19:30-19:55) and right after three
+> Beta restatement runs (v777; each published ~3,000 rows with their sweeps and read them back, 19:20-19:35): cron jobs failed with
+> "job startup timeout" from 19:42, the db-watchdog restarted the database at 19:45:34 and Postgres was back at 19:52:13. Nothing lost
+> (screener 2,500 of 2,500; the after-market settle at 20:05 cleared every partial row). Space heavy writers apart, even GitHub ones.
 >
 > **Freeze: Thu 10 Dec 2026 ~03:44 ET**, after ~9 page loads of the v774 build checks in ~15 minutes (one browser run at a time, but
 > back to back): the db-watchdog restarted the database at 03:50:34 ET by itself and it answered at 04:00. Leave a few minutes between
