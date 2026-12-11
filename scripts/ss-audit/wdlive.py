@@ -62,13 +62,18 @@ if mins_now >= 570:
         regchk = dict(regular_source='page', fresh_snapshots=len(fresh), page_outside_fresh=len(out_fresh), fresh_wider=sum(1 for t in reg if t in fresh and fresh[t] != reg[t]),
                       minute_bounds=dict(inside=inside, off_by_a_cent=cent, beyond=beyond, names=[x[0] for x in ex_b], examples=ex_b[:4]))
 win = [(WD.et_at(d, 4, 0), min(WD.et_at(d, 9, 29), z)), (WD.et_at(d, 16, 0), min(WD.et_at(d, 19, 59), z))]
+# v779: since v766 a session from 7 Dec on includes the night from 9 pm ET the evening before (the night job's rule, its 9 pm burst
+# skipped); without it this check read 0 for every name overnight (11 Dec 01:22 ET: 163 false mismatches)
+NIGHT = d >= WD.NIGHT_FROM; prev = (dt.date.fromisoformat(d) - dt.timedelta(days=1)).isoformat()
+n0, n1 = WD.et_at(prev, 21, 0), WD.et_at(d, 4, 0)
+if NIGHT: win = [(n0, min(WD.et_at(d, 3, 59), z))] + win
 ext = {}
 for i in range(0, len(tks), 50):
     for a, b2 in win:
         if b2 < a: continue
         for s, b in WD.pages(f'{WD.DATA}/bars', dict(symbols=','.join(tks[i:i+50]), timeframe='1Min', start=WD.iso(a), end=WD.iso(b2), limit=10000, adjustment='raw', feed='sip'), 'bars'):
-            m = WD.et_min(b['t'])
-            if 240 <= m < 1200 and not (570 <= m < 960): ext.setdefault(s, []).append((dt.datetime.fromisoformat(b['t'][:19] + '+00:00'), b))
+            m = WD.et_min(b['t']); tb = dt.datetime.fromisoformat(b['t'][:19] + '+00:00')
+            if (tb >= n1 and 240 <= m < 1200 and not (570 <= m < 960)) or (NIGHT and n0 <= tb < n1): ext.setdefault(s, []).append((tb, b))
 import concurrent.futures as cf
 def one(t):
     e = ext.get(t, []); p = pc.get(t)
@@ -79,7 +84,8 @@ def one(t):
         hi = max(hs) if hs else p; lo = min(ls) if ls else p
     else:
         eh, el = (rg[0], rg[1]) if rg else (-math.inf, math.inf)
-        h = WD.side(t, e, True, eh); l = WD.side(t, e, False, el)
+        bu = n0.astimezone(WD.UTC) if NIGHT else None; op = WD.et_at(d, 9, 30)
+        h = WD.side(t, e, True, eh, op, bu); l = WD.side(t, e, False, el, op, bu)
         hi = h[0] if math.isfinite(h[0]) else p; lo = l[0] if math.isfinite(l[0]) else p
     return t, max(hi, p) - min(lo, p), p
 res = {}

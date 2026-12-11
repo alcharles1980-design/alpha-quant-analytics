@@ -16914,6 +16914,15 @@ var SS_FOLD=[
   {id:'ya',h:'Yahoo analysts',sh:'Yahoo',lead:'yr',ks:['yr','yan','yab','yah','yas','ytg','yup','yalo','yahi']},   // v738
   {id:'tpa',h:'TipRanks analysts',sh:'TipRanks',lead:'trr',ks:['trr','tpn','tpb','tph','tps','trt','trup','tplo','tphi']}];   // v735: folded, the set shows the 200-day   // v730: folded, the range set shows Last
 var SS_FOLD_BYK={};SS_FOLD.forEach(function(g){g.ks.forEach(function(k){SS_FOLD_BYK[k]=g;});});
+// v779: segments = runs of adjacent columns of one fold group (a column in no group is a segment of its own), the unit the chooser
+// moves. ssSegs gives [{id, h, a:[column objects], i0: index of its first column}]; ssMoveSeg moves segment i to position j.
+function ssSegs(a){var out=[];a.forEach(function(c,i){var g=SS_FOLD_BYK[c.k],id=g?g.id:null,L=out[out.length-1];
+  if(id&&L&&L.id===id)L.a.push(c);else out.push({id:id,h:g?g.h:(c.h||(SS_BYK[c.k]||{}).h||c.k),a:[c],i0:i});});return out;}
+function ssMoveSeg(a,i,j){var s=ssSegs(a);if(i<0||i>=s.length)return a;j=Math.max(0,Math.min(s.length-1,j));if(i===j)return a;
+  var x=s.splice(i,1)[0];s.splice(j,0,x);var r=[];s.forEach(function(g){r=r.concat(g.a);});return r;}
+// v779: where a column added from the chooser goes: after the last column of its own segment, else at the end
+function ssAddAt(a,k){var g=SS_FOLD_BYK[k],at=-1;if(g)a.forEach(function(c,i){if(SS_FOLD_BYK[c.k]===g)at=i;});
+  var r=a.slice();if(at<0)r.push({k:k});else r.splice(at+1,0,{k:k});return r;}
 var SS_BAND_H=40;   // px; the heading row's fixed height (its content does not wrap), the header row sticks just below it
 // a phone = the screen's shortest side under 600 px, so a phone held sideways still counts as a phone and an iPad does not
 function ssPhoneScreen(){try{return Math.min(window.screen.width,window.screen.height)<600;}catch(e){return typeof window!=='undefined'&&window.innerWidth<600;}}
@@ -19193,13 +19202,25 @@ function StockSelectionPage(p){
       <div style={{display:'flex',flexWrap:'wrap',gap:14}}>
         <div style={{flex:'1 1 300px',minWidth:260}}>
           <div style={{fontSize:9,color:C.gold,fontWeight:700,marginBottom:5}}>{'SHOWN, IN ORDER ('+cols.length+')'}<span style={{color:C.txtDim,fontWeight:400}}>{' · # and Stock always come first'}</span></div>
-          {cols.map(function(c,ci){return <div key={c.k} data-cx-col={c.k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:4}}>
+          <div style={{fontSize:8.5,color:C.txtDim,marginBottom:6,lineHeight:1.45}}>{'Gold rows are segments: ⤒ ▲ ▼ ⤓ move the whole segment (to the top, up, down, to the bottom). The small arrows move one column. Save the view to keep the order.'}</div>
+          {ssSegs(cols).map(function(sg,si,SG){var sbtn=function(lbl,on,j,tt,tid){return <span data-testid={tid} title={tt} style={Object.assign({},btn,{padding:'3px 8px',color:C.gold,borderColor:C.gold+'66',opacity:on?1:0.3})}
+              onClick={function(){if(on)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});w.cols=ssMoveSeg(a,si,j);});}}>{lbl}</span>;};
+            var head=sg.a.length>1||!!sg.id;
+            return <div key={'sg'+si+'_'+sg.a[0].k} data-ss-seg={sg.id||sg.a[0].k} style={head?{border:'1px solid '+C.gold+'44',borderRadius:6,padding:'5px 5px 1px',marginBottom:6}:{}}>
+            {head&&<div data-ss-seghead={sg.id||sg.a[0].k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:5,flexWrap:'wrap'}}>
+              {sbtn('⤒',si>0,0,'Move the whole '+sg.h+' segment to the top','ss-segtop-'+si)}
+              {sbtn('▲',si>0,si-1,'Move the whole '+sg.h+' segment up one','ss-segup-'+si)}
+              {sbtn('▼',si<SG.length-1,si+1,'Move the whole '+sg.h+' segment down one','ss-segdn-'+si)}
+              {sbtn('⤓',si<SG.length-1,SG.length-1,'Move the whole '+sg.h+' segment to the bottom','ss-segbot-'+si)}
+              <span style={{fontSize:9.5,color:C.gold,fontWeight:700,marginLeft:2}}>{sg.h.toUpperCase()}</span>
+              <span style={{fontSize:8.5,color:C.txtDim}}>{sg.a.length+(sg.a.length===1?' column':' columns')+' · segment '+(si+1)+' of '+SG.length}</span></div>}
+          {sg.a.map(function(c,cj){var ci=sg.i0+cj;return <div key={c.k} data-cx-col={c.k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:4}}>
             <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===0?0.3:1})} onClick={function(){if(ci>0)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci-1];a[ci-1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▲'}</span>
             <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===cols.length-1?0.3:1})} onClick={function(){if(ci<cols.length-1)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci+1];a[ci+1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▼'}</span>
             <input data-testid={'ss-hdr-'+c.k} value={c.h||''} placeholder={SS_BYK[c.k].h} maxLength={60} onChange={function(ev){var val=ev.target.value;editCols(function(w){w.cols.forEach(function(x){if(x.k===c.k){if(val)x.h=val;else delete x.h;}});});}}
               title={SS_BYK[c.k].d} style={{flex:1,minWidth:0,background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:4,padding:'3px 6px',fontSize:10,fontFamily:F}}/>
             <span data-testid={'ss-rm-'+c.k} style={Object.assign({},btn,{padding:'2px 7px',color:C.red})} onClick={function(){editCols(function(w){w.cols=w.cols.filter(function(x){return x.k!==c.k;});if(w.sort&&w.sort.k===c.k)w.sort=null;});}}>{'✕'}</span>
-          </div>;})}
+          </div>;})}</div>;})}
           {!cols.length&&<div style={{fontSize:9.5,color:C.txtDim}}>No columns yet: add some from the right.</div>}
           <div style={{fontSize:8.5,color:C.txtDim,marginTop:4}}>Type in a box to rename its header; clear it to go back to the default name.</div>
         </div>
@@ -19209,7 +19230,7 @@ function StockSelectionPage(p){
             if(!items.length)return null;
             return <div key={g} style={{marginBottom:7}}>
               <div style={{fontSize:8.5,color:C.txtDim,fontWeight:700,marginBottom:3,textTransform:'uppercase',letterSpacing:0.5}}>{g}</div>
-              {items.map(function(c){return <div key={c.k} data-testid={'ss-add-'+c.k} onClick={function(){editCols(function(w){w.cols.push({k:c.k});});}}
+              {items.map(function(c){return <div key={c.k} data-testid={'ss-add-'+c.k} onClick={function(){editCols(function(w){w.cols=ssAddAt(w.cols.filter(function(x){return SS_BYK[x.k];}),c.k);});}}
                 style={{cursor:'pointer',display:'flex',gap:6,alignItems:'baseline',padding:'3px 2px',borderBottom:'1px solid '+C.border+'33'}}>
                 <span style={{color:C.accent,fontWeight:700,fontSize:11}}>+</span>
                 <span style={{fontSize:10,color:C.txtBright,whiteSpace:'nowrap'}}>{c.h}</span>
@@ -19265,7 +19286,7 @@ function StockSelectionPage(p){
     {lists&&work&&<div style={{overflowX:'auto',overflowY:'auto',maxHeight:'72vh',border:'1px solid '+C.border+'55',borderRadius:6}}>
       <table data-testid="ss-table" style={{borderCollapse:'collapse',fontFamily:F,fontSize:9.5}}>
         <thead>{hasBand&&<tr data-ss-band="1">
-          <th colSpan={2} style={Object.assign({},bandBase,{left:0,zIndex:4,color:C.txtDim,whiteSpace:'normal',lineHeight:1.3,minWidth:30+stockW,maxWidth:30+stockW,width:30+stockW})}>Tap a group heading to fold or expand it</th>
+          <th colSpan={2} style={Object.assign({},bandBase,{left:0,zIndex:4,color:C.txtDim,whiteSpace:'normal',lineHeight:1.3,minWidth:30+stockW,maxWidth:30+stockW,width:30+stockW})}>Tap a group heading to fold or expand it; ◂ ▸ move it</th>
           {runs.map(function(r0,ri){if(!r0.g)return <th key={'b'+ri} colSpan={r0.cs.length} style={bandBase}></th>;
             var g=r0.g,fo=r0.fo,hidSort=fo&&srt&&r0.cs.some(function(c){return c.k===srt.k&&r0.vs.indexOf(c)<0;});
             return <th key={'b'+ri} colSpan={r0.vs.length} data-ss-group={g.id} data-ss-folded={fo?'1':'0'} onClick={function(){toggleFold(g.id);}}
@@ -19277,6 +19298,13 @@ function StockSelectionPage(p){
                   {/* v774: a line under the heading while the group is open; width 0 + min-width 100% so it never widens the columns (it ends in … when they are narrow) */}
                   <div data-ss-gnote={g.id} title={g.note} style={{width:0,minWidth:'100%',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:C.txt,fontSize:8.5,marginTop:2}}>{g.note}</div></div>:
                 <span data-ss-gh={g.id} style={{color:C.gold,fontWeight:700,fontSize:8,letterSpacing:0.5,textTransform:'uppercase'}}>{(fo?g.sh:g.h)+' ('+r0.cs.length+')'+(hidSort?(srt.dir==='desc'?' ▾':' ▴'):'')}</span>}
+                {/* v779: move the whole segment one place left / right, straight from the table (open headings only; saved with the view) */}
+                {!fo&&(function(){var SG=ssSegs(cols),si=-1;SG.forEach(function(s,i){if(s.a[0].k===r0.cs[0].k)si=i;});if(si<0)return null;
+                  var mv=function(j){return function(ev){ev.stopPropagation();if(j<0||j>=SG.length)return;editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});w.cols=ssMoveSeg(a,si,j);});};};
+                  var ab=function(on){return Object.assign({},foldBtn,{padding:'2px 6px',opacity:on?1:0.3,cursor:on?'pointer':'default'});};
+                  return <span style={{display:'inline-flex',gap:3,flex:'0 0 auto'}}>
+                    <span data-ss-segl={g.id} title={'Move the '+g.h+' columns left'} style={ab(si>0)} onClick={mv(si-1)}>{'◂'}</span>
+                    <span data-ss-segr={g.id} title={'Move the '+g.h+' columns right'} style={ab(si<SG.length-1)} onClick={mv(si+1)}>{'▸'}</span></span>;})()}
                 <span data-ss-fold={g.id} style={foldBtn}>{fo?'Expand ▸':'◂ Fold'}</span></div></th>;})}
         </tr>}<tr data-ss-hrow="1">
           <th style={Object.assign({},thBase,{left:0,zIndex:3,minWidth:30,maxWidth:30,width:30,padding:'5px 4px',boxSizing:'border-box',textAlign:'left',cursor:'default'})}>#</th>

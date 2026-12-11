@@ -1,6 +1,6 @@
 # Stock Selection: column catalogue
 
-Generated from `app_v778.jsx` by `scripts/catalog.mjs` (225 columns, 145 in the Standard view, 18 fold groups). Do not edit by hand: change `SS_COLS` / `SS_STD` / `SS_FOLD` in the app and run the script again.
+Generated from `app_v779.jsx` by `scripts/catalog.mjs` (225 columns, 145 in the Standard view, 18 fold groups). Do not edit by hand: change `SS_COLS` / `SS_STD` / `SS_FOLD` in the app and run the script again.
 
 **Std** = position in the built-in Standard view (blank = chooser only). **Fold** = the fold-up group (`SS_FOLD` id; lead = the column left
 when the group is folded). **f** = the cell format (`renderCell` switch in `StockSelectionPage`). **dk** = the row key holding the date shown

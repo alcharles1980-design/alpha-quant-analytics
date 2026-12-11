@@ -52,6 +52,7 @@ under load). Add `dist` to test the local build served at the live origin (real 
 | `oepage.js [dist] oe.json` (`W=390`; `CONTROL=flip`) | every Overlap / Efficiency cell against its own ranks from `chop_read`: figure, rank, colour, greying, hover; order, sorts | 23 checks (11 on a phone) |
 | `smooth.js [dist]` | phone at 4x slower CPU: no blocking touch listener, no long task, main thread mostly idle | 6 checks; live v767 fails 4 |
 | `unit.js`, `gamma.js`, `wdmarks.js`, `wdnight.js` | the shipped `ssRow` / `ssWdLive` / `ssWdSession` under a fake clock in every time state; `wdnight.js` the 23/5 night session | 62 / 34 / 26 / 16 checks, 0 fails |
+| `seg.js [dist] [1280\|390]` (v779) | whole segments moved from the chooser (top, up, down, bottom, the ends doing nothing) and from the table headings (◂ ▸), an added column joining its segment; each step's header order worked out by the script from the band row; writes blocked; live v778 fails (control) | `checks 23, fails 0` at both widths; ~2 min |
 | `ui.js [dist]` | every control: tabs, sorting every column, folds, chooser, saved views, filter, Refresh, the explainer, hidden tab, Back | `fails 0`; ~20 min: background it, read the summary line |
 | `dev.js [dist]` (`ONLY=se320,lap1280`) | nine devices: no sideways scroll, folds, Market cap first, sticky rows, frozen columns | `fails 0` |
 | `fail.js [dist] lists,bars,...` | each source failing on purpose: status lines, Live line, health line, cells | each names what failed, 0 page errors |
