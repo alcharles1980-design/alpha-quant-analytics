@@ -1913,6 +1913,8 @@ every name (163 "mismatches"); with the night from 9 pm ET (v766's rule, burst s
 Market cap, the ends doing nothing, Whole-day ATR14 added at the end of its segment, ◂ on Optimal profit taker and ▸ on Returns from the table, still open,
 "unsaved", 0 writes, no sideways scroll, 0 page errors); live v778 fails (control). Screenshots of the chooser at 390 px and the headings at 1280 px read cleanly.
 
+- **Live**, deployed v779 (main `a4b3c0d`, live 01:32 ET; `version.json` hash `9d27bb7e5e57` = the tested build): `seg.js` 23 of 23 at 390 px and 23 of 23 at 1280 px.
+
 FULL SWEEP: app_v778 → app_v779, banner v779, package.json 7.7.9 + lock (both copies), build clean, preflight 0 failures 0 warnings; the stock-selection-page skill
 updated (version, line range, architecture, verify); the audit README (seg.js, wdlive night).
 
