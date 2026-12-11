@@ -1936,8 +1936,8 @@ sorting is unchanged and still explained).
   `beta_meta.version` = beta v3.
 - **Live**, deployed v777 (live `version.json` hash `6c3fcdee914c` = the tested build): `btnote.js` 390 px 11 of 11, `btpage.js live`
   23 of 23 (2,336 cells).
-- Left: scratch table `public._beta_v2_snap` (the v2 rows, 7,650, anon / authenticated revoked) for the before / after; the connector
-  cancelled its `drop table`: drop it by hand.
+- Scratch table `public._beta_v2_snap` (the v2 rows, 7,650, kept for the before / after) dropped 10 Dec ~21:31 ET on Albert's "Run
+  again" (the connector's first drop had timed out waiting for his confirmation).
 
 FULL SWEEP: app_v776 → app_v777, banner v777, package.json 7.7.7 + lock (both copies), build clean, preflight 0 failures 0 warnings;
 the stock-selection-page skill updated in the same pass (§4 step 10).
@@ -1986,8 +1986,8 @@ SQL, reasons and checks: `docs/sql/2026-12-10-load-cuts.sql`; revert beside it.
   screener's save, right after the three Beta restatement runs; jobs failed with "job startup timeout" from 19:42), the watchdog
   restarted it at 19:45:34 and Postgres came back at 19:52:13, which reset `pg_stat_statements`. Since then: after-market 2 calls, 56k
   buffers and 1.7 s each (the settle included); overnight 3 calls, 103k each (the first of the session rebuilt its baseline at 20:05).
-  The screener still saved 2,500 of 2,500. Scratch tables `_prof_snap`, `_prof_calls`, `_prof_pss` (and `_beta_v2_snap`, v777) wait to
-  be dropped by hand: the connector asks for confirmation and the question went unanswered. **Still to check:** pre-market at 04:00 ET
+  The screener still saved 2,500 of 2,500. Scratch tables `_prof_snap`, `_prof_calls`, `_prof_pss` (and `_beta_v2_snap`, v777) dropped
+  ~21:31 ET on Albert's "Run again" (checked gone; database 253 MB). **Still to check:** pre-market at 04:00 ET
   recomputes the list once, then reads the cache; the 9:15 / 9:25 predictor snapshots (jobs 44, 45) take well under a second.
 
 ### v776 — Narrow Range Screener, Band Prediction and Evening Swing Screen removed, with all their data (Dec 10 2026)
