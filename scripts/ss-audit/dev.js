@@ -50,7 +50,7 @@ const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fai
     ok(M.sw <= M.cw + 1, `${d.id}: no sideways page scroll (${M.sw} vs ${M.cw})`);
     const phone = Math.min(d.w, d.h) < 600;
     ok(M.groups.length > 0 && M.groups.every(g => g === (phone ? '1' : '0')), `${d.id}: groups ${phone ? 'folded' : 'open'} by default (${M.groups.join('')})`);
-    ok(M.hk[0] === 'mcap' && M.hk[1] === 'watr20', `${d.id}: Market cap then Whole-day ATR20 (${M.hk})`);
+    ok(M.hk[0] === 'mcap' && M.hk[1] === 'bt20', `${d.id}: Market cap then Beta return (20 days) (v781) (${M.hk})`);
     ok(Math.abs(M.bandH - 40) < 0.6, `${d.id}: heading row 40 px (${M.bandH})`);
     ok(Math.abs(M.hrowTop - M.bandBottom) < 1.1, `${d.id}: header row right under the heading row (${M.hrowTop} vs ${M.bandBottom})`);
     ok(Math.abs(S.bandTop - S.wrapTop - 1) < 2 && Math.abs(S.h0Top - S.wrapTop - 41) < 2, `${d.id}: scrolled 1500 down: heading row ${S.bandTop - S.wrapTop}, header row ${S.h0Top - S.wrapTop} px from the top of the table`);

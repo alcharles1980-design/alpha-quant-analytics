@@ -64,7 +64,7 @@ const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toIS
   const csDay = BD || (LD && (!ss[1] || LD >= ss[1]) ? LD : (ss[1] || LD));
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['bt20']), 'phone: folded to Beta return (20 days) (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: ' + STD.join(', ') + ' (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('bt20'); ok(cap.hk[i0 - 1] === 'rcpp' && cap.hk[i0 + STD.length] === 'po20', 'between Relative chop % and Optimal profit taker (20 days) (v775) (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')');
+    const i0 = cap.hk.indexOf('bt20'); ok(cap.hk[i0 - 1] === 'mcap' && cap.hk[i0 + STD.length] === 'po20', 'between Market cap and Optimal profit taker (20 days) (v781: v775) (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')');
     ok((cap.hd.btls || '') === day(ss[1]) && (ss[0] ? (cap.hd.btprev || '') === day(ss[0]) : !cap.hd.btprev) && (cap.hd.brt || '') === day(ss[1]), 'date lines: "' + cap.hd.btprev + '", "' + cap.hd.btls + '", relative "' + cap.hd.brt + '" (bot days ' + ss.join(', ') + ')');
     ok(!cap.hd.bt20 && !cap.hd.bt10 && !cap.hd.bt5 && !cap.hd.bt3, 'the window columns carry no date line');
     ok((cap.hd.btcs || '') === day(csDay) + (BD ? ' · so far' : ' · latest session'), 'current day date line "' + cap.hd.btcs + '" (bot day ' + csDay + (BD ? ' in progress' : ', none in progress') + ')'); }

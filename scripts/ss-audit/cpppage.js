@@ -77,7 +77,7 @@ function expect(q) {
   const shown = cap.hk.filter(k => /^(cpp|rcpp)/.test(k));
   if (PHONE) ok(JSON.stringify(shown) === JSON.stringify(['cpp20']), 'phone: folded to Chop % (20 days) (' + shown.join(',') + ')');
   else { ok(JSON.stringify(shown) === JSON.stringify(STD), 'Standard: the ' + STD.length + ' columns in order (' + shown.join(',') + ')');
-    const i0 = cap.hk.indexOf('cpp20'); ok(cap.hk[i0 - 1] === 'efu' && cap.hk[i0 + STD.length] === 'bt20', 'between Usual efficiency and Beta return (20 days) (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')'); }
+    const i0 = cap.hk.indexOf('cpp20'); ok(cap.hk[i0 - 1] === 'efu' && cap.hk[i0 + STD.length] === 'mv200', 'between Usual efficiency and 200-day MA (v781) (' + cap.hk[i0 - 1] + ', ' + cap.hk[i0 + STD.length] + ')'); }
   ok(cap.band.some(b => /^Chop % \(8\)/i.test(b)), 'fold heading: ' + cap.band.filter(b => /Chop/i.test(b)).join(' | '));
   if (!PHONE) {
     const common = k => { const c = {}; Object.keys(cap.rows).forEach(t => { const e = EX[t] && EX[t][k]; if (e && e.d) c[e.d] = (c[e.d] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0]; };
