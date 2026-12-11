@@ -108,6 +108,7 @@ def compute(D, names, now_utc):
     try: SPL = BR.split_today(names, f'{D:%Y-%m-%d}')
     except Exception as ex: SPL = {}; info['split_check'] = f'failed: {ex}'[:200]
     t4 = D + pd.Timedelta(hours=4); day = f'{D:%Y-%m-%d}'
+    pdate, PH = BR.prev_highs(day, names); info['prev_session'] = pdate                # v777: the top range of each name
     rows = []
     for s in names:
         g = G.get(s)
@@ -125,7 +126,10 @@ def compute(D, names, now_utc):
                     for c in 'ohlc': g.loc[k, c] = g.loc[k, c] / rel
                     note += '; the night before traded on the old share basis and its prices are put on the new one'
         g5 = g[['t', 'o', 'h', 'l', 'c']]
-        cyc, opn, info_s = BS.run_stock(g5, BR.BETA)
+        cfg, sp, tn = BR.start_cfg(s, float(g.o.iloc[0]), PH, pdate, SPL.get(s))   # v777, as beta_rank.run_day
+        if float(g.h.max()) > sp: tn += '; the price traded above it (nothing bought there)'
+        note = tn if not note else note + '; ' + tn
+        cyc, opn, info_s = BS.run_stock(g5, cfg)
         Dd = BS.daily(cyc, opn, [day], end=upto).iloc[0]
         avg = float(Dd.exposure) / elapsed                                  # capital-days so far / days elapsed
         last = float(g.c.iloc[-1]); fee = BR.CYCLE_FEE * int(Dd.cycles); ok = avg >= BR.MINCAP
@@ -136,10 +140,10 @@ def compute(D, names, now_utc):
                          low=float(g.l.min()), high=float(g.h.max()), bars=int(len(g)), levels=int(info_s['levels']),
                          start_t=pd.Timestamp(g.t.iloc[0]).strftime('%Y-%m-%dT%H:%M'), end_t=pd.Timestamp(g.t.iloc[-1]).strftime('%Y-%m-%dT%H:%M'),
                          note=note))
-        rows[-1].update(BR.pt_sweep(g5, day, rows[-1], end=upto, elapsed=elapsed))   # v775: the optimal profit taker so far
+        rows[-1].update(BR.pt_sweep(g5, day, rows[-1], end=upto, elapsed=elapsed, cfg=cfg))   # v775: the optimal profit taker so far
     meta = dict(made=pd.Timestamp.now(tz='UTC').isoformat(), sessions=[day], version=VERSION,
                 settings=dict(inc_pct=0.5, pt_pct=1.5, lot_usd=BR.LOT, fee_per_cycle=BR.CYCLE_FEE, min_capital=BR.MINCAP, day='20:00 ET -> 20:00 ET',
-                              so_far='return so far = profit / average capital in use so far', pt_sweep=BR.PTS,
+                              top_range=BR.TOP_RULE, headroom=BR.HEADROOM, so_far='return so far = profit / average capital in use so far', pt_sweep=BR.PTS,
                               pt_sweep_rule='best = highest return after fees, the lowest profit taker on a tie (v775)'),
                 counts=dict(names=len(names), rows=len(rows), with_figures=sum(1 for x in rows if 'err' not in x),
                             upto=pd.Timestamp(upto).tz_localize(ET).isoformat(), elapsed_h=round(elapsed * 24, 3), **info),

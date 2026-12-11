@@ -15,7 +15,12 @@ Passing: "checked N name-days, 10 fields each: 0 mismatches" (9 Dec 2026: 918 na
 v775: SWEEP=1 also recomputes the optimal profit taker: the same rules once per profit taker 0.5% .. 3.0% in 0.1% steps, compared with
 the row's sw_net / sw_cyc element by element, and the optimum by this script's own rule (highest return after fees, the lowest profit
 taker on a tie; 'u' when no profit taker had $250 in use, 'z' when the best made no cycle) against opt_pt / opt_net / opt_cyc / opt_why.
-PTSHIFT=0.05 (control) tries 0.55% .. 3.05% instead: the arrays must mismatch."""
+PTSHIFT=0.05 (control) tries 0.55% .. 3.05% instead: the arrays must mismatch.
+
+v777: the ranges hang down from a top range 5% above the previous session's high, nothing above it. This script finds that high on its
+own: the previous session = the newest minutes file in DATA_DIR dated before the bot day (betarun.py pulls it), its highest 1-minute bar
+high 04:00-19:59 ET (beta_rank.py uses 1-hour bars from Alpaca: a different source), x 1.05, rounded to the cent; the levels are that
+price / 1.005^k, rounded to the cent. TOPRANGE=0 (control) uses the v776 rule (both ways from the first price): it must mismatch."""
 import sys, json, math, os
 import pandas as pd
 
@@ -33,9 +38,16 @@ def levels(anchor, lo, hi):
     return sorted({float(x) for x in np.round(anchor * (1 + INC) ** ks, 2) if x > 0})
 
 
-def sim(g, s0, s1, pt=None):
+def levels_down(top, lo):
+    # v777: the top range and every price top / 1.005^k down to lo, rounded to the cent as numpy rounds
+    import numpy as np
+    ks = np.arange(0, int(math.ceil(math.log(top / lo) / math.log(1 + INC))) + 4)
+    return sorted({float(x) for x in np.round(top / (1 + INC) ** ks, 2) if x > 0})
+
+
+def sim(g, s0, s1, pt=None, top=None):
     t = list(g.t); o, h, l, c = (list(g[k]) for k in 'ohlc')
-    L = levels(o[0], min(l) * 0.9, max(h) * 1.1)
+    L = levels_down(top, min(l) * 0.9) if top else levels(o[0], min(l) * 0.9, max(h) * 1.1)
     import numpy as np
     P = PT if pt is None else pt
     T = {x: float(np.round(x * (1 + P), 2)) for x in L}
@@ -72,7 +84,23 @@ bad = n = 0; fields = ['cycles', 'profit', 'fees', 'exposure', 'peak', 'open_lot
 SWEEP = os.environ.get('SWEEP') == '1'; SHIFT = float(os.environ.get('PTSHIFT', '0'))
 GRID = [round(0.5 + 0.1 * i, 1) + SHIFT for i in range(26)]; sw_n = sw_bad = opt_bad = 0
 UPTO = (out['meta'].get('counts') or {}).get('upto')       # v771: a current-day run (beta_live.py): DATA_DIR = its --bars parquet
+TOP = os.environ.get('TOPRANGE', '1') != '0'; MDIR = os.environ.get('MINUTES_DIR') or (f'{DATA}/minutes' if not UPTO else None)
+
+
+def top_ranges(d):
+    # v777: {sym: top range} from the previous session's 1-minute bars (the newest minutes file before d)
+    if not TOP: return {}
+    if not MDIR: raise SystemExit('a current-day check needs MINUTES_DIR (a folder holding the previous session minutes file)')
+    prev = sorted(f[:10] for f in os.listdir(MDIR) if f.endswith('.parquet') and f[:10] < d)
+    if not prev: raise SystemExit(f'no minutes file before {d} in {MDIR}')
+    x = pd.read_parquet(f'{MDIR}/{prev[-1]}.parquet'); hr = x.t.dt.hour
+    x = x[(x.t.dt.strftime('%Y-%m-%d') == prev[-1]) & (hr >= 4) & (hr < 20)]
+    print(f'{d}: previous session {prev[-1]} ({x.sym.nunique()} names)')
+    return {s: round(float(v) * 1.05, 2) for s, v in x.groupby('sym').h.max().items()}
+
+
 for d in out['meta']['sessions']:
+    TR = top_ranges(d)
     s0, s1 = pd.Timestamp(d) - pd.Timedelta(hours=4), pd.Timestamp(d) + pd.Timedelta(hours=20)
     if UPTO:
         B = pd.read_parquet(DATA)[['sym', 't', 'o', 'h', 'l', 'c']]; s1 = pd.Timestamp(UPTO).tz_convert('America/New_York').tz_localize(None)
@@ -89,8 +117,10 @@ for d in out['meta']['sessions']:
             ok = g is None or len(g) < 10
             if not ok: bad += 1; print('ERR row but bars exist', d, r['sym'], len(g))
             continue
-        if r.get('note') and 'old share basis' in r['note']: print('skip rescaled', r['sym']); continue
-        m = sim(g.reset_index(drop=True), s0, s1); n += 1
+        if r.get('note') and ('old share basis' in r['note'] or 'split took effect' in r['note']): print('skip split', r['sym']); continue
+        tp = TR.get(r['sym']) if TOP else None
+        if TOP and tp is None: tp = round(float(g.o.iloc[0]) * 1.05, 2)       # no previous-session bars: 5% above the first price
+        m = sim(g.reset_index(drop=True), s0, s1, top=tp); n += 1
         if UPTO:                                                # so far: average capital over the elapsed part, as beta_live.py
             avg = m['exposure'] / el; m['exposure'] = avg
             m['ret'] = m['profit'] / avg if avg >= MINCAP else None; m['net'] = (m['profit'] - m['fees']) / avg if avg >= MINCAP else None
@@ -105,7 +135,7 @@ for d in out['meta']['sessions']:
         if SWEEP:
             nets, cycs = [], []
             for p in GRID:
-                q = sim(g.reset_index(drop=True), s0, s1, p / 100)
+                q = sim(g.reset_index(drop=True), s0, s1, p / 100, top=tp)
                 ex = q['exposure'] / el if UPTO else q['exposure']
                 nets.append((q['profit'] - q['fees']) / ex if ex >= MINCAP else None); cycs.append(q['cycles'])
             sw_n += 1; rn, rc = r.get('sw_net'), r.get('sw_cyc')
