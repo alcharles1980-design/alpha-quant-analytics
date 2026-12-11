@@ -1891,6 +1891,44 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
 
+### v777 — Beta return: ranges entered from 5% above the previous day's high, nothing bought above (Dec 10 2026)
+
+**User requests** (Thu 10 Dec 18:54 ET): "What assumption have you used in terms of ranges above that are entered?" Answer: Beta's levels
+ran both ways from the 8 pm price with no ceiling (botsim's `chase` rule), while the live cycles bot hangs its ranges down from a starting
+price and buys nothing above it; on 9 Dec 64% of Beta's cycles were bought above the 8 pm price. Then (19:11 ET): "make an assumption in
+the logic that we have entered ranges 5% above the date's high and do the calculation accordingly"; (19:12 ET): "actually fix it to the
+previous data high".
+
+**The rule (Beta v3, `cycles/beta_rank.py` `prev_highs` / `start_cfg`, `beta_live.py`; `botsim.py` unchanged):** each name's top range =
+its previous trading session's high (the highest 1-hour SIP bar high 04:00-20:00 ET, as traded; divided by the split factor when a split
+takes effect on the bot day) x 1.05, rounded to the cent; the levels hang down from it every 0.5% (botsim `starting_price` → `lattice`,
+the live bot's rule) and nothing is bought above it. The same top range for the optimal profit taker sweep (`pt_sweep(cfg=...)`) and the
+hourly current day. A name with no previous-session bars: 5% above the bot day's first price. Each row's `note` gives the top range, the
+previous high and its day, and "the price traded above it" when it did (shown in the hover); `beta_meta.settings.top_range`.
+
+**Restated:** all 25 stored bot days (4 Nov to 9 Dec), `cycles.yml` mode `beta` in three runs (10, 10, 5 days), 292 page names each; the
+14 bond funds' old rows stay, unread. Before / after on the 10 newest days (25 Nov to 9 Dec, 2,920 name-days): cycles 24,712 → 23,703,
+profit $192,370 → $185,021, average capital in use $1,641 → $1,611, median daily return after fees 1.47% → 1.41%, average 2.79% → 3.04%;
+the price traded above the top range on 170 name-days (5.8%); the best profit taker averages 0.95% both ways.
+
+**Page (v777):** every Beta and Optimal profit taker definition, `SS_BT_EXPLAIN`, `SS_PO_EXPLAIN`, `SS_XP`, the hovers and the footer say
+the ranges are entered from 5% above the previous day's high; the Beta heading line reads "0.5% increment, 1.5% profit taker, ranges from
+5% above the previous day’s high · $500 a level, $0.70 a cycle" (it dropped "headers sort by return %" to fit: 555.9 of 596 px at 1280;
+sorting is unchanged and still explained).
+
+**Verified:**
+- Independent recompute (`betacheck.py`, which now finds each top range itself from the previous session's 1-MINUTE bars, against the
+  run's 1-hour bars, and builds the ladder down from it): 9 Dec, 292 name-days x 10 fields, 0 mismatches; sweep 292 x 26 profit takers,
+  0 arrays differ, optimum 0 differ. Controls: the v3 run checked with the old rule (`TOPRANGE=0`) 1,977 mismatches; the v775 run checked
+  with the old rule 0.
+- Stored 9 Dec after the restatement = the local v3 run on 291 of 292 names (DRAM: Alpaca revised its bars between the pulls, same cycles
+  and best, as in v775).
+- `beta_live.py` on 5 names for the bot day in progress: runs, notes as expected.
+- Build at the live origin: `btnote.js` 13 of 13 at 1280 px, `xp.js` 390 px 28 of 28, `btunit.js` 35, `pounit.js` 37.
+
+FULL SWEEP: app_v776 → app_v777, banner v777, package.json 7.7.7 + lock (both copies), build clean, preflight 0 failures 0 warnings;
+the stock-selection-page skill updated in the same pass (§4 step 10).
+
 ### OPS — database load cuts after the load audit (Dec 10 2026; no app version)
 
 **User request** (Thu 10 Dec, 16:00 ET): list everything that runs and uses data, cut load and unneeded tasks, make sure nothing grows
