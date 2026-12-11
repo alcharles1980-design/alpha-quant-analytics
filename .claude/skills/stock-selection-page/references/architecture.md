@@ -1,7 +1,7 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 16550-19388 of `app_v780.jsx`, 2,839 lines). `scripts/extract_page.mjs` prints the exact range and
+`function StockSelectionPage` (lines 16550-19415 of `app_v780.jsx`, 2,866 lines). `scripts/extract_page.mjs` prints the exact range and
 every outside helper it needs (21 at v775: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
@@ -12,7 +12,7 @@ The app is React 18 without a bundler: `build.js` compiles JSX with Babel, the p
 
 1. **Constants** (`SS_*`): `SS_LISTS` (tabs: 1-4 bands, 5 All, 6 Other, 7 Shortlist), `SS_OWN` (limits of Other / Shortlist: 100 each),
    `SS_COLS` (225 columns at v775: key `k`, header `h`, group `g`, format `f`, definition `d`, plus `dk` date key and format-specific keys),
-   `SS_GROUPS` (21 chooser groups, in order), `SS_FOLD` (19 fold-up groups; v780: `im` Options implied moves (lead `imx`), formats `imv` / `imm` / `imr`, row fields `imx*` / `imw*` / `imm*` built in `ssRow` from `gamma_read` (`aqa_iv_iv_1w`, `aqa_iv_sessions_1w`, `aqa_iv_date_1w`, `aqa_iv_ivcal_1w`, the same for `1m`, `aqa_term`) and Last; v779: `ssSegs` / `ssMoveSeg` treat each run of one group, or a column in no group, as a segment the chooser and the open table headings move whole, and `ssAddAt` puts an added column at the end of its own segment: id, heading, short heading, lead column, members, and an optional `note`: a line under the heading
+   `SS_GROUPS` (21 chooser groups, in order), `SS_FOLD` (19 fold-up groups; v780: `im` Options implied moves (lead `imx`), formats `imv` / `imm` / `imr`, row fields `imx*` / `iw1*`-`iw4*` built in `ssRow` from `gamma_read` (`aqa_wk`: per week start, end, days, sessions, own vol, vol to its close, source, note; `aqa_term`) and Last; `ssWeekSpan` writes a week's dates ("Mon 14 – Fri 18 Dec"), `ssXpWeekTi` its hover; v779: `ssSegs` / `ssMoveSeg` treat each run of one group, or a column in no group, as a segment the chooser and the open table headings move whole, and `ssAddAt` puts an added column at the end of its own segment: id, heading, short heading, lead column, members, and an optional `note`: a line under the heading
    while the group is open; `bt` (v774) and `po` (v775) have one), `SS_STD`
    (the Standard view: 145 column keys in order), `SS_INV_T` / `SS_INV` (inverse funds, by ticker and by name), `SS_BOND_T` / `SS_BOND` / `ssBondFund` (bond funds, v773), `SS_FUND`
    (ETF, ETV, ETN, ETS), the `SS_*_EXPLAIN` plain-words texts, thresholds (`SS_STALE_S` 300 s, `SS_SHARES_DAYS` 10, `SS_WU_MIN` 60,

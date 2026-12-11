@@ -93,4 +93,4 @@ ever passed proves nothing (§4a, §5.6a).
 - **Beta return's fee is $0.70 a completed cycle** since v769 (was $0.005 a share sold, v767; Beta only, the cycles reports keep
   the per-share fee). `btpage.js` fails on stored rows of an older run: re-run the stored days with
   `cycles.yml` mode `beta`, `day` = `D1,D2,...` (dispatch it with `ops.dispatch_workflow`).
-- `im.js [dist]` (v780): the Options implied moves group, every cell recomputed from `gamma_read` and Last; `W=390` phone; `GXREPLY=file` plays a dry run (`python3 gammalab/run.py --dry --out f`, then rows as `[sym, as_of, for_session, err, null, r]`).
+- `im.js [dist]` (v780): the Options implied moves group (nearest expiry, weeks 1-4), every cell recomputed from `gamma_read` and Last, each week re-derived from `aqa_term`; `W=390` phone; `GXREPLY=file` plays a dry run (`python3 gammalab/run.py --dry --out f`, then rows as `[sym, as_of, for_session, err, null, r]`).

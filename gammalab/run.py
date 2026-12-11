@@ -84,7 +84,7 @@ def page_names():
 import threading  # noqa: E402
 _TL = threading.local()
 _NAME_MAP = G.name_map
-HORIZONS = (('1w', 5), ('1m', 21))
+NWEEKS = 4   # v780: weeks 1-4, each ending on the last trading day of a calendar week
 
 
 def _name_map_keep(sym, now, W, S, adv, quotes_after=None, t_quote=None, keep=False):
@@ -97,7 +97,7 @@ G.name_map = _name_map_keep
 
 
 def term_structure(P, S, now, fresh, t_quote):
-    """[(T_years, atm_iv, expiry)] for every expiry with an at-the-money vol, and the 1-week / 1-month figures"""
+    """[(T_years, atm_iv, expiry)] for every expiry with an at-the-money vol, and weeks 1-4 (v780)"""
     today = now.date()
     ex = sorted(e for e in P.expiry.unique() if e >= today)
     pts = []
@@ -119,24 +119,63 @@ def term_structure(P, S, now, fresh, t_quote):
         Tc = (close - t_quote).total_seconds() / (365 * 86400)
         return round((iv * iv * T / Tc) ** 0.5, 4) if Tc > 0 and iv else None
     out = dict(aqa_term=[[e, round(v, 4), round(t * 252, 3), ivcal(v, t, e)] for t, v, e in pts])
-    for tag, n in HORIZONS:
-        f = dict(iv=None, sessions=None, date=None, src=None, ivcal=None)
-        if pts and len(cal) >= n:
-            tgt = cal[n - 1]; T = float(G.t_session(t_quote, tgt))
-            f.update(date=str(tgt), sessions=round(T * 252, 3))
-            if T > 0:
-                if T <= pts[0][0]:
-                    iv = pts[0][1]; src = f'the nearest expiry {pts[0][2]} (flat vol before it)'
-                elif T >= pts[-1][0]:
-                    iv = pts[-1][1]; src = f'the furthest expiry read, {pts[-1][2]} (flat vol after it)'
-                else:
-                    j = max(i for i in range(len(pts)) if pts[i][0] <= T)
-                    (t1, v1, e1), (t2, v2, e2) = pts[j], pts[j + 1]
-                    w = v1 * v1 * t1 + (v2 * v2 * t2 - v1 * v1 * t1) * (T - t1) / (t2 - t1)
-                    iv = (w / T) ** 0.5; src = f'between the expiries {e1} and {e2}'
-                f.update(iv=round(iv, 4), src=src, ivcal=ivcal(iv, T, tgt))
-        for k, v in f.items():
-            out[f'aqa_iv_{k}_{tag}'] = v
+    # v780 (Albert, 11 Dec 2026): weeks 1-4. Week k = the trading days of a calendar week (Mon-Fri), ending on its last trading day;
+    # week 1 = the first such week with at least 2 trading days left from the quotes (counting the quotes' own day if they were
+    # taken before its close). For each week: its own (forward) vol = √((w(end) − w(start)) / (T(end) − T(start))), where
+    # w = vol² × T is the total variance at that close (a listed expiry's own when one expires that day, else interpolated between
+    # the expiries around it, flat outside them), and the cumulative vol from the quotes to its close.
+    import pandas as pd
+    cal_all = G.sessions(); qd = t_quote.date()
+    intraday = qd in cal_all and (t_quote.hour * 60 + t_quote.minute - 570) < G.close_minutes(qd)
+    pool = ([qd] if intraday else []) + cal
+    groups = []
+    for d in pool:
+        key = d.isocalendar()[:2]
+        if groups and groups[-1][0] == key:
+            groups[-1][1].append(d)
+        else:
+            groups.append((key, [d]))
+    skipped = None
+    if groups and len(groups[0][1]) < 2:
+        skipped = groups[0][1][-1]; groups = groups[1:]   # the rest of this week (1 trading day): its own period, before week 1
+    exp_T = {e: t for t, v, e in pts}
+
+    def wvar(T, end):
+        """(total variance, source) at session time T (years) to the close of `end`"""
+        if not pts or T <= 0:
+            return None, None
+        e = str(end)
+        if e in exp_T:
+            v = [x for x in pts if x[2] == e][0]
+            return v[1] * v[1] * T, 'listed'
+        if T <= pts[0][0]:
+            return pts[0][1] ** 2 * T, 'flat:' + pts[0][2]
+        if T >= pts[-1][0]:
+            return pts[-1][1] ** 2 * T, 'flat:' + pts[-1][2]
+        j = max(i for i in range(len(pts)) if pts[i][0] <= T)
+        (t1, v1, e1), (t2, v2, e2) = pts[j], pts[j + 1]
+        return v1 * v1 * t1 + (v2 * v2 * t2 - v1 * v1 * t1) * (T - t1) / (t2 - t1), 'interp:' + e1 + '|' + e2
+
+    wk = []; pw = 0.0; pT = 0.0
+    if skipped is not None:   # week 1's own vol starts after that day's close, so it covers only the dates shown
+        T0 = float(G.t_session(t_quote, skipped)); w0, _ = wvar(T0, skipped)
+        if w0 is not None:
+            pw, pT = w0, T0
+    for key, days in groups[:NWEEKS]:
+        end = days[-1]; T = float(G.t_session(t_quote, end)); w, src = wvar(T, end)
+        fv = None; note = None
+        if w is not None and T > pT:
+            if w - pw > 0:
+                fv = round(((w - pw) / (T - pT)) ** 0.5, 4)
+            else:
+                note = 'neg'   # the options price this week calmer than no movement at all: quotes, not a figure
+        cv = round((w / T) ** 0.5, 4) if w and T > 0 else None
+        wk.append([str(days[0]), str(end), len(days), round(T * 252, 3), round((T - pT) * 252, 3), fv, cv, src, note,
+                   ivcal(cv, T, end) if cv else None])
+        if w is not None:
+            pw, pT = w, T
+    out['aqa_wk'] = wk
+    out['aqa_wk_from'] = 'now' if intraday else None
     return out
 
 
