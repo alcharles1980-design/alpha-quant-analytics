@@ -1929,7 +1929,15 @@ sorting is unchanged and still explained).
 - Stored 9 Dec after the restatement = the local v3 run on 291 of 292 names (DRAM: Alpaca revised its bars between the pulls, same cycles
   and best, as in v775).
 - `beta_live.py` on 5 names for the bot day in progress: runs, notes as expected.
-- Build at the live origin: `btnote.js` 13 of 13 at 1280 px, `xp.js` 390 px 28 of 28, `btunit.js` 35, `pounit.js` 37.
+- Build at the live origin: `btnote.js` 13 of 13 at 1280 px, `xp.js` 390 px 28 of 28, `btunit.js` 35, `pounit.js` 37, `btpage.js` 23
+  of 23 (2,336 cells) after the restatement; `reg.js 1280` against deployed v776 on the same data: 39,446 cells identical, the 2,894
+  different are the Beta / Optimal profit taker hovers (the new settings text) and 4 live whole-day cells that moved a minute.
+- All 25 days: 7,300 page-name rows, 7,289 with a top range in the note, 11 error rows (no bars), 1 with the first-price fallback;
+  `beta_meta.version` = beta v3.
+- **Live**, deployed v777 (live `version.json` hash `6c3fcdee914c` = the tested build): `btnote.js` 390 px 11 of 11, `btpage.js live`
+  23 of 23 (2,336 cells).
+- Left: scratch table `public._beta_v2_snap` (the v2 rows, 7,650, anon / authenticated revoked) for the before / after; the connector
+  cancelled its `drop table`: drop it by hand.
 
 FULL SWEEP: app_v776 → app_v777, banner v777, package.json 7.7.7 + lock (both copies), build clean, preflight 0 failures 0 warnings;
 the stock-selection-page skill updated in the same pass (§4 step 10).
