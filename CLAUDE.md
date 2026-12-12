@@ -1915,6 +1915,8 @@ lower down below the data section."
 explained; folded by default, opens with the text, folds again; the chooser opens under the view box; no sideways scroll); live v783
 fails it (the control). Screenshots at 390 px read cleanly.
 
+- **Live**, deployed v784 (main `72c8dcd`, live 00:38 ET; `version.json` hash `1da316b9957f` = the tested build): `how.js` 12 of 12 at 390 px and 12 of 12 at 1280 px.
+
 FULL SWEEP: app_v783 → app_v784, banner v784, package.json 7.8.4 + lock (both copies), build clean, preflight 0 failures 0 warnings;
 the stock-selection-page skill updated.
 
