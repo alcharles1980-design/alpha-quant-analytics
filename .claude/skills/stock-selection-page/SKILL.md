@@ -53,7 +53,7 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v787 and the OPS entries (10 Dec 2026: the cycles failure check; the database load cuts), §5 (failure modes; §5.9 "Nasdaq 23/5", late-reported off-exchange prints and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v788 and the OPS entries (10 Dec 2026: the cycles failure check; the database load cuts), §5 (failure modes; §5.9 "Nasdaq 23/5", late-reported off-exchange prints and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 

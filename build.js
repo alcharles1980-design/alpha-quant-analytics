@@ -35,7 +35,7 @@ const appJs = '/* Alpha Quant Analytics, ' + srcFile + ' */\nwindow.__aqaMain=fu
 try { new Function(appJs); } catch (e) { console.error('SYNTAX ERROR (wrapped app):', e.message); process.exit(1); }
 const hash = crypto.createHash('sha256').update(appJs).digest('hex').slice(0, 12);
 const appName = 'app.' + hash + '.js';
-const banner = 'var BUILD_TS="v787 | Built: ' + buildTS + '";var AQA_BUILD="' + hash + '";';
+const banner = 'var BUILD_TS="v788 | Built: ' + buildTS + '";var AQA_BUILD="' + hash + '";';
 
 const html = `<!DOCTYPE html>
 <html lang="en">
@@ -90,7 +90,12 @@ var rs=document.createElement("script");rs.src="https://cdn.jsdelivr.net/npm/rec
 rs.onload=function(){if(rechartsReady()){aqaRec=true;go();return;}loadFallback();};
 rs.onerror=function(){loadFallback();};
 function loadFallback(){var s2=document.createElement("script");s2.src="https://unpkg.com/recharts@2.7.3/umd/Recharts.js";s2.crossOrigin="anonymous";s2.onload=function(){aqaRec=true;go();};s2.onerror=function(){aqaRec=true;go();};document.head.appendChild(s2);}
-document.head.appendChild(rs);
+// v788: prop-types (the <head> tag) sometimes fails to download from jsdelivr; then both Recharts copies throw while
+// evaluating and the app boots with no charts. If PropTypes is missing, load it from unpkg first; if that fails too, go on.
+function aqaRecharts(){document.head.appendChild(rs);}
+if(typeof PropTypes!=="undefined")aqaRecharts();
+else{var pt=document.createElement("script");pt.src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js";pt.crossOrigin="anonymous";
+  pt.onload=aqaRecharts;pt.onerror=aqaRecharts;document.head.appendChild(pt);}
 // the app file, tried once more 1.5 s after a failed load
 function aqaLoad(n){var s=document.createElement("script");s.src="/assets/${appName}"+(n?"?r="+n:"");
   s.onload=function(){if(typeof window.__aqaMain==="function"){aqaApp=true;go();}else if(!n)aqaLoad(1);else aqaFail("The app did not start. Reload the page.");};
