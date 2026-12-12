@@ -17448,7 +17448,7 @@ var SS_XP_INTRO=[
   ['Times','Every time is New York time (ET). A session runs from 4 am to 8 pm (pre-market, regular hours 9:30 am to 4 pm, after-hours) and counts as finished at 8 pm. Since Mon 7 Dec 2026 Nasdaq trades 23 hours, and the columns that say so also count the night from 9 pm the evening before.'],
   ['Which day','Last session is the latest session. In the volume, price and return columns it is live while it trades; in the columns that need a finished day (whole-day, close → high, overlap, efficiency, Beta) it is the last finished one, so yesterday during the day. Previous day is the session before it. Windows such as 20 days count finished sessions, so during the day they end yesterday. Each dated column has its day and date under the header, which settles which day it is.'],
   ['Prices','As traded: adjusted for splits and spin-offs, not for dividends. Columns measured from Last (the latest trade) move with the price.'],
-  ['Live and stored','Last, the quotes and every column measured from Last refresh every 30 seconds. The rest comes from jobs that run each night or during the day; the lines above the table say how fresh each source is, and a stale source turns amber or red there.'],
+  ['Live and stored','Last, the quotes and every column measured from Last refresh every 30 seconds. The rest comes from jobs that run each night or during the day; the lines under the table say how fresh each source is, and a stale source turns amber or red there.'],
   ['Reading a cell','Hover over a cell for its figures, its dates and, when it is blank, why. Click a header to sort, a group heading to fold or open the group; columns not in the view can be added under Columns, and views saved there.'],
   ['Colours','Green and red: above and below (a price against an average, a gain against a loss). Gold: unusual, such as a relative figure of 1.50x or more, or an earnings date within a week. On Overlap and Efficiency, red and blue mark the choppiest and the cleanest tenth of the names on the page. Grey: a figure to read with care (old data, a short history, or on Overlap, Efficiency and Chop % a name whose day spans only a cent or two); the hover says why.'],
   ['What it is not','Nothing here is a forecast or advice. The figures describe what has traded, what the options market prices and what analysts say; the few tested findings are named where they apply.']
@@ -18212,7 +18212,7 @@ var SsHowBox=React.memo(function(p){
       The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn,
       $1bn–5bn, $500m–1bn), or All, with the columns you choose. <b>Other</b> holds names you add that are not on the lists, worked out the
       same way; <b>★ Shortlist</b> your picks from anywhere. Pick columns, put them in order and rename their headers under
-      <b> Columns</b> (in the view box under the table); save the set as a view. Prices refresh every 30 s, and the Live line above the table
+      <b> Columns</b> (in the view box under the table); save the set as a view. Prices refresh every 30 s, and the Live line under the table
       says how fresh they are. Every other source is checked every 10 minutes and read again by itself when a newer copy is stored; the
       data-health line lists each one with its date.
     </div>}
@@ -19302,11 +19302,8 @@ function StockSelectionPage(p){
         {'Kept in the database, so every device shows the same names. Prices and every column built on the daily bars appear at once; the stored figures (whole-day ranges and the usual day, Yahoo and TipRanks analysts, earnings dates, share counts) are filled in by the jobs within about an hour of adding a name, then nightly or daily with the rest. Regime labels come from the research lab, which labels its own ADV lists only ($250m and up), so a smaller name has none.'}</div>
     </div>}
 
-    <SsLiveLine live={live} st={liveSt} cal={cal} cs={calS} keys={!!(p.alpKey&&p.alpSecret)} n={tickers.length}/>
-    <SsHealthLine rows={healthRows} err={fresh&&fresh.err} ok={!!(fresh&&fresh.rows)} at={fresh&&fresh.at}/>
     <div data-testid="ss-summary" style={{fontSize:10,fontFamily:F,color:C.txt,marginBottom:6,lineHeight:1.5}}>
       <b style={{color:C.txtBright}}>{ownKey?SS_OWN[ownKey].title:(listO===5?'All lists':(SS_LISTS[listO-1]||{}).label+' band')}</b>{sumLine?' · '+sumLine:''}</div>
-    {statusLines.map(function(sl,i){return <div key={i} style={{fontSize:9,fontFamily:F,color:/could not|failed/.test(sl)?C.red:C.txtDim,marginBottom:3}}>{sl}</div>;})}
 
     {lists&&work&&<div style={{overflowX:'auto',overflowY:'auto',maxHeight:'72vh',border:'1px solid '+C.border+'55',borderRadius:6}}>
       <table data-testid="ss-table" style={{borderCollapse:'collapse',fontFamily:F,fontSize:9.5}}>
@@ -19348,6 +19345,12 @@ function StockSelectionPage(p){
     {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{!rowsSt?'Working out the table…':(q?'No name on this list matches “'+q+'”.':(ownKey?'No names yet: add tickers above.':'No names.'))}</div>}
 
 
+    {/* v787: the Live line, the data-health line and the failure lines sit under the table, above the view box (Albert: too distracting at the top) */}
+    <div data-testid="ss-health-block" style={{marginTop:10}}>
+      <SsLiveLine live={live} st={liveSt} cal={cal} cs={calS} keys={!!(p.alpKey&&p.alpSecret)} n={tickers.length}/>
+      <SsHealthLine rows={healthRows} err={fresh&&fresh.err} ok={!!(fresh&&fresh.rows)} at={fresh&&fresh.at}/>
+      {statusLines.map(function(sl,i){return <div key={i} style={{fontSize:9,fontFamily:F,color:/could not|failed/.test(sl)?C.red:C.txtDim,marginBottom:3}}>{sl}</div>;})}
+    </div>
     <div data-testid="ss-views" style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:10,marginBottom:8,padding:'8px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8}}>
       <span style={{fontSize:8,color:C.txtDim,fontFamily:F}}>VIEW</span>
       <select data-testid="ss-view-pick" value={work?work.id:'std'} onChange={function(ev){pickView(ev.target.value);}}

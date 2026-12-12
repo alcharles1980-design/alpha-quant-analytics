@@ -1,7 +1,7 @@
 # How the page works inside
 
 All in `app_vN.jsx` between the header comment `// ===== Stock Selection & Opportunities` and the end of
-`function StockSelectionPage` (lines 16551-19429 of `app_v786.jsx`, 2,879 lines). `scripts/extract_page.mjs` prints the exact range and
+`function StockSelectionPage` (lines 16551-19432 of `app_v787.jsx`, 2,882 lines). `scripts/extract_page.mjs` prints the exact range and
 every outside helper it needs (21 at v775: `C`, `F`, `THEMES`, `CURRENT_THEME`, `SB_URL`, `SB_KEY`, `etIso`, `getETOffset`,
 `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_ETF`, `CX_HR`, `CX_MON`, `CX_WD`, `sbRpcRetry`, and since
 the Nasdaq 23/5 change (v765) `aqaLiveFeed` with its start date `AQA_235_MS`), and with `--out file.jsx` writes the block plus those
@@ -124,6 +124,8 @@ or "Not on a list"); only the new names' daily bars are read. `ops.tracked_fill`
 stored figures within about an hour.
 
 ## Live line and data-health line (v756)
+
+Since v787 both lines, with the red / grey failure lines (`statusLines`), sit in `ss-health-block` under the table and above the view box (`ss-views`); the list summary line (`ss-summary`) stays above the table. `how.js` checks the order.
 
 - **Live line** (`data-testid="ss-live"`, `data-ss-live` = level): green "Live · time · updated N s ago"; amber after a failed pull
   (what failed, next try); red after 2 min of failures or no fresh trade (`SS_STALL_MS`); grey when the market is closed. Judged on the

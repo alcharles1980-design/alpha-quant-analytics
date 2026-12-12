@@ -1,4 +1,4 @@
-// v784: layout. The intro text is gone from the top and sits folded in "How this list is made" at the foot; the view box and the
+// v784 / v787: layout. v787: the Live line, data health and failure lines sit under the table, above the view box. The intro text is gone from the top and sits folded in "How this list is made" at the foot; the view box and the
 // column chooser sit below the table. Usage: node how.js [dist] [390|1280]. Live v783 is the control. All writes blocked.
 const { URL, serveDist, chromium } = require('./lib');
 const USE_DIST = process.argv.includes('dist'), W = +(process.argv.find(a => /^\d+$/.test(a)) || 390);
@@ -23,6 +23,9 @@ let fails = 0, n = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log
   ok(!/each tab one band/.test(topTxt), 'intro text gone from the top');
   ok(vw > tbl, `view box (${vw}) below the table (${tbl})`);
   ok(listsY < tbl, 'tabs still above the table');
+  const live = await y('[data-testid="ss-live"]'), hl = await y('[data-testid="ss-health"]'), sm = await y('[data-testid="ss-summary"]');
+  ok(live > tbl && hl > live && hl < vw, `v787: Live line (${live}) and data health (${hl}) under the table (${tbl}), above the view box (${vw})`);
+  ok(sm < tbl, 'v787: the list summary line stays above the table');
   const bodyTxt = await page.evaluate(() => document.body.innerText);
   ok(!/Lists: snapshot|Daily bars: Alpaca, prices as traded|Overlap and efficiency: the research lab/.test(bodyTxt), 'v785: the source notes at the foot are gone');
   ok(foot && foot > vw && foot < xp, `"How this list is made" (${foot}) after the view box and before Every column explained (${xp})`);
