@@ -8369,7 +8369,7 @@ simulator changes only when the user asks).
 
 ## 10. Known open items
 
-> **OPEN (Dec 12 2026, v786) — the 52-week cycles report's older weeks still hold stray prints.** Before Nasdaq 23/5 every session's
+> **DECIDED (Dec 12 2026, v786; Albert: "No need") — the 52-week cycles report's older weeks keep their stray prints; do not offer the back-fill again unasked.** Before Nasdaq 23/5 every session's
 > pre-market opened with the night's off-exchange trades reported at 04:00-04:08 ET at overnight prices, and `cycles/strays.py` cleans
 > only files from `CLEAN_FROM` (22 Oct 2026). Beta's pre-market cycles fell 40-45% on cleaned pre-23/5 days (24 Nov 1,032 → 583, 4 Dec
 > 949 → 572), so the 52-week figures before 22 Oct overstate pre-market cycles. Fix: move `CLEAN_FROM` back in steps (~2-3.5 min a
