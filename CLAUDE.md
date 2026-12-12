@@ -1947,7 +1947,19 @@ rest of the night (after 21:05) had no far-off prints.
 wdmarks 26/26, unit 62/62, how.js on the build 13/13; Beta end to end with the hook on 10 Dec equals the census figures (NVDA 4, TQQQ 23,
 SOXL 106, MUU 92).
 
-**Restated:** RESTATE_PLACEHOLDER
+**Restated:** Beta return and Optimal profit taker for all 27 stored bot days (4 Nov-11 Dec, 292 names; `cycles.yml` mode
+beta in three runs, 10 + 10 + 7 days, each cleaning the sessions it needed and saving the bar store). Strays rule 2 (commit 04abbad) after
+the first run: rule 1 dropped a few Blue Ocean bars it could not judge (no copy on the tape) and bars with no priced tape print; rule 2
+never checks Blue Ocean bars and keeps such bars, and files cleaned under rule 1 are pulled again (`clean_reset_if_stale`); the run under
+rule 1 was re-done. Stored after (page names, cycles a day): 30 Nov 1,430, 1 Dec 2,130, 2 Dec 1,663, 3 Dec 2,281, 4 Dec 1,954, 7 Dec
+1,666, 8 Dec 1,375, 9 Dec 2,713, 10 Dec 1,537, 11 Dec 2,012; NVDA 10 Dec 4 cycles 0.61%, TQQQ 23 2.32%, SOXL 106 7.77%, MUU 94 6.12% (=
+the local check). The whole-day ranges for 260 sessions (2025-12-01 to 2026-12-11; `wholeday.yml` in 4 runs of ~68 sessions; the 9
+oldest stored sessions lie outside the job's 260 and were left), then `ops.wholeday_usual_refresh()` (341 names). The day / 5- / 22-session
+cycles reports for 20 Nov-10 Dec (`cycles.yml` mode backfill, run 48967120439, 77 min including the cleaning of 22 Oct-3 Nov): 14 of each kind republished; 11 Dec is
+re-ranked by the Saturday full run (13:11 UTC). Live page after: `btpage.js live` 22/22 (2,336 cells = the stored rows), `how.js live` 13/13. **Not
+cleaned:** minute files before 22 Oct, so the 52-week report's older weeks still carry the 04:00 batch in their pre-market (§10).
+The cancelled rule-1 run (pipeline_status 1833) was marked stopped by `ops.freshness_check`; `ops.cycles_failure_check` counted the
+next Beta run as its re-run ("recovered"), so Albert got a failure push and a recovered push.
 
 FULL SWEEP: app_v785 → app_v786, banner v786, package.json 7.8.6 + lock (both copies), build clean, preflight 0 failures 0 warnings.
 
@@ -8356,6 +8368,13 @@ simulator changes only when the user asks).
 ---
 
 ## 10. Known open items
+
+> **OPEN (Dec 12 2026, v786) — the 52-week cycles report's older weeks still hold stray prints.** Before Nasdaq 23/5 every session's
+> pre-market opened with the night's off-exchange trades reported at 04:00-04:08 ET at overnight prices, and `cycles/strays.py` cleans
+> only files from `CLEAN_FROM` (22 Oct 2026). Beta's pre-market cycles fell 40-45% on cleaned pre-23/5 days (24 Nov 1,032 → 583, 4 Dec
+> 949 → 572), so the 52-week figures before 22 Oct overstate pre-market cycles. Fix: move `CLEAN_FROM` back in steps (~2-3.5 min a
+> session on GitHub, ~250 sessions = 10-14 h in all, a few runs of ~40 sessions inside the 180-minute limit; free), then the Saturday run
+> rebuilds the report. Needs Albert's go-ahead.
 
 > **OPEN (Dec 8 2026) — Nasdaq 23/5 follow-ups** (v765 and v766 entries, §5.9). Done: the whole day with the night session (v766), the cycles
 > kit's nights (Blue Ocean 8-9 pm + the tape, 7 Dec re-ranked), the server jobs' Polygon intraday reads (4 am-8 pm, commit `84c1093`). Open: (4) **pace curves**: `pace_fetch` / `rebuild_pace_curve` still hard-code EDT; rebuild pre-market and overnight after ~5 sessions,
