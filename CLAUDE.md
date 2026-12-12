@@ -1911,6 +1911,8 @@ popage, own) are dropped; `how.js` gains a check that the notes are gone.
 **Verified** (build at the live origin, real data, writes blocked 0, page errors 0): `how.js` 13 of 13 at 390 and 1280 px; live v784
 fails the new check (the control). preflight 0 failures 0 warnings.
 
+- **Live**, deployed v785 (main `bb00e68`, live 01:11 ET; `version.json` hash `49ba57e3cec7` = the tested build): `how.js` 13 of 13 at 390 px and 13 of 13 at 1280 px.
+
 FULL SWEEP: app_v784 → app_v785, banner v785, package.json 7.8.5 + lock (both copies), build clean, preflight clean; the
 stock-selection-page skill updated.
 
