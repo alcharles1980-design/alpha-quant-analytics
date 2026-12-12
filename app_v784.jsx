@@ -18186,6 +18186,24 @@ var SsTr=React.memo(function(p){var r0=p.r0;return <tr data-ss-row={r0.ticker}>
 // re-draw the table. p.onKeys = the view's columns as key\u0001renamed header joined by |, so the memo holds while the view is unchanged.
 function ssXpSq(open){return {display:'inline-flex',alignItems:'center',justifyContent:'center',width:16,height:16,minWidth:16,borderRadius:3,
   border:'1px solid '+C.gold,color:C.gold,background:C.gold+'1f',fontSize:13,fontWeight:700,lineHeight:1,marginRight:7,boxSizing:'border-box'};}
+// v784: the page's introduction, folded at the foot of the page (Albert, 12 Dec 2026: "how this list is made")
+var SsHowBox=React.memo(function(p){
+  var so=useState(false),open=so[0],setOpen=so[1];
+  return <div data-testid="ss-how" style={{marginTop:10,border:'1px solid '+C.border,borderRadius:8,background:C.bgCard}}>
+    <div data-testid="ss-how-btn" onClick={function(){setOpen(!open);}} style={{cursor:'pointer',display:'flex',alignItems:'flex-start',padding:'9px 10px',fontFamily:F}}>
+      <span data-ss-how-sign={open?'-':'+'} style={ssXpSq(open)}>{open?'−':'+'}</span>
+      <span style={{fontSize:11,lineHeight:1.35}}><b style={{color:C.gold}}>How this list is made</b>
+        <span style={{color:C.txtDim,fontSize:9.5}}>{' · the four lists, the tabs, your own names, views and how fresh the data is'}</span></span></div>
+    {open&&<div data-testid="ss-how-text" style={{padding:'0 10px 10px 34px',fontFamily:F,fontSize:10,lineHeight:1.6,color:C.txt,maxWidth:980}}>
+      The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn,
+      $1bn–5bn, $500m–1bn), or All, with the columns you choose. <b>Other</b> holds names you add that are not on the lists, worked out the
+      same way; <b>★ Shortlist</b> your picks from anywhere. Pick columns, put them in order and rename their headers under
+      <b> Columns</b> (in the view box under the table); save the set as a view. Prices refresh every 30 s, and the Live line above the table
+      says how fresh they are. Every other source is checked every 10 minutes and read again by itself when a newer copy is stored; the
+      data-health line lists each one with its date.
+    </div>}
+  </div>;
+});
 var SsXpBox=React.memo(function(p){
   var so=useState(false),open=so[0],setOpen=so[1];
   var sg=useState({}),og=sg[0],setOg=sg[1];                    // {group: open}
@@ -19233,86 +19251,6 @@ function StockSelectionPage(p){
       <button onClick={p.onBack} style={{background:'transparent',border:'1px solid '+C.border,color:C.txtDim,borderRadius:5,padding:'4px 11px',cursor:'pointer',fontFamily:F,fontSize:9}}>{'‹ Back'}</button>
       <div style={{color:C.gold,fontSize:14,fontFamily:F,fontWeight:700,letterSpacing:1}}>Stock Selection &amp; Opportunities</div>
     </div>
-    <div style={{color:C.txtDim,fontSize:10,fontFamily:F,marginBottom:8,lineHeight:1.6,maxWidth:980}}>
-      The four ADV segmented lists, each tab one band of 20-day average daily $ volume ($10bn+, $5bn–10bn,
-      $1bn–5bn, $500m–1bn), or All, with the columns you choose. <b>Other</b> holds names you add that are not on the lists, worked out the
-      same way; <b>★ Shortlist</b> your picks from anywhere. Pick columns, put them in order and rename their headers under
-      <b> Columns</b>; save the set as a view. Prices refresh every 30 s, and the Live line above the table says how fresh they are. Every
-      other source is checked every 10 minutes and read again by itself when a newer copy is stored; the data-health line lists each one
-      with its date.
-    </div>
-
-    <div data-testid="ss-views" style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:8,padding:'8px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8}}>
-      <span style={{fontSize:8,color:C.txtDim,fontFamily:F}}>VIEW</span>
-      <select data-testid="ss-view-pick" value={work?work.id:'std'} onChange={function(ev){pickView(ev.target.value);}}
-        style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'4px 6px',fontSize:10,fontFamily:F,maxWidth:200}}>
-        <option value="std">Standard (built in)</option>
-        {(views||[]).map(function(v){return <option key={v.id} value={v.id}>{v.name}</option>;})}
-      </select>
-      {dirty&&<span style={{fontSize:9,color:C.gold,fontFamily:F}}>unsaved changes</span>}
-      <div data-testid="ss-cols-btn" style={Object.assign({},btn,showCols?{color:C.accent,borderColor:C.accent+'66'}:{})} onClick={function(){setShowCols(!showCols);}}>{showCols?'▾ Columns':'▸ Columns'}</div>
-      {work&&!work.builtin&&dirty&&<div data-testid="ss-save" style={Object.assign({},btn,{color:C.accent})} onClick={function(){putView(work);}}>Save</div>}
-      <div data-testid="ss-saveas" style={btn} onClick={function(){setNameBox({mode:'new',text:work&&!work.builtin?work.name+' copy':'My view'});setConfirmDel(false);}}>Save as new</div>
-      {work&&!work.builtin&&<div data-testid="ss-rename" style={btn} onClick={function(){setNameBox({mode:'rename',text:work.name});setConfirmDel(false);}}>Rename</div>}
-      {work&&!work.builtin&&!confirmDel&&<div data-testid="ss-del" style={btn} onClick={function(){setConfirmDel(true);setNameBox(null);}}>Delete</div>}
-      {confirmDel&&<span style={{fontSize:9.5,fontFamily:F,color:C.red}}>{'Delete “'+work.name+'”? '}
-        <span data-testid="ss-del-yes" style={Object.assign({},btn,{color:C.red,borderColor:C.red+'66'})} onClick={delView}>Delete</span>{' '}
-        <span style={btn} onClick={function(){setConfirmDel(false);}}>Keep</span></span>}
-      {dirty&&<div style={btn} onClick={function(){pickView(work.builtin?'std':work.id);}}>Undo changes</div>}
-      {nameBox&&<span style={{display:'inline-flex',gap:6,alignItems:'center'}}>
-        <input data-testid="ss-name" autoFocus value={nameBox.text} maxLength={60} onChange={function(ev){setNameBox({mode:nameBox.mode,text:ev.target.value});}}
-          style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'4px 7px',fontSize:10,fontFamily:F,width:150}}/>
-        <span data-testid="ss-name-ok" style={Object.assign({},btn,{color:C.accent})} onClick={function(){var nm=nameBox.text.trim();if(!nm)return;
-          var v=nameBox.mode==='new'?{id:ssUuid(),name:nm,cols:work.cols,sort:work.sort||null}:Object.assign({},work,{name:nm});
-          if(nameBox.mode==='rename'&&saved&&!dirty){v=Object.assign({},saved,{name:nm});}
-          setNameBox(null);putView(v);}}>OK</span>
-        <span style={btn} onClick={function(){setNameBox(null);}}>Cancel</span></span>}
-      {viewMsg&&<span data-testid="ss-view-msg" style={{fontSize:9,fontFamily:F,color:/only|did not/.test(viewMsg)?C.gold:C.txtDim}}>{viewMsg}</span>}
-      {viewsLocal&&!viewMsg&&<span style={{fontSize:9,fontFamily:F,color:C.gold}}>views are kept on this device until the database answers</span>}
-    </div>
-
-    {showCols&&work&&<div data-testid="ss-chooser" style={{marginBottom:10,padding:'9px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8,fontFamily:F}}>
-      <div style={{display:'flex',flexWrap:'wrap',gap:14}}>
-        <div style={{flex:'1 1 300px',minWidth:260}}>
-          <div style={{fontSize:9,color:C.gold,fontWeight:700,marginBottom:5}}>{'SHOWN, IN ORDER ('+cols.length+')'}<span style={{color:C.txtDim,fontWeight:400}}>{' · # and Stock always come first'}</span></div>
-          <div style={{fontSize:8.5,color:C.txtDim,marginBottom:6,lineHeight:1.45}}>{'Gold rows are segments: ⤒ ▲ ▼ ⤓ move the whole segment (to the top, up, down, to the bottom). The small arrows move one column. Save the view to keep the order.'}</div>
-          {ssSegs(cols).map(function(sg,si,SG){var sbtn=function(lbl,on,j,tt,tid){return <span data-testid={tid} title={tt} style={Object.assign({},btn,{padding:'3px 8px',color:C.gold,borderColor:C.gold+'66',opacity:on?1:0.3})}
-              onClick={function(){if(on)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});w.cols=ssMoveSeg(a,si,j);});}}>{lbl}</span>;};
-            var head=sg.a.length>1||!!sg.id;
-            return <div key={'sg'+si+'_'+sg.a[0].k} data-ss-seg={sg.id||sg.a[0].k} style={head?{border:'1px solid '+C.gold+'44',borderRadius:6,padding:'5px 5px 1px',marginBottom:6}:{}}>
-            {head&&<div data-ss-seghead={sg.id||sg.a[0].k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:5,flexWrap:'wrap'}}>
-              {sbtn('⤒',si>0,0,'Move the whole '+sg.h+' segment to the top','ss-segtop-'+si)}
-              {sbtn('▲',si>0,si-1,'Move the whole '+sg.h+' segment up one','ss-segup-'+si)}
-              {sbtn('▼',si<SG.length-1,si+1,'Move the whole '+sg.h+' segment down one','ss-segdn-'+si)}
-              {sbtn('⤓',si<SG.length-1,SG.length-1,'Move the whole '+sg.h+' segment to the bottom','ss-segbot-'+si)}
-              <span style={{fontSize:9.5,color:C.gold,fontWeight:700,marginLeft:2}}>{sg.h.toUpperCase()}</span>
-              <span style={{fontSize:8.5,color:C.txtDim}}>{sg.a.length+(sg.a.length===1?' column':' columns')+' · segment '+(si+1)+' of '+SG.length}</span></div>}
-          {sg.a.map(function(c,cj){var ci=sg.i0+cj;return <div key={c.k} data-cx-col={c.k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:4}}>
-            <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===0?0.3:1})} onClick={function(){if(ci>0)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci-1];a[ci-1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▲'}</span>
-            <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===cols.length-1?0.3:1})} onClick={function(){if(ci<cols.length-1)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci+1];a[ci+1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▼'}</span>
-            <input data-testid={'ss-hdr-'+c.k} value={c.h||''} placeholder={SS_BYK[c.k].h} maxLength={60} onChange={function(ev){var val=ev.target.value;editCols(function(w){w.cols.forEach(function(x){if(x.k===c.k){if(val)x.h=val;else delete x.h;}});});}}
-              title={SS_BYK[c.k].d} style={{flex:1,minWidth:0,background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:4,padding:'3px 6px',fontSize:10,fontFamily:F}}/>
-            <span data-testid={'ss-rm-'+c.k} style={Object.assign({},btn,{padding:'2px 7px',color:C.red})} onClick={function(){editCols(function(w){w.cols=w.cols.filter(function(x){return x.k!==c.k;});if(w.sort&&w.sort.k===c.k)w.sort=null;});}}>{'✕'}</span>
-          </div>;})}</div>;})}
-          {!cols.length&&<div style={{fontSize:9.5,color:C.txtDim}}>No columns yet: add some from the right.</div>}
-          <div style={{fontSize:8.5,color:C.txtDim,marginTop:4}}>Type in a box to rename its header; clear it to go back to the default name.</div>
-        </div>
-        <div style={{flex:'2 1 340px',minWidth:260}}>
-          <div style={{fontSize:9,color:C.gold,fontWeight:700,marginBottom:5}}>ADD A COLUMN</div>
-          {SS_GROUPS.map(function(g){var items=SS_COLS.filter(function(c){return c.g===g&&!cols.some(function(x){return x.k===c.k;});});
-            if(!items.length)return null;
-            return <div key={g} style={{marginBottom:7}}>
-              <div style={{fontSize:8.5,color:C.txtDim,fontWeight:700,marginBottom:3,textTransform:'uppercase',letterSpacing:0.5}}>{g}</div>
-              {items.map(function(c){return <div key={c.k} data-testid={'ss-add-'+c.k} onClick={function(){editCols(function(w){w.cols=ssAddAt(w.cols.filter(function(x){return SS_BYK[x.k];}),c.k);});}}
-                style={{cursor:'pointer',display:'flex',gap:6,alignItems:'baseline',padding:'3px 2px',borderBottom:'1px solid '+C.border+'33'}}>
-                <span style={{color:C.accent,fontWeight:700,fontSize:11}}>+</span>
-                <span style={{fontSize:10,color:C.txtBright,whiteSpace:'nowrap'}}>{c.h}</span>
-                <span style={{fontSize:8.5,color:C.txtDim,lineHeight:1.35}}>{c.d}</span></div>;})}
-            </div>;})}
-        </div>
-      </div>
-    </div>}
-
     <div style={{display:'flex',gap:7,flexWrap:'wrap',alignItems:'center',marginBottom:6}}>
       {SS_LISTS.map(function(L0){var on=L0.o===listO;return <div key={L0.o} data-testid={'ss-list-'+L0.o} style={pill(on)}
         onClick={function(){if(!on){setListO(L0.o);ssLs('ss_list',L0.o);}}}>{L0.label+(counts[L0.o]?' ('+counts[L0.o]+')':'')}</div>;})}
@@ -19395,6 +19333,78 @@ function StockSelectionPage(p){
       </table></div>}
     {lists&&!view.length&&<div style={{fontSize:10,fontFamily:F,color:C.txtDim,padding:8}}>{!rowsSt?'Working out the table…':(q?'No name on this list matches “'+q+'”.':(ownKey?'No names yet: add tickers above.':'No names.'))}</div>}
 
+
+    <div data-testid="ss-views" style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:10,marginBottom:8,padding:'8px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8}}>
+      <span style={{fontSize:8,color:C.txtDim,fontFamily:F}}>VIEW</span>
+      <select data-testid="ss-view-pick" value={work?work.id:'std'} onChange={function(ev){pickView(ev.target.value);}}
+        style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'4px 6px',fontSize:10,fontFamily:F,maxWidth:200}}>
+        <option value="std">Standard (built in)</option>
+        {(views||[]).map(function(v){return <option key={v.id} value={v.id}>{v.name}</option>;})}
+      </select>
+      {dirty&&<span style={{fontSize:9,color:C.gold,fontFamily:F}}>unsaved changes</span>}
+      <div data-testid="ss-cols-btn" style={Object.assign({},btn,showCols?{color:C.accent,borderColor:C.accent+'66'}:{})} onClick={function(){setShowCols(!showCols);}}>{showCols?'▾ Columns':'▸ Columns'}</div>
+      {work&&!work.builtin&&dirty&&<div data-testid="ss-save" style={Object.assign({},btn,{color:C.accent})} onClick={function(){putView(work);}}>Save</div>}
+      <div data-testid="ss-saveas" style={btn} onClick={function(){setNameBox({mode:'new',text:work&&!work.builtin?work.name+' copy':'My view'});setConfirmDel(false);}}>Save as new</div>
+      {work&&!work.builtin&&<div data-testid="ss-rename" style={btn} onClick={function(){setNameBox({mode:'rename',text:work.name});setConfirmDel(false);}}>Rename</div>}
+      {work&&!work.builtin&&!confirmDel&&<div data-testid="ss-del" style={btn} onClick={function(){setConfirmDel(true);setNameBox(null);}}>Delete</div>}
+      {confirmDel&&<span style={{fontSize:9.5,fontFamily:F,color:C.red}}>{'Delete “'+work.name+'”? '}
+        <span data-testid="ss-del-yes" style={Object.assign({},btn,{color:C.red,borderColor:C.red+'66'})} onClick={delView}>Delete</span>{' '}
+        <span style={btn} onClick={function(){setConfirmDel(false);}}>Keep</span></span>}
+      {dirty&&<div style={btn} onClick={function(){pickView(work.builtin?'std':work.id);}}>Undo changes</div>}
+      {nameBox&&<span style={{display:'inline-flex',gap:6,alignItems:'center'}}>
+        <input data-testid="ss-name" autoFocus value={nameBox.text} maxLength={60} onChange={function(ev){setNameBox({mode:nameBox.mode,text:ev.target.value});}}
+          style={{background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:5,padding:'4px 7px',fontSize:10,fontFamily:F,width:150}}/>
+        <span data-testid="ss-name-ok" style={Object.assign({},btn,{color:C.accent})} onClick={function(){var nm=nameBox.text.trim();if(!nm)return;
+          var v=nameBox.mode==='new'?{id:ssUuid(),name:nm,cols:work.cols,sort:work.sort||null}:Object.assign({},work,{name:nm});
+          if(nameBox.mode==='rename'&&saved&&!dirty){v=Object.assign({},saved,{name:nm});}
+          setNameBox(null);putView(v);}}>OK</span>
+        <span style={btn} onClick={function(){setNameBox(null);}}>Cancel</span></span>}
+      {viewMsg&&<span data-testid="ss-view-msg" style={{fontSize:9,fontFamily:F,color:/only|did not/.test(viewMsg)?C.gold:C.txtDim}}>{viewMsg}</span>}
+      {viewsLocal&&!viewMsg&&<span style={{fontSize:9,fontFamily:F,color:C.gold}}>views are kept on this device until the database answers</span>}
+    </div>
+
+    {showCols&&work&&<div data-testid="ss-chooser" style={{marginBottom:10,padding:'9px 10px',background:C.bgCard,border:'1px solid '+C.border,borderRadius:8,fontFamily:F}}>
+      <div style={{display:'flex',flexWrap:'wrap',gap:14}}>
+        <div style={{flex:'1 1 300px',minWidth:260}}>
+          <div style={{fontSize:9,color:C.gold,fontWeight:700,marginBottom:5}}>{'SHOWN, IN ORDER ('+cols.length+')'}<span style={{color:C.txtDim,fontWeight:400}}>{' · # and Stock always come first'}</span></div>
+          <div style={{fontSize:8.5,color:C.txtDim,marginBottom:6,lineHeight:1.45}}>{'Gold rows are segments: ⤒ ▲ ▼ ⤓ move the whole segment (to the top, up, down, to the bottom). The small arrows move one column. Save the view to keep the order.'}</div>
+          {ssSegs(cols).map(function(sg,si,SG){var sbtn=function(lbl,on,j,tt,tid){return <span data-testid={tid} title={tt} style={Object.assign({},btn,{padding:'3px 8px',color:C.gold,borderColor:C.gold+'66',opacity:on?1:0.3})}
+              onClick={function(){if(on)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});w.cols=ssMoveSeg(a,si,j);});}}>{lbl}</span>;};
+            var head=sg.a.length>1||!!sg.id;
+            return <div key={'sg'+si+'_'+sg.a[0].k} data-ss-seg={sg.id||sg.a[0].k} style={head?{border:'1px solid '+C.gold+'44',borderRadius:6,padding:'5px 5px 1px',marginBottom:6}:{}}>
+            {head&&<div data-ss-seghead={sg.id||sg.a[0].k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:5,flexWrap:'wrap'}}>
+              {sbtn('⤒',si>0,0,'Move the whole '+sg.h+' segment to the top','ss-segtop-'+si)}
+              {sbtn('▲',si>0,si-1,'Move the whole '+sg.h+' segment up one','ss-segup-'+si)}
+              {sbtn('▼',si<SG.length-1,si+1,'Move the whole '+sg.h+' segment down one','ss-segdn-'+si)}
+              {sbtn('⤓',si<SG.length-1,SG.length-1,'Move the whole '+sg.h+' segment to the bottom','ss-segbot-'+si)}
+              <span style={{fontSize:9.5,color:C.gold,fontWeight:700,marginLeft:2}}>{sg.h.toUpperCase()}</span>
+              <span style={{fontSize:8.5,color:C.txtDim}}>{sg.a.length+(sg.a.length===1?' column':' columns')+' · segment '+(si+1)+' of '+SG.length}</span></div>}
+          {sg.a.map(function(c,cj){var ci=sg.i0+cj;return <div key={c.k} data-cx-col={c.k} style={{display:'flex',alignItems:'center',gap:4,marginBottom:4}}>
+            <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===0?0.3:1})} onClick={function(){if(ci>0)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci-1];a[ci-1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▲'}</span>
+            <span style={Object.assign({},btn,{padding:'2px 7px',opacity:ci===cols.length-1?0.3:1})} onClick={function(){if(ci<cols.length-1)editCols(function(w){var a=w.cols.filter(function(x){return SS_BYK[x.k];});var t0=a[ci+1];a[ci+1]=a[ci];a[ci]=t0;w.cols=a;});}}>{'▼'}</span>
+            <input data-testid={'ss-hdr-'+c.k} value={c.h||''} placeholder={SS_BYK[c.k].h} maxLength={60} onChange={function(ev){var val=ev.target.value;editCols(function(w){w.cols.forEach(function(x){if(x.k===c.k){if(val)x.h=val;else delete x.h;}});});}}
+              title={SS_BYK[c.k].d} style={{flex:1,minWidth:0,background:C.bg,border:'1px solid '+C.border,color:C.txtBright,borderRadius:4,padding:'3px 6px',fontSize:10,fontFamily:F}}/>
+            <span data-testid={'ss-rm-'+c.k} style={Object.assign({},btn,{padding:'2px 7px',color:C.red})} onClick={function(){editCols(function(w){w.cols=w.cols.filter(function(x){return x.k!==c.k;});if(w.sort&&w.sort.k===c.k)w.sort=null;});}}>{'✕'}</span>
+          </div>;})}</div>;})}
+          {!cols.length&&<div style={{fontSize:9.5,color:C.txtDim}}>No columns yet: add some from the right.</div>}
+          <div style={{fontSize:8.5,color:C.txtDim,marginTop:4}}>Type in a box to rename its header; clear it to go back to the default name.</div>
+        </div>
+        <div style={{flex:'2 1 340px',minWidth:260}}>
+          <div style={{fontSize:9,color:C.gold,fontWeight:700,marginBottom:5}}>ADD A COLUMN</div>
+          {SS_GROUPS.map(function(g){var items=SS_COLS.filter(function(c){return c.g===g&&!cols.some(function(x){return x.k===c.k;});});
+            if(!items.length)return null;
+            return <div key={g} style={{marginBottom:7}}>
+              <div style={{fontSize:8.5,color:C.txtDim,fontWeight:700,marginBottom:3,textTransform:'uppercase',letterSpacing:0.5}}>{g}</div>
+              {items.map(function(c){return <div key={c.k} data-testid={'ss-add-'+c.k} onClick={function(){editCols(function(w){w.cols=ssAddAt(w.cols.filter(function(x){return SS_BYK[x.k];}),c.k);});}}
+                style={{cursor:'pointer',display:'flex',gap:6,alignItems:'baseline',padding:'3px 2px',borderBottom:'1px solid '+C.border+'33'}}>
+                <span style={{color:C.accent,fontWeight:700,fontSize:11}}>+</span>
+                <span style={{fontSize:10,color:C.txtBright,whiteSpace:'nowrap'}}>{c.h}</span>
+                <span style={{fontSize:8.5,color:C.txtDim,lineHeight:1.35}}>{c.d}</span></div>;})}
+            </div>;})}
+        </div>
+      </div>
+    </div>}
+
     <div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:8,lineHeight:1.7}}>
       {lsOld&&<div data-testid="ss-lists-old" style={{color:C.warn,fontWeight:700}}>{'The lists are the '+lsMeta.snap+' snapshot, over a week old: the Saturday rebuild has not published newer ones.'}</div>}
       {'Lists: snapshot '+(lsMeta.snap||'–')+(lsOld?'':', rebuilt every Saturday')+' (20-day average daily $ volume'+(lsMeta.ws&&lsMeta.we?', window '+lsMeta.ws+' to '+lsMeta.we:'')+'); each tab shows one band, so a name appears only in its own (the lists themselves are nested), All shows every name; inverse ETFs and bond funds left out'+((lsMeta.dropped||[]).length?' ('+lsMeta.dropped.join(', ')+' removed here)':'')+'.'}<br/>
@@ -19412,6 +19422,7 @@ function StockSelectionPage(p){
       {'Analysts: '+(anl?((anl.err?'partly unavailable; ':'')+'Yahoo snapshot '+(anl.yFrom?String(anl.yFrom).slice(0,10)+(anl.yTo&&String(anl.yTo).slice(0,10)!==String(anl.yFrom).slice(0,10)?' to '+String(anl.yTo).slice(0,10):''):'–')+'; TipRanks for '+Object.keys(anl.t).filter(function(k){return anl.t[k]&&!anl.t[k].stale;}).length+' names'+(anl.stale?' ('+anl.stale+' older than 14 days left out)':'')):'loading')+'.'}
     </div>
 
+    <SsHowBox theme={CURRENT_THEME}/>
     <SsXpBox onKeys={xpKeys} theme={CURRENT_THEME}/>
   </div>;
 }
