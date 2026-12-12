@@ -96,3 +96,5 @@ ever passed proves nothing (§4a, §5.6a).
   `cycles.yml` mode `beta`, `day` = `D1,D2,...` (dispatch it with `ops.dispatch_workflow`).
 - `im.js [dist]` (v780): the Options implied moves group (nearest expiry, weeks 1-4), every cell recomputed from `gamma_read` and Last, each week re-derived from `aqa_term`; `W=390` phone; `GXREPLY=file` plays a dry run (`python3 gammalab/run.py --dry --out f`, then rows as `[sym, as_of, for_session, err, null, r]`).
 - `how.js [dist] [390|1280]` (v784): the page layout: no introduction at the top, the view box and column chooser below the table, "How this list is made" folded at the foot before Every column explained, opens and folds; no sideways scroll. Live v783 fails it (the control).
+- `noback.js [dist] [390|1280]` (v789): no Back button on Stock Selection or Special Charts & Export, titles shown, no sideways scroll. Live v788 fails it (the control).
+- `ptfallback.js [dist|live]` (v788): prop-types blocked on jsdelivr loads from unpkg and the charts library loads; both blocked, the app still starts. Live v787 fails the jsdelivr case (the control).
