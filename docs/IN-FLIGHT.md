@@ -9,6 +9,25 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 12 2026, 16:45 ET (v778-v789) — handover point
+
+Albert is moving this work to a new chat (12 Dec, 16:43 ET). Everything is committed and live: live `version.json` = v789,
+hash `8b62a2f9b8f2` (= the local build), gap check none, preflight 0 / 0, working tree clean.
+- **v778-v784:** new menu section Most Important Tools; segments move whole (chooser + headings); Options implied moves (nearest
+  expiry + weeks 1-4); Standard order Market cap, Beta, Optimal profit taker, Options implied moves, Price range; audit fixes;
+  intro folded into "How this list is made"; view box under the table.
+- **v785:** source notes at the foot removed. **v786:** stray late TRF prints removed from bars (`cycles/strays.py`,
+  `wholeday.py side()`, `ssWdLive`); all stored Beta / profit taker / whole-day / cycles figures restated.
+- **v787:** Live line, data-health line and failure lines under the table. **v788:** prop-types backup source (unpkg).
+- **v789:** no Back button on Stock Selection or Special Charts & Export.
+- Skill `.claude/skills/stock-selection-page/` brought to v789 in the repo; a `.skill` package was sent to Albert (his saved
+  account copy was v783 until he saves it).
+- **Decided, do not offer again unasked:** no back-fill of stray cleaning before 22 Oct (Albert: "No need", "Let it naturally rebuild").
+
+**Nothing pending.** Next chat: wait for Albert's next request.
+
+---
+
 ## Status: SHIPPED — Dec 10 2026, evening (v774-v777; NVDA switch retired; load cuts; AI Predictor rebuilt) — handover point
 
 Albert is moving this work to a new chat (10 Dec, 21:33 ET). Everything below is committed and live; the repo, the skill and the
