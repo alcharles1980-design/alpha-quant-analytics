@@ -22,11 +22,13 @@ The rule (clean): a bar is checked when its high or low lies more than FLAG beyo
 every bar of 21:00-21:09 ET on a night read from the tape (and of 04:00-04:09 ET before 7 Dec 2026) is checked. A checked bar is rebuilt from its trades with Alpaca's bar rule
 (conditions in EXCL_PX do not set a price); a TRF print (exchange D) is left out when it lies more than TOL outside the range of the
 exchange prints (every exchange but D) from a minute before to a minute after (at least MIN_LIT of them). With fewer exchange prints
-the bar is kept as it is, except at 21:00-21:09 ET, where a TRF print more than NIGHT_TOL outside the range of the name's own bars of
+the bar is kept as it is (also when the tape has no priced print in its minute, and Blue Ocean's own bars are never checked), except
+at 21:00-21:09 ET, where a TRF print more than NIGHT_TOL outside the range of the name's own bars of
 21:10-21:39 is left out. A bar with no print left is dropped. Opens and closes are rebuilt too (a stray can be a bar's last print).
 """
 import os, time, collections, requests, numpy as np, pandas as pd
 
+RULE = 2              # bump when the rule changes: files cleaned under another rule are pulled again (consist_report)
 FLAG = 0.003          # a high / low this far beyond both neighbours is checked against the tape
 TOL = 0.002           # a TRF print further than this outside the exchanges' range is a stray
 NIGHT_TOL = 0.01      # 21:00-21:09 ET without exchange prints: against the name's own 21:10-21:39 bars
@@ -81,12 +83,20 @@ def _forced(t):
     return _night(t) or (240 <= m < 250 and t < TAPE_FROM)
 
 
+def _boats(t):
+    """Bars from Blue Ocean (feed boats), not the consolidated tape: 20:00-03:59 ET before 23/5, 20:00-20:59 ET after. Never checked:
+    the tape does not hold them (rule 2: rule 1 dropped such bars when it found no tape print in their minute)."""
+    m = t.hour * 60 + t.minute
+    if t < TAPE_FROM - pd.Timedelta(hours=1): return m >= 1200 or m < 240
+    return 1200 <= m < 1260
+
+
 def flags(B):
     """(sym, t) of the bars to check: B has sym, t (naive ET), o, h, l, c, sorted by sym and t."""
     B = B.sort_values(['sym', 't'])
     pc = B.groupby('sym').c.shift(1); no = B.groupby('sym').o.shift(-1)
     hi = np.fmax(pc, no); lo = np.fmin(pc, no)
-    f = (B.h > hi * (1 + FLAG)) | (B.l < lo * (1 - FLAG)) | B.t.map(_forced)
+    f = ((B.h > hi * (1 + FLAG)) | (B.l < lo * (1 - FLAG)) | B.t.map(_forced)) & ~B.t.map(_boats)
     return B.loc[f.fillna(False), ['sym', 't']]
 
 
@@ -100,6 +110,7 @@ def _rebuild(ts, m, ref):
         rows.append((tt, t['p'], t.get('x')))
     lit = [p for tt, p, x in rows if x != 'D']
     inm = sorted([r for r in rows if m <= r[0] < m + pd.Timedelta(minutes=1)], key=lambda r: r[0])
+    if not inm: return 'keep'                             # no priced print of the tape in the minute (Alpaca's own bar stays)
     if len(lit) >= MIN_LIT: lo, hi = min(lit) * (1 - TOL), max(lit) * (1 + TOL)
     elif _night(m) and ref is not None: lo, hi = ref[0] * (1 - NIGHT_TOL), ref[1] * (1 + NIGHT_TOL)
     else: return 'keep'

@@ -71,7 +71,7 @@ def weekly_lists(mondays):
 
 
 def ensure_minutes(syms, days):
-    os.makedirs(M1, exist_ok=True)
+    os.makedirs(M1, exist_ok=True); clean_reset_if_stale()
     for d in days:
         if C.OFFLINE: continue
         p = f'{M1}/{d}.parquet'; have = set(pd.read_parquet(p, columns=['sym']).sym) if os.path.exists(p) else set()
@@ -116,6 +116,7 @@ def ensure_overnight(syms, days):
     IONQ, WULF, SOFI, SHW, MRNA, SKHY, IEF, CCL and TWLO (removing overnight bars from complete data reproduced its figures exactly).
     Pulls go in runs of up to 20 sessions, so a year is never held in memory at once. pull_boats.py merges into existing files."""
     if C.OFFLINE: return
+    clean_reset_if_stale()
     days = list(days); req = boats_requested()
     need = {d: set(syms) - req.get(d, set()) for d in days}
     i = 0
@@ -139,11 +140,11 @@ CLEAN_FROM = '2026-10-22'   # the oldest session any stored day / 5- / 22-sessio
 def _clean_manifest(folder):
     import json
     p = f'{folder}/_clean.json'
-    return p, ({k: set(v) for k, v in json.load(open(p)).items()} if os.path.exists(p) else {})
+    return p, ({k: set(v) for k, v in json.load(open(p)).items() if k != '_rule'} if os.path.exists(p) else {})
 
 
 import threading
-_CLEAN_LOCK = threading.Lock()                     # prefill cleans several sessions at once: one manifest write at a time
+_CLEAN_LOCK = threading.RLock()                     # prefill cleans several sessions at once: one manifest write at a time
 
 
 def _clean_save(p, man, merge=False):
@@ -152,7 +153,37 @@ def _clean_save(p, man, merge=False):
         if merge:                                  # another thread may have saved sessions meanwhile: keep them
             _, cur = _clean_manifest(os.path.dirname(p))
             for k, v in cur.items(): man[k] = man.get(k, set()) | v if k in man else v
-        tmp = f'{p}.{threading.get_ident()}.tmp'; json.dump({k: sorted(v) for k, v in sorted(man.items())}, open(tmp, 'w')); os.replace(tmp, p)
+        import strays as SR
+        out = {k: sorted(v) for k, v in sorted(man.items()) if k != '_rule'}; out['_rule'] = SR.RULE
+        tmp = f'{p}.{threading.get_ident()}.tmp'; json.dump(out, open(tmp, 'w')); os.replace(tmp, p)
+
+
+def clean_reset_if_stale():
+    """Files cleaned under an older strays.RULE are pulled again from scratch and cleaned again (rule 1 dropped some bars, which only a
+    fresh pull brings back). Runs at the start of ensure_minutes / ensure_overnight."""
+    import json, strays as SR
+    if C.OFFLINE: return
+    with _CLEAN_LOCK:                              # prefill pulls sessions in parallel threads: one reset only
+        _clean_reset_locked(SR)
+
+
+def _clean_reset_locked(SR):
+    import json
+    for folder in (M1, BOATS):
+        p = f'{folder}/_clean.json'
+        if not os.path.exists(p): continue
+        raw = json.load(open(p)); rule = raw.pop('_rule', 1)
+        if rule == SR.RULE: continue
+        days = sorted(raw)
+        for d in days:
+            f = f'{folder}/{d}.parquet'
+            if os.path.exists(f): os.remove(f)
+        if folder == BOATS:
+            req = boats_requested()
+            for d in days: req.pop(d, None)
+            boats_mark(req, [], [])
+        _clean_save(p, {})
+        print(f'strays: {len(days)} {os.path.basename(folder)} files cleaned under rule {rule} are pulled again (rule {SR.RULE})', flush=True)
 
 
 def clean_forget(folder, days):
