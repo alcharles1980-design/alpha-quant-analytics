@@ -46,14 +46,14 @@ The full catalogue (every key, header, format, fold group and definition) is **`
 
 | piece | where |
 |---|---|
-| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities", the first entry under Most Important Tools (right after Home; v778); lines 16551-19429 of `app_v786.jsx` (2,879 lines); props `alpKey`, `alpSecret`, `onBack` |
+| page code | `app_vN.jsx` (highest N): `StockSelectionPage` and the block above it from the header comment `// ===== Stock Selection` (constants `SS_*`, helpers `ss*`, `ssRow`, `ssWdLive`, `ssEarn*`, `SsLiveLine`, `SsHealthLine`); route `stockselection`, menu "Stock Selection & Opportunities", the first entry under Most Important Tools (right after Home; v778); lines 16551-19429 of `app_v786.jsx` (2,879 lines); props `alpKey`, `alpSecret`, `onBack` (unused since v789: no Back button) |
 | shared app helpers it uses | `C` / `THEMES` / `CURRENT_THEME` (colours), `F` (font), `SB_URL`, `SB_KEY`, `sbRpcRetry`, `etIso`, `getETOffset`, `getETHourFromMs`, `_etFmt`, `cxEt`, `cxAddDays`, `cxCandleWhen`, `cxDm`, `CX_*`, `aqaLiveFeed`, `AQA_235_MS` (21 at v774); `sbAll` is defined inside the page; `scripts/extract_page.mjs` lists and slices them |
 | database objects | `references/backend.md` (every table, view, function, policy, cron job, with the `docs/sql/` file that creates each) |
 | jobs | `.github/workflows/` (`wholeday.yml`, `gamma.yml`, `chop.yml`, `cycles.yml`, `beta-live.yml`, `pipeline.yml`, `tipranks-pipeline.yml`), Edge Functions in `supabase/functions/`, pg_cron in the database; the cycles kit's bars (`cycles/pull_boats.py`) also feed Beta return; a failed `cycles.yml` run (lists, reports, Beta return) is alerted and re-run by `ops.cycles_failure_check` (job 104, 10 Dec 2026) |
 | lab code copies | `gammalab/` (lab commit `9033a494`), `choplab/` (lab commit `657ba0c9`), copied verbatim with shims: never edit the copied files |
 | night job | `wholeday/wholeday.py` |
 | audit suite | `scripts/ss-audit/` (README there) |
-| history and lessons | `CLAUDE.md` §9 entries v718-v788 and the OPS entries (10 Dec 2026: the cycles failure check; the database load cuts), §5 (failure modes; §5.9 "Nasdaq 23/5", late-reported off-exchange prints and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
+| history and lessons | `CLAUDE.md` §9 entries v718-v789 and the OPS entries (10 Dec 2026: the cycles failure check; the database load cuts), §5 (failure modes; §5.9 "Nasdaq 23/5", late-reported off-exchange prints and the late 00:00 ET bar), §8y (schedule), §10 (open items) |
 
 ## Rebuilding from scratch
 

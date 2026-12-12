@@ -1,7 +1,7 @@
 // Audit (v754) of Stock Selection's controls, at laptop size: tabs, sorting on every column (three clicks each), fold groups and their
 // memory, the column chooser (remove, move, rename, add, undo), saved views (save as new, reload, rename, save, delete; writes to
 // stock_selector_views only, every test row removed at the end), the filter, Refresh, the definitions box, hidden tab / visible again,
-// the 30 s live pull, Back. node ui.js [dist]   (dist = serve dist/index.html at the live origin)
+// the 30 s live pull, no Back button. node ui.js [dist]   (dist = serve dist/index.html at the live origin)
 const { chromium, URL, DIST, serveDist } = require('./lib'); const fs = require('fs');
 const USE_DIST = process.argv[2] === 'dist', ONLY = process.env.ONLY || '';
 const fails = []; let checks = 0; const ok = (c, m) => { checks++; if (!c) { fails.push(m); console.log('FAIL', m); } else if (process.env.V) console.log('ok  ', m); };
@@ -218,8 +218,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
   // ---------- I. Back ----------
   if (!ONLY || ONLY.includes('I')) {
-    await page.click('text=‹ Back'); await page.waitForTimeout(1500);
-    ok(!(await page.$('[data-testid="ss-table"]')), 'Back leaves the page');
+    // v789: the Back button was removed (Albert: not needed)
+    ok((await page.$$('text=‹ Back')).length === 0, 'no Back button (removed in v789)');
   }
   console.log(JSON.stringify({ checks, fails: fails.length, errs: errs.slice(0, 3), blocked: blocked.length, viewWrites: viewWrites.length }));
   await br.close();

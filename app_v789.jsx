@@ -15135,8 +15135,7 @@ function ChartExportPage(p){
   var liveOk=cx&&live&&live.sym===cx.sym&&!live.none?live:null;
   return <div style={{maxWidth:1100,margin:'0 auto',padding:phone?'8px 0':'14px 16px',color:C.txt}}>
     <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:10}}>
-      <button onClick={p.onBack} style={{background:'none',border:'1px solid '+C.border,color:C.txtDim,borderRadius:6,padding:'4px 10px',cursor:'pointer'}}>{'←'}</button>
-      <h2 style={{margin:0,fontSize:phone?18:22,color:C.txtBright}}>Special Charts & Export</h2></div>
+      <h2 style={{margin:0,fontSize:phone?18:22,color:C.txtBright}}>Special Charts & Export</h2></div>   {/* v789: no Back button (Albert: not needed; the menu does it) */}
     <div style={card}>
       <div style={{fontSize:12.5,color:C.txtDim,marginBottom:8,lineHeight:1.45}}>Based on the lab's special chart (saved version v2, which uses regular hours), drawn here from Alpaca SIP bars, on daily, weekly or monthly candles, with every high and low from 4 am to 8 pm ET (pre-market and after-hours included): price with volume profiles, Fibonacci,
         anchored VWAPs and moving averages, dollar volume, trades and trade size, on-balance volume, money flow, MACD, TTM squeeze, RSI, the readings and the guide. Sessions run to the last finished one (8 pm ET); Now is the last trade, refreshed every 30 s.</div>
@@ -19262,7 +19261,7 @@ function StockSelectionPage(p){
 
   return <div style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1500}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
-      <button onClick={p.onBack} style={{background:'transparent',border:'1px solid '+C.border,color:C.txtDim,borderRadius:5,padding:'4px 11px',cursor:'pointer',fontFamily:F,fontSize:9}}>{'‹ Back'}</button>
+      {/* v789: no Back button (Albert: not needed; the menu does it) */}
       <div style={{color:C.gold,fontSize:14,fontFamily:F,fontWeight:700,letterSpacing:1}}>Stock Selection &amp; Opportunities</div>
     </div>
     <div style={{display:'flex',gap:7,flexWrap:'wrap',alignItems:'center',marginBottom:6}}>
