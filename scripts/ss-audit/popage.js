@@ -134,7 +134,7 @@ const cyc = n => n + ' cycle' + (n === 1 ? '' : 's');
   ok(hv > 0 && hb === 0, 'hist = the stored rows on the two newest bot days: ' + hb + ' of ' + hv + ' differ');
   ok(/Optimal profit taker \(20 days\)/.test(ex.defs) && /Current day optimal profit taker/.test(ex.defs) && /Relative optimal profit taker/.test(ex.defs) && /0\.5% to 3% in 0\.1% steps/.test(ex.defs), 'definitions cover the eight columns');
   ok(ex.po && /0\.5% to 3% in 0\.1% steps \(26 runs\)/.test(ex.poText) && /not a forecast/.test(ex.poText), 'plain-words box for Optimal profit taker');
-  ok(/^Optimal profit taker: the same runs repeated with every profit taker from 0\.5% to 3% in 0\.1% steps/.test(cap.foot), 'footer: ' + cap.foot.slice(0, 160));
+  // v785: the footer source notes were removed from the page; no footer check.
   ok(cap.sw <= cap.cw + 1, 'no sideways page scroll (' + cap.sw + ' / ' + cap.cw + ')');
   if (!PHONE) for (const k of ['pols', 'po20', 'pocs', 'rpo']) {
     await page.click('th[data-ss-h="' + k + '"]'); await page.waitForTimeout(600);

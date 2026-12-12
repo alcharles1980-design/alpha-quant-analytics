@@ -113,7 +113,7 @@ function expect(q) {
   if (!PHONE) { const gc = new Set(Object.entries(cap.rows).filter(([t]) => EX[t] && EX[t].rcpp.v >= 1.5).map(([, r]) => r.cells.rcpp && r.cells.rcpp.col));
     ok(gold > 0 && gc.size === 1, 'Relative chop % gold from 1.50x: ' + gold + ' cells, ' + [...gc].join(',')); }
   if (!PHONE) ok(ex.cpp && /Chop % \(20 days\)/.test(ex.defs), 'plain-words box for Chop % and its definitions in the explainer');
-  ok(/^Chop %: Albert’s chop-percent skill, run by this app with the choppiness run /.test(cap.foot), 'footer: ' + cap.foot.slice(0, 200));
+  // v785: the footer source notes were removed from the page; no footer check.
   ok(cap.sw <= cap.cw + 1, 'no sideways page scroll (' + cap.sw + ' / ' + cap.cw + ')');
   if (!PHONE) {
     for (const [k, dir] of [['cpp20', 'desc'], ['cppls', 'desc'], ['cppcs', 'desc'], ['rcpp', 'desc']]) {

@@ -23,6 +23,8 @@ let fails = 0, n = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log
   ok(!/each tab one band/.test(topTxt), 'intro text gone from the top');
   ok(vw > tbl, `view box (${vw}) below the table (${tbl})`);
   ok(listsY < tbl, 'tabs still above the table');
+  const bodyTxt = await page.evaluate(() => document.body.innerText);
+  ok(!/Lists: snapshot|Daily bars: Alpaca, prices as traded|Overlap and efficiency: the research lab/.test(bodyTxt), 'v785: the source notes at the foot are gone');
   ok(foot && foot > vw && foot < xp, `"How this list is made" (${foot}) after the view box and before Every column explained (${xp})`);
   ok(!(await page.$('[data-testid="ss-how-text"]')), 'folded by default');
   ok(/How this list is made/.test(await page.textContent('[data-testid="ss-how-btn"]')), 'title');

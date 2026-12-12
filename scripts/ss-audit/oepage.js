@@ -113,7 +113,7 @@ function expect(r) {
   ok(bondByName.length === 0 && !cap.names.some(t => ['AGG','BIL','BND','EMB','GOVT','HYG','IEF','LQD','MUB','SGOV','TLT','USHY','VCIT','VTEB'].includes(t)), 'no bond fund on the page (v773): ' + (bondByName.join(' ') || 'none') + '; greyed (a day of a cent or two): ' + (Object.keys(bond).filter(t => bond[t]).sort().join(' ') || 'none'));
   if (!PHONE) ok(ex.oe && !ex.cp, 'plain-words box for Overlap and Efficiency, none for the chop score');
   ok(!/chop score/i.test(ex.defs) || PHONE, 'definitions do not mention the chop score');
-  ok(/Overlap and efficiency: the research lab’s choppiness code \(v1\) run by this app, /.test(cap.foot), 'footer: ' + cap.foot.slice(0, 160));
+  // v785: the footer source notes were removed from the page; no footer check.
   ok(cap.sw <= cap.cw + 1, 'no sideways page scroll (' + cap.sw + ' / ' + cap.cw + ')');
   if (!PHONE) {   // the sorts: the order read with the values, in one evaluate; bond funds and blanks last
     for (const [k, dir] of [['ov20', 'desc'], ['ef20', 'asc'], ['ovu', 'desc'], ['efls', 'asc']]) {

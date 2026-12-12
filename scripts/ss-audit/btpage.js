@@ -133,7 +133,7 @@ const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toIS
   if (!PHONE) ok(Object.keys(gold.gc || {}).length <= 1 && (!gold.gc || !gold.nc || Object.keys(gold.gc)[0] !== Object.keys(gold.nc)[0]), 'Relative: one colour from 1.50x (' + gold.want + ' names), another below ' + JSON.stringify({ gold: gold.gc, other: gold.nc }));
   if (!PHONE) ok(true, 'current day: ' + oldN + ' rows greyed as late (hourly run over 2½ hours old)');
   if (!PHONE) ok(ex.bt, 'plain-words box for Beta return');
-  ok(/Beta return: the cycles bot simulator \(a level every 0\.5% down from 5% above the previous day’s high, sold 1\.5% above, \$500 a level, 8 pm to 8 pm ET\) run by this app /.test(cap.foot) || !J.meta, 'footer: ' + cap.foot.slice(0, 200));
+  // v785: the footer source notes were removed from the page; no footer check.
   ok(cap.sw <= cap.cw + 1, 'no sideways page scroll (' + cap.sw + ' / ' + cap.cw + ')');
   if (!PHONE) for (const k of ['btls', 'bt20', 'btcs', 'brt']) {   // sorting by the value, highest first, blanks last; the order read with the values in one evaluate
     await page.click('th[data-ss-h="' + k + '"]'); await page.waitForTimeout(600);

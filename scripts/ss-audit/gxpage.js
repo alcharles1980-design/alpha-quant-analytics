@@ -53,7 +53,7 @@ const STD = ['gxs', 'gxf', 'gx1', 'gx2', 'gx3', 'gxc1', 'gxc2', 'gxc3', 'gxp1', 
   ok(cap.band.some(b => /^GEX & gamma \(\d+\)|^GEX \(\d+\)/.test(b)) && cap.band.some(b => /^Options implied volatility \(\d+\)|^Opt IV \(\d+\)/.test(b)), 'fold headings: ' + cap.band.filter(b => /GEX|IV/.test(b)).join(' | '));
   for (const k of shown) { const d = cap.hd[k] || ''; ok(/^exp\. (Mon|Tue|Wed|Thu|Fri) \d{1,2} [A-Z][a-z]{2}( · 0DTE)?$/.test(d), 'date line ' + k + ': "' + d + '"'); }
   ok(ex.gx && ex.iv, 'plain-words boxes in the definitions');
-  ok(/Options gamma(,| and) implied vol[^:]*: the research lab’s gamma code run by this app, /.test(cap.foot), 'footer: ' + cap.foot.slice(0, 160));
+  // v785: the footer source notes were removed from the page; no footer check.
   ok(cap.sw <= cap.cw + 1, 'no sideways page scroll (' + cap.sw + ' / ' + cap.cw + ')');
   ok(writes === 0 && errs.length === 0, 'writes blocked ' + writes + ', page errors ' + errs.length + (errs[0] ? ': ' + errs[0] : ''));
   fs.writeFileSync(OUT, JSON.stringify({ cap, gam: G, W }));

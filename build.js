@@ -35,7 +35,7 @@ const appJs = '/* Alpha Quant Analytics, ' + srcFile + ' */\nwindow.__aqaMain=fu
 try { new Function(appJs); } catch (e) { console.error('SYNTAX ERROR (wrapped app):', e.message); process.exit(1); }
 const hash = crypto.createHash('sha256').update(appJs).digest('hex').slice(0, 12);
 const appName = 'app.' + hash + '.js';
-const banner = 'var BUILD_TS="v784 | Built: ' + buildTS + '";var AQA_BUILD="' + hash + '";';
+const banner = 'var BUILD_TS="v785 | Built: ' + buildTS + '";var AQA_BUILD="' + hash + '";';
 
 const html = `<!DOCTYPE html>
 <html lang="en">
