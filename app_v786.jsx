@@ -15069,9 +15069,10 @@ function ChartExportPage(p){
       }catch(exr){wdErrs.push("the night job's rows could not be read ("+(exr.message||exr)+"), so pre-market and after-hours prices count without its 3-trades-or-$100k rule");}
       // v766 (Nasdaq 23/5): from the session of Mon 7 Dec the whole day starts at 9 pm ET the evening before (the night session). A bar from
       // 21:00 belongs to the next calendar day's session, one before 04:00 to its own day's; the 9 pm bar is left out (it also holds the
-      // dark venues' 8-9 pm trades, reported in one burst at 9 pm). Earlier sessions keep 4 am-8 pm.
+      // dark venues' 8-9 pm trades, reported in one burst at 9 pm). Earlier sessions keep 4 am-8 pm. v786: minute bars 21:00-21:09 are left out
+      // (off-exchange trades reported late, at the price of hours earlier, set their highs and lows every night; the 1-hour bar of 21:00 is left out already).
       var ext=function(list,into){list.forEach(function(b){var et=cxEt(Date.parse(b.t)),dd=et.date;
-        if(et.min>=1260){if(et.min===1260)return;dd=cxAddDays(dd,1);if(dd<SS_WD_NIGHT)return;}
+        if(et.min>=1260){if(et.min<1270)return;dd=cxAddDays(dd,1);if(dd<SS_WD_NIGHT)return;}   // v786: 21:00-21:09 left out (late TRF prints, cycles/strays.py)
         else if(et.min<240){if(dd<SS_WD_NIGHT)return;}
         else if(et.min>=1200)return;
         var e9=into[dd]||(into[dd]={h:-Infinity,l:Infinity});if(+b.h>e9.h)e9.h=+b.h;if(+b.l<e9.l)e9.l=+b.l;});return into;};
@@ -17110,11 +17111,11 @@ function ssBarRow(b){return [b.t,+b.o,+b.h,+b.l,+b.c,+b.v||0,+b.n||0,b.vw!=null?
 function ssBarObj(a){return {t:a[0],o:a[1],h:a[2],l:a[3],c:a[4],v:a[5],n:a[6],vw:a[7]};}
 // the whole day so far's memory (ssWdLive E) in a compact form: bars {sym: [ms, h, l, ...]}, tape {key: [p, s, ms, odd, ...]}
 function ssWdlPack(E){var b={},t={};Object.keys(E.bars||{}).forEach(function(sy){var o=E.bars[sy],a=[];Object.keys(o).forEach(function(ms){a.push(+ms,o[ms].h,o[ms].l);});b[sy]=a;});
-  Object.keys(E.tc||{}).forEach(function(k){var a=[];E.tc[k].forEach(function(x){a.push(x.p,x.s,x.ms,x.odd?1:0);});t[k]=a;});
-  return {v:3,d:E.d,up:JSON.parse(JSON.stringify(E.up||{})),dn:JSON.parse(JSON.stringify(E.dn||{})),bars:b,tc:t,at:Date.now()};}   // v759: v3 keeps the marks per name (v1 and v2 copies are not used: a v2 copy may hold the shared-mark gap)
+  Object.keys(E.tc||{}).forEach(function(k){var a=[];E.tc[k].forEach(function(x){a.push(x.p,x.s,x.ms,(x.odd?1:0)+(x.trf?2:0));});t[k]=a;});
+  return {v:4,d:E.d,up:JSON.parse(JSON.stringify(E.up||{})),dn:JSON.parse(JSON.stringify(E.dn||{})),bars:b,tc:t,at:Date.now()};}   // v759: v3 keeps the marks per name (v1 and v2 copies are not used: a v2 copy may hold the shared-mark gap)
 function ssWdlUnpack(P){var E={d:P.d,up:JSON.parse(JSON.stringify(P.up||{})),dn:JSON.parse(JSON.stringify(P.dn||{})),bars:{},tc:{}};
   Object.keys(P.bars||{}).forEach(function(sy){var a=P.bars[sy],o={};for(var i=0;i+2<a.length;i+=3)o[a[i]]={h:a[i+1],l:a[i+2]};E.bars[sy]=o;});
-  Object.keys(P.tc||{}).forEach(function(k){var a=P.tc[k],arr=[];for(var i=0;i+3<a.length;i+=4)arr.push({p:a[i],s:a[i+1],ms:a[i+2],odd:!!a[i+3]});E.tc[k]=arr;});
+  Object.keys(P.tc||{}).forEach(function(k){var a=P.tc[k],arr=[];for(var i=0;i+3<a.length;i+=4)arr.push({p:a[i],s:a[i+1],ms:a[i+2],odd:!!(a[i+3]&1),trf:!!(a[i+3]&2)});E.tc[k]=arr;});
   return E;}
 
 // One ticker's finished daily bars (ascending) -> compact arrays. Leading bars under 5% of the median volume are dropped
@@ -17154,6 +17155,8 @@ function ssWdSession(CAL,nowMs){var best=null;Object.keys(CAL||{}).sort().forEac
 function ssWdWhere(src,at){if(src==='post')return 'after-hours';if(src!=='pre')return src==='reg'?'regular session':'previous close';
   if(at){var h=cxEt(typeof at==='number'?at:Date.parse(at)).min;if(h>=1260||h<240)return 'overnight';}return 'pre-market';}
 // E = memory kept between runs; env = {alp, tickers, H (finished history), CAL, WM (stored whole-day rows), live (snapshots), now}
+var SS_EXCL_PX={B:1,C:1,G:1,H:1,I:1,M:1,N:1,P:1,Q:1,R:1,U:1,V:1,W:1,Z:1,'4':1,'7':1,'9':1};   // conditions that set no bar price (Alpaca)
+var SS_STRAY_TOL=0.002,SS_STRAY_NTOL=0.01;   // v786: late TRF prints (ssWdLive tradesOf; wholeday.py; cycles/strays.py)
 async function ssWdLive(E,env){
   var S=ssWdSession(env.CAL,env.now);if(!S)return {err:'no market calendar'};
   // v759: where each name's reading of each window stopped (up {tk: {pre, post}}, ms) and which windows are finished for it (dn). Until
@@ -17198,12 +17201,23 @@ async function ssWdLive(E,env){
   var inFlight={};   // v759: the two sides of a name run at once; a minute both of them need is asked once
   var tradesOf=function(tk,ms){var k=tk+'|'+ms;if(E.tc[k])return Promise.resolve(E.tc[k]);if(inFlight[k])return inFlight[k];
     var pr=(async function(){
-      var base='/v2/stocks/'+encodeURIComponent(tk)+'/trades?start='+ssIsoZ(ms)+'&end='+ssIsoZ(ms+60000)+'&limit=10000&feed=sip',path=base,arr=[],g=0;
+      // v786 (12 Dec 2026, cycles/strays.py): a minute either side is read too, and a TRF print (exchange D) more than 0.2% outside the
+      // exchanges' range of those 3 minutes is left out: off-exchange trades reported late at the price of hours earlier (21:00-21:05 ET
+      // every night since Nasdaq 23/5, single prints in the day). With fewer than 3 exchange prints, at 21:00-21:09 ET a TRF print more
+      // than 1% outside the name's own 21:10-21:39 bars is left out; otherwise every print counts. Same rule as wholeday.py.
+      var base='/v2/stocks/'+encodeURIComponent(tk)+'/trades?start='+ssIsoZ(ms-60000)+'&end='+ssIsoZ(ms+120000)+'&limit=10000&feed=sip',path=base,all=[],g=0;
       while(path){var jj=await get(path);g++;
-        (jj.trades||[]).forEach(function(t){var c=t.c;c=Array.isArray(c)?c:(c?[c]:[]);arr.push({p:+t.p,s:+t.s,ms:Date.parse(t.t),odd:c.indexOf('I')>=0,trf:t.x==='D'});});
+        (jj.trades||[]).forEach(function(t){var c=t.c;c=Array.isArray(c)?c:(c?[c]:[]);all.push({p:+t.p,s:+t.s,ms:Date.parse(t.t),odd:c.indexOf('I')>=0,trf:t.x==='D',px:!c.some(function(z){return SS_EXCL_PX[z];})});});
         if(jj.next_page_token&&g>=40)throw new Error('pagination guard hit on the trades');
         path=jj.next_page_token?base+'&page_token='+encodeURIComponent(jj.next_page_token):null;}
-      if(ms+60000<Date.now()-15000)E.tc[k]=arr;   // a minute still filling is read again next time
+      var lit=all.filter(function(t){return !t.trf&&t.px;}).map(function(t){return t.p;}),rng=null;
+      if(lit.length>=3)rng=[Math.min.apply(null,lit)*(1-SS_STRAY_TOL),Math.max.apply(null,lit)*(1+SS_STRAY_TOL)];
+      else if(N0!=null&&ms>=N0&&ms<N0+600000){var bm0=E.bars[tk]||{},nl=Infinity,nh=-Infinity;
+        Object.keys(bm0).forEach(function(m0){m0=+m0;if(m0>=N0+600000&&m0<N0+2400000){nl=Math.min(nl,bm0[m0].l);nh=Math.max(nh,bm0[m0].h);}});
+        if(nh>0)rng=[nl*(1-SS_STRAY_NTOL),nh*(1+SS_STRAY_NTOL)];}
+      var arr=all.filter(function(t){return t.ms>=ms&&t.ms<ms+60000&&!(rng&&t.trf&&(t.p<rng[0]||t.p>rng[1]));})
+        .map(function(t){return {p:t.p,s:t.s,ms:t.ms,odd:t.odd,trf:t.trf};});
+      if(ms+120000<Date.now()-15000)E.tc[k]=arr;   // a minute (or the one after it) still filling is read again next time
       return arr;})();
     inFlight[k]=pr;pr.then(function(){delete inFlight[k];},function(){delete inFlight[k];});return pr;};
   var side=async function(tk,mins,hi,edge){
@@ -18604,7 +18618,7 @@ function StockSelectionPage(p){
     ssIdbGet('ss_wdl').then(function(P){if(dead)return;
       // v759: copies of v3 only (marks per name). A v2 copy may have been made after a run over some of the names, with those minutes
       // missing for the rest; it is not used, so the first run of the session reads every name again (one-off, ~350 requests)
-      try{if(P&&P.v===3&&P.d&&!wdlMem.current.d){wdlMem.current=ssWdlUnpack(P);try{window.__ssWdlRestored={d:P.d,at:P.at,tc:Object.keys(P.tc||{}).length};}catch(e0){}}}catch(e){}
+      try{if(P&&P.v===4&&P.d&&!wdlMem.current.d){wdlMem.current=ssWdlUnpack(P);try{window.__ssWdlRestored={d:P.d,at:P.at,tc:Object.keys(P.tc||{}).length};}catch(e0){}}}catch(e){}
       wdlReady.current=true;if(wdlStep.current)wdlStep.current();});
     var onHide=function(){if(document.hidden)wdlSave(true);};var onPh=function(){wdlSave(true);};
     document.addEventListener('visibilitychange',onHide);window.addEventListener('pagehide',onPh);

@@ -83,6 +83,7 @@ def ensure_minutes(syms, days):
             if os.path.exists(p): x = pd.concat([pd.read_parquet(p), x]).drop_duplicates(['sym', 't'], keep='last')
             x.sort_values(['sym', 't']).to_parquet(p)
         print('minutes', d, len(need), 'pulled', flush=True)
+    ensure_clean(syms, days, (M1,))
 
 
 # Nasdaq 23/5 (AQA, 8 Dec 2026): from the session of Mon 7 Dec the night is Blue Ocean 20:00-20:59 ET and the consolidated tape
@@ -125,6 +126,63 @@ def ensure_overnight(syms, days):
         r = subprocess.run([sys.executable, os.path.join(C.CODE, 'pull_boats.py'), chunk[0], chunk[-1], f])
         if r.returncode != 0: raise RuntimeError(f'pull_boats {chunk[0]}..{chunk[-1]} failed ({len(names)} names)')
         boats_mark(req, chunk, names); i += len(chunk)
+    ensure_clean(syms, days, (BOATS,))
+
+
+# Stray prints (AQA, 12 Dec 2026, strays.py): off-exchange trades reported late, at the price of hours earlier, set 1-minute bars'
+# highs and lows (every night at 21:00-21:05 ET since Nasdaq 23/5, and single prints in the day), and the cycles bot simulator sold lots
+# at them. Every minute and overnight file of a session from CLEAN_FROM on is cleaned once per name; a manifest per folder
+# (_clean.json: session -> names cleaned) says which. A name pulled again (refresh_overnight) is dropped from it, so it is cleaned again.
+CLEAN_FROM = '2026-10-22'   # the oldest session any stored day / 5- / 22-session report or Beta bot day reaches
+
+
+def _clean_manifest(folder):
+    import json
+    p = f'{folder}/_clean.json'
+    return p, ({k: set(v) for k, v in json.load(open(p)).items()} if os.path.exists(p) else {})
+
+
+import threading
+_CLEAN_LOCK = threading.Lock()                     # prefill cleans several sessions at once: one manifest write at a time
+
+
+def _clean_save(p, man, merge=False):
+    import json
+    with _CLEAN_LOCK:
+        if merge:                                  # another thread may have saved sessions meanwhile: keep them
+            _, cur = _clean_manifest(os.path.dirname(p))
+            for k, v in cur.items(): man[k] = man.get(k, set()) | v if k in man else v
+        tmp = f'{p}.{threading.get_ident()}.tmp'; json.dump({k: sorted(v) for k, v in sorted(man.items())}, open(tmp, 'w')); os.replace(tmp, p)
+
+
+def clean_forget(folder, days):
+    """Sessions whose files were pulled again from scratch: clean them again."""
+    p, man = _clean_manifest(folder)
+    for d in days: man.pop(d, None)
+    _clean_save(p, man)
+
+
+def ensure_clean(syms, days, folders=None):
+    """Clean the stray prints out of the minute and overnight files of these sessions (from CLEAN_FROM) for names not cleaned yet."""
+    if C.OFFLINE: return
+    import strays as SR
+    for folder in (folders or (M1, BOATS)):
+        p, man = _clean_manifest(folder); changed = False
+        for d in days:
+            if str(d) < CLEAN_FROM: continue
+            f = f'{folder}/{d}.parquet'
+            if not os.path.exists(f): continue
+            x = pd.read_parquet(f); todo = set(x.sym.unique()) & (set(syms) - man.get(d, set()))
+            if todo:
+                part = x[x.sym.isin(todo)]
+                cl, st = SR.clean(part)
+                x = pd.concat([x[~x.sym.isin(todo)], cl[part.columns]]).sort_values(['sym', 't'])
+                x.to_parquet(f)
+                print(f"strays {os.path.basename(folder)} {d}: {len(todo)} names, {st['checked']} bars checked, {st['rebuilt']} rebuilt "
+                      f"({st['prints']} stray prints out), {st['dropped']} dropped", flush=True)
+                open(f'{C.REPORTS}/.bars_changed', 'w').write(str(d))   # tells the workflow to save the bar store (cleaned files kept)
+            man[d] = man.get(d, set()) | set(syms); changed = True
+        if changed: _clean_save(p, man, merge=True)
 
 
 CONT_GRID = 'cents'; REUSE = False

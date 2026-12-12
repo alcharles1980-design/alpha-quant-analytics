@@ -103,6 +103,8 @@ def compute(D, names, now_utc):
     s0 = D - pd.Timedelta(hours=4); elapsed = (upto - s0) / pd.Timedelta(days=1)
     if elapsed <= 0: raise RuntimeError(f'the bot day of {D:%Y-%m-%d} has not started at {e}')
     B, info = bars_so_far(D, names, end)
+    import strays as SR                                                         # stray prints out (12 Dec 2026, strays.py)
+    B, info['strays'] = SR.clean(B)
     global LAST_BARS; LAST_BARS = B                                             # kept for --bars (scripts/ss-audit/betacheck.py LIVE)
     G = {s: g for s, g in B.groupby('sym')} if len(B) else {}
     try: SPL = BR.split_today(names, f'{D:%Y-%m-%d}')

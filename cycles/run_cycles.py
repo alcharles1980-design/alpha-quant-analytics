@@ -100,6 +100,7 @@ def refresh_overnight(sessions, syms):
         if os.path.exists(p): os.remove(p)
         req.pop(d, None)
     CR.boats_mark(req, [], [])                                   # save the manifest without those nights
+    CR.clean_forget(C.BOATS, sessions)                           # pulled again from scratch: clean them again (strays.py)
     CR.ensure_overnight(syms, sessions)
 
 
@@ -466,7 +467,8 @@ if __name__ == '__main__':
     if a.mode == 'beta_live':                # v771: hourly, no pipeline_status row (see beta_live)
         beta_live(a.day); sys.exit(0)
     import config as C
-    if os.path.exists(f'{C.REPORTS}/.built_weekly52'): os.remove(f'{C.REPORTS}/.built_weekly52')
+    for mk in ('.built_weekly52', '.bars_changed'):           # markers that tell the workflow to save the bar store (this run's only)
+        if os.path.exists(f'{C.REPORTS}/{mk}'): os.remove(f'{C.REPORTS}/{mk}')
     try:
         if a.mode in ('weekly52', 'full'): weekly52(a.end_week)
         if a.mode in ('nightly', 'full'): nightly(a.day)

@@ -288,22 +288,46 @@ def confirmed(got, hi):
     return None
 
 
+STRAY_TOL, STRAY_NIGHT_TOL = 0.002, 0.01                   # 12 Dec 2026: late TRF prints (side(); cycles/strays.py)
+
+
 def side(sym, ext, hi, edge, opens=None, burst=None):
     """Confirmed extended-hours extreme beyond the regular high (hi) or low; (price, src, first time) or (edge, 'reg', None).
     opens = the session's 9:30 ET (src 'pre' before it, else 'post'); burst = the night's 9:00 pm minute, whose TRF prints are skipped."""
     if hi: cands = sorted(((b['h'], t0, b) for t0, b in ext if b['h'] > edge + 1e-9), key=lambda x: -x[0])
     else: cands = sorted(((b['l'], t0, b) for t0, b in ext if b['l'] < edge - 1e-9), key=lambda x: x[0])
     got, best = [], None
+    nref = None                                                         # 12 Dec 2026: the name's own 21:10-21:39 range (stray rule)
+    if burst is not None:
+        nb = [bb for tb, bb in ext if burst + dt.timedelta(minutes=10) <= tb < burst + dt.timedelta(minutes=40)]
+        if nb: nref = (min(x['l'] for x in nb), max(x['h'] for x in nb))
     for i, (bx, t0, b) in enumerate(cands):
-        tt = pages(f'{DATA}/{sym}/trades', dict(start=iso(t0), end=iso(t0 + dt.timedelta(minutes=1)), limit=10000, feed='sip'), 'trades')
+        # 12 Dec 2026 (cycles/strays.py): read a minute either side too, and leave out TRF prints (exchange D) more than 0.2% outside the
+        # exchanges' range of those 3 minutes: off-exchange trades reported late at the price of hours earlier (21:00-21:05 ET every
+        # night since Nasdaq 23/5, single prints in the day). With fewer than 3 exchange prints, at 21:00-21:09 ET a TRF print more than
+        # 1% outside the name's own 21:10-21:39 bars is left out; otherwise every print counts.
+        tw = pages(f'{DATA}/{sym}/trades', dict(start=iso(t0 - dt.timedelta(minutes=1)), end=iso(t0 + dt.timedelta(minutes=2)), limit=10000,
+                                                feed='sip'), 'trades')
+        t1 = t0 + dt.timedelta(minutes=1)
+        def _c(t):
+            c = t.get('c') or []; return c if isinstance(c, list) else [c]
+        lit = [t['p'] for t in tw if t.get('x') != 'D' and not (set(_c(t)) & EXCL_PX)]
+        nightm = burst is not None and burst <= t0 < burst + dt.timedelta(minutes=10)
+        if len(lit) >= 3: rng = (min(lit) * (1 - STRAY_TOL), max(lit) * (1 + STRAY_TOL))
+        elif nightm and nref: rng = (nref[0] * (1 - STRAY_NIGHT_TOL), nref[1] * (1 + STRAY_NIGHT_TOL))
+        else: rng = None
+        tt = [t for t in tw if t0 <= dt.datetime.fromisoformat(t['t'][:19] + '+00:00') < t1]
         found = False
         for t in tt:
-            c = t.get('c') or []; c = c if isinstance(c, list) else [c]
+            c = _c(t)
             if 'I' in c: continue                                       # odd lots do not set a bar's high / low
             if burst is not None and t0 == burst and t.get('x') == 'D': continue   # v766: the 8-9 pm dark-venue report burst
             p = t['p']
-            if p > b['h'] + 1e-9 or p < b['l'] - 1e-9: continue           # a print the bar itself leaves out
             if abs(p - bx) < 1e-9: found = True
+            if rng and t.get('x') == 'D' and not (rng[0] <= p <= rng[1]):
+                with LOCK: STATS['stray'] = STATS.get('stray', 0) + 1
+                continue
+            if p > b['h'] + 1e-9 or p < b['l'] - 1e-9: continue           # a print the bar itself leaves out
             if (hi and p > edge + 1e-9) or (not hi and p < edge - 1e-9): got.append((p, t['s'], t['t']))
         with LOCK:
             STATS['trades'] += len(tt)

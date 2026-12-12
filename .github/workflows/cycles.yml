@@ -76,7 +76,8 @@ jobs:
           key: cycles-state-${{ github.run_id }}
           restore-keys: cycles-state-
       # Large: one parquet of 1-minute bars per session (~1.2 GB for 52 weeks) + overnight files. Restored on every run so the cache
-      # stays in use (GitHub evicts caches unused for 7 days); only weekly / full runs save a new one.
+      # stays in use (GitHub evicts caches unused for 7 days); weekly / full runs save a new one, and any run that cleaned stray prints
+      # out of the files (.bars_changed, consist_report.ensure_clean, 12 Dec 2026), so the cleaning is not done again.
       - name: Restore bar store
         uses: actions/cache/restore@v5
         with:
@@ -90,7 +91,7 @@ jobs:
         run: python3 cycles/run_cycles.py ${{ inputs.mode || 'nightly' }} ${{ inputs.day && format('--day {0}', inputs.day) || '' }} ${BETA_NAMES:+--names "$BETA_NAMES"}
 
       - name: Save bar store
-        if: ${{ success() && (inputs.mode == 'weekly52' || inputs.mode == 'full' || hashFiles('cycles_data/reports/.built_weekly52') != '') }}
+        if: ${{ success() && (inputs.mode == 'weekly52' || inputs.mode == 'full' || hashFiles('cycles_data/reports/.built_weekly52') != '' || hashFiles('cycles_data/reports/.bars_changed') != '') }}
         uses: actions/cache/save@v5
         with:
           path: |
