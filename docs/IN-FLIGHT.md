@@ -9,7 +9,10 @@ trust `git log` over it.
 
 ---
 
-## Status: SHIPPED — Dec 12 2026, evening (v790)
+## Status: SHIPPED — Dec 12 2026, evening (v791)
+
+v791: Stock Selection has a "Select a stock list" heading under the title with one line on how the lists are segmented (CLAUDE.md §9 v791). Nothing pending.
+
 
 v790: Home left the menu; the app opens on Multi View Charts after login (Back buttons and `#home` lead there); Most Important Tools =
 Stock Selection, Special Charts & Export, Multi View Charts (CLAUDE.md §9 v790). Nothing pending.

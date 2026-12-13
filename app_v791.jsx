@@ -19264,6 +19264,11 @@ function StockSelectionPage(p){
       {/* v789: no Back button (Albert: not needed; the menu does it) */}
       <div style={{color:C.gold,fontSize:14,fontFamily:F,fontWeight:700,letterSpacing:1}}>Stock Selection &amp; Opportunities</div>
     </div>
+    {/* v791: a heading and one line saying how the lists are segmented (Albert, 12 Dec 2026) */}
+    <div data-testid="ss-select-head" style={{margin:'14px 0 8px',fontFamily:F}}>
+      <div style={{color:C.txtBright,fontSize:11,fontWeight:700,letterSpacing:0.5}}>Select a stock list</div>
+      <div data-testid="ss-select-line" style={{color:C.txtDim,fontSize:9.5,lineHeight:1.5,marginTop:2}}>{'Stocks grouped by average daily dollar volume traded (last 20 sessions): $10bn+ a day, $5bn–10bn, $1bn–5bn and $500m–1bn. All shows every band; Other and Shortlist hold names you add.'}</div>
+    </div>
     <div style={{display:'flex',gap:7,flexWrap:'wrap',alignItems:'center',marginBottom:6}}>
       {SS_LISTS.map(function(L0){var on=L0.o===listO;return <div key={L0.o} data-testid={'ss-list-'+L0.o} style={pill(on)}
         onClick={function(){if(!on){setListO(L0.o);ssLs('ss_list',L0.o);}}}>{L0.label+(counts[L0.o]?' ('+counts[L0.o]+')':'')}</div>;})}
