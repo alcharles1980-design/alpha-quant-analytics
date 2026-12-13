@@ -9,6 +9,11 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 12 2026, evening (v790)
+
+v790: Home left the menu; the app opens on Multi View Charts after login (Back buttons and `#home` lead there); Most Important Tools =
+Stock Selection, Special Charts & Export, Multi View Charts (CLAUDE.md §9 v790). Nothing pending.
+
 ## Status: SHIPPED — Dec 12 2026, 16:45 ET (v778-v789) — handover point
 
 Albert is moving this work to a new chat (12 Dec, 16:43 ET). Everything is committed and live: live `version.json` = v789,

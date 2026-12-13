@@ -28285,7 +28285,7 @@ function MultiViewChartsPage(p){
         <div style={{color:C.accent,fontSize:15,fontFamily:F,fontWeight:700,letterSpacing:1}}>MULTI VIEW CHARTS</div>
         <div style={{color:C.txtDim,fontSize:9,fontFamily:F,marginTop:2}}>One ticker · ten timeframes · interactive candlesticks with volume · Polygon</div>
       </div>
-      <button onClick={p.onBack} style={{padding:'6px 12px',border:'1px solid '+C.border,borderRadius:6,background:C.bgCard,color:C.txt,fontFamily:F,fontSize:10,cursor:'pointer'}}>&#8592; Back</button>
+      {/* v790: no Back button; Multi View Charts is the page the app opens on (Albert, 12 Dec 2026) */}
     </div>
 
     {/* Search */}
@@ -43060,7 +43060,7 @@ function App(){
       // Bare page nav (e.g. from the menu) to a deep-link page: clear any stale deep-link
       // ticker so it doesn't wrongly pre-load the previously deep-linked symbol.
       if(h==='volumeprofile'||h==='gexprofile'||h==='alpaca24atr'||h==='multiviewcharts'||h==='chartexport')setDeepTk('');
-      return h||'home';
+      return (!h||h==='home')?'multiviewcharts':h;
     };
     var onPop=function(){setPageRaw(parseHash());};
     window.addEventListener('popstate',onPop);
@@ -43068,7 +43068,7 @@ function App(){
     // fires hashchange (NOT popstate), so without this the target lagged a click
     // behind ("shows previous ticker, click twice"). Re-parse on every hash change.
     window.addEventListener('hashchange',onPop);
-    if(!window.location.hash)window.location.hash='home';
+    if(!window.location.hash||window.location.hash==='#home')window.location.hash='multiviewcharts';
     return function(){window.removeEventListener('popstate',onPop);window.removeEventListener('hashchange',onPop);};
   },[]);
   var ss=useState(typeof sessionStorage!=='undefined'&&sessionStorage.getItem('aq_auth')==='1'?false:true),showSplash=ss[0],setShowSplash=ss[1];
@@ -43095,7 +43095,7 @@ function App(){
     if(h&&h.indexOf('cheatsheet:')===0)return 'cheatsheet';
     var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport):(.+)$/);
     if(m)return m[1];
-    return h||'home';
+    return (!h||h==='home')?'multiviewcharts':h;
   }),page=ps[0],setPageRaw=ps[1];
   var opi=useState(null),optPageInit=opi[0],setOptPageInit=opi[1];
   var cst=useState(function(){
@@ -43378,7 +43378,7 @@ function App(){
       setProg('');
     }catch(e){setErr(e.message);setProg('');}finally{setLd(false);}
   };
-  var menuItems=[{key:'home',label:'Home',icon:'\u2302'},{key:'mithdr',label:'Most Important Tools',type:'header'},{key:'stockselection',label:'Stock Selection & Opportunities',icon:'\u25C8'},{key:'chartexport',label:'Special Charts & Export',icon:'\u21E9'},{key:'ethdr',label:'Essential Tools',type:'header'},{key:'stocksatglance',label:'Stocks At Glance',icon:'\u25A6'},{key:'violentchop',label:'Holy Grail Screener',icon:'\u2928'},{key:'cyclesreturns',label:'Stocks By Cycles Returns % List',icon:'\u21BB'},{key:'volrankings',label:'Volatility Rankings',icon:'\u25A5'},{key:'mostactives',label:'Most Actives',icon:'\u2191'},{key:'compound',label:'Compounding Tracker',icon:'\u25F7'},{key:'hiddenlevels',label:'Hidden Liquidity Levels',icon:'\u25C9'},{key:'multiviewcharts',label:'Multi View Charts',icon:'\u25A6'},{key:'sectoroverview',label:'US Market Sector Overview',icon:'\u25F4'},{key:'dailylowswing',label:'Daily Low To Swing High Screener',icon:'\u2922'},{key:'swingscreener',label:'Hourly Low To Swing High Screener',icon:'\u2922'},{key:'minuteswingscreener',label:'Minute Low To Swing High Screener',icon:'\u22CF'},{key:'volumeprofile',label:'Volume Profile (Multi-TF)',icon:'\u2637'},{key:'alpaca24atr',label:'24 Hour Stock Trade Profile',icon:'\u2261'},{key:'atrscreener',label:'ATR Stock Screener',icon:'\u25A4'},{key:'companyfundamentals',label:'Company Fundamentals',icon:'\u25F0'},{key:'optionschain',label:'Options Chain Viewer',icon:'\u25C7'},{key:'gexprofile',label:'GEX & Options Profile',icon:'\u0393'},{key:'hedgecalc',label:'Config Calculator & Hedging',icon:'\u2637'},{key:'nextdayrange',label:'Next Day Range Tool',icon:'\u2194'},{key:'fullmarketscan',label:'Full Market Scan',icon:'\u2316'},{key:'overnighthourly',label:'Overnight Hourly Activity',icon:'\u263E'},{key:'tradingzones',label:'World Trading Time Zones',icon:'\u25D1'},{key:'dktracker',label:'Leverage DK Tracker',icon:'\u2A4D'},{key:'s1h',label:'Stage 1: Measurement',type:'header'},{key:'objectives',label:'Objectives',icon:'\u25C9',indent:true},{key:'theproblem',label:'The Problem',icon:'\u26A0',indent:true},{key:'logic',label:'Core Logic',icon:'\u2261',indent:true},{key:'tradefinder',label:'Polygon Trade Finder',icon:'\u2315',indent:true},{key:'alpacafinder',label:'Alpaca Trade Finder',icon:'\u2726',indent:true},{key:'upload',label:'Verify Logic Data Upload',icon:'\u21E7',indent:true},{key:'main',label:'Cycles Analysis',icon:'\u2941',indent:true},{key:'optimal',label:'Daily Optimal TP% Finder',icon:'\u2605',indent:true},{key:'s1div',type:'divider'},{key:'s2h',label:'Stage 2: Optimization',type:'header'},{key:'adaptive',label:'Adaptive Optimization Logic',icon:'\u2699',indent:true},{key:'hourlyopt',label:'Hourly Optimal TP% Finder',icon:'\u2606',indent:true},{key:'s2div',type:'divider'},{key:'s3h',label:'Stage 3: Correlation',type:'header'},{key:'corrlogic',label:'Correlation Analysis Logic',icon:'\u2263',indent:true},{key:'features',label:'Features List',icon:'\u2630',indent:true},{key:'builddata',label:'Build Data Set',icon:'\u25B7',indent:true},{key:'corrfinder',label:'Correlation Finder',icon:'\u2726',indent:true},{key:'s3div',type:'divider'},{key:'s4h',label:'Stage 4: Prediction',type:'header'},{key:'predictlogic',label:'Prediction Logic',icon:'\u2263',indent:true},{key:'modelfinder',label:'ML Model Finder',icon:'\u2726',indent:true},{key:'predict',label:'Hourly TP% Predictor',icon:'\u2605',indent:true},{key:'s4div',type:'divider'},{key:'s5h',label:'Stage 5: Reinforcement Learning & AI Agents',type:'header'},{key:'aiagents',label:'Overview',icon:'\u2726',indent:true},{key:'s5div',type:'divider'},{key:'s6h',label:'Stage 6: Screening',type:'header'},{key:'oscscreener',label:'Stock Oscillation Screener',icon:'\u25CE',indent:true},{key:'closehighscreener',label:'Close To Swing High Screener',icon:'\u2934',indent:true},{key:'dailyswingscreener',label:'Daily Close To High Screener',icon:'\u2935',indent:true},{key:'dirbias',label:'Directional Bias & Streaks',icon:'\u2195',indent:true},{key:'recovery',label:'Recovery After Drop',icon:'\u21A9',indent:true},{key:'pullback',label:'Pullback After Rally',icon:'\u21AA',indent:true},{key:'zscore',label:'Mean Reversion Z-Score',icon:'\u2124',indent:true},{key:'squeeze',label:'Volatility Squeeze Detector',icon:'\u2B25',indent:true},{key:'rangepos',label:'52-Week Range Position',icon:'\u2195',indent:true},{key:'confluence',label:'Multi-Signal Confluence',icon:'\u2726',indent:true},{key:'volregime',label:'Volatility Regime Classification',icon:'\u25A3',indent:true},{key:'hourlyregime',label:'Hourly Volatility Regimes',icon:'\u2591',indent:true},{key:'cyclesim',label:'Cycle Simulator',icon:'\u21BB',indent:true},{key:'mfetracker',label:'MFE Tracker',icon:'\u2197',indent:true},{key:'overlapscreener',label:'Overlap Ratio Screener',icon:'\u2588',indent:true},{key:'extvol',label:'Extended Hours Activity',icon:'\u23F0',indent:true},{key:'ahprofile',label:'After-Hours Profile',icon:'\u223F',indent:true},{key:'unimembership',label:'Universe Membership',icon:'\u25CE',indent:true},{key:'hourlydata',label:'Hourly Data',icon:'\u23F2',indent:true},{key:'tradeanalysis',label:'Trade Analysis',icon:'\u25A3',indent:true},{key:'atranalysis',label:'Highest ATR %',icon:'\u25B2',indent:true},{key:'s6div',type:'divider'},{key:'s7h',label:'Stage 7: Live Analytics',type:'header'},{key:'mfedash',label:'MFE Dashboard',icon:'\u2605',indent:true},{key:'trueswing',label:'True Swing Analyzer',icon:'\u223F',indent:true},{key:'gridscanner',label:'Oscillation Candidate Scanner',icon:'\u25A6',indent:true},{key:'s7div',type:'divider'},{key:'s8h',label:'Stage 8: Forecasting',type:'header'},{key:'rangepredictor',label:'Range Predictor',icon:'\u2194',indent:true},{key:'volconcentration',label:'Volume Concentration',icon:'\u2585',indent:true},{key:'cycledensity',label:'Cycle Density Scanner',icon:'\u21BB',indent:true},{key:'cyclespeed',label:'Cycle Speed Analyzer',icon:'\u23F1',indent:true},{key:'gridplanner',label:'Oscillation Deployment Planner',icon:'\u25A8',indent:true},{key:'hourlyreturns',label:'Hourly Returns Heatmap',icon:'\u2600',indent:true},{key:'volstability',label:'Vol Stability Ranking',icon:'\u2261',indent:true},{key:'s8div',type:'divider'},{key:'s9h',label:'Stage 9: Dollar Volume Time',type:'header'},{key:'dvtlogic',label:'Dollar Volume Time Logic',icon:'\u2263',indent:true},{key:'dvtcalibrate',label:'Calibrate Thresholds',icon:'\u2699',indent:true},{key:'dvtbuilder',label:'Dollar Bar Builder',icon:'\u25A6',indent:true},{key:'dvtcompare',label:'Dollar vs Clock Comparison',icon:'\u2A4D',indent:true},{key:'dvtfeatures',label:'Dollar Features List',icon:'\u2630',indent:true},{key:'dvtbuild',label:'Build Dollar Data Set',icon:'\u25B7',indent:true},{key:'dvtcorr',label:'Dollar Correlation Finder',icon:'\u2726',indent:true},{key:'s9div',type:'divider'},{key:'s10h',label:'Stage 10: Chart Patterns',type:'header'},{key:'chartpatterns',label:'Chart Pattern Detection',icon:'\u25E2',indent:true},{key:'s10div',type:'divider'},{key:'sAh',label:'Stage A: Stock Classification',type:'header'},{key:'stockclass',label:'Vol \u00D7 Trend Regime Grid',icon:'\u25A6',indent:true},{key:'sAdiv',type:'divider'},{key:'sBh',label:'Stage B: Live Oscillation',type:'header'},{key:'opttpmin',label:'Optimal TP% · Minute Bars',icon:'\u25C9',indent:true},{key:'sBdiv',type:'divider'},{key:'batch',label:'Import Stock Data',icon:'\u25B6'},{key:'dbmanage',label:'Database Management',icon:'\u2630',indent:true},{key:'rawdata',label:'Download Raw Data',icon:'\u21E9',indent:true},{key:'source',label:'Source Code',icon:'\u2039\u203A'},{key:'alerting',label:'Alerting System',icon:'\u2709'},{key:'settings',label:'Settings',icon:'\u2699'},{key:'logout',label:'Logout',icon:'\u2192'}];
+  var menuItems=[{key:'mithdr',label:'Most Important Tools',type:'header'},{key:'stockselection',label:'Stock Selection & Opportunities',icon:'\u25C8'},{key:'chartexport',label:'Special Charts & Export',icon:'\u21E9'},{key:'multiviewcharts',label:'Multi View Charts',icon:'\u25A6'},{key:'ethdr',label:'Essential Tools',type:'header'},{key:'stocksatglance',label:'Stocks At Glance',icon:'\u25A6'},{key:'violentchop',label:'Holy Grail Screener',icon:'\u2928'},{key:'cyclesreturns',label:'Stocks By Cycles Returns % List',icon:'\u21BB'},{key:'volrankings',label:'Volatility Rankings',icon:'\u25A5'},{key:'mostactives',label:'Most Actives',icon:'\u2191'},{key:'compound',label:'Compounding Tracker',icon:'\u25F7'},{key:'hiddenlevels',label:'Hidden Liquidity Levels',icon:'\u25C9'},{key:'sectoroverview',label:'US Market Sector Overview',icon:'\u25F4'},{key:'dailylowswing',label:'Daily Low To Swing High Screener',icon:'\u2922'},{key:'swingscreener',label:'Hourly Low To Swing High Screener',icon:'\u2922'},{key:'minuteswingscreener',label:'Minute Low To Swing High Screener',icon:'\u22CF'},{key:'volumeprofile',label:'Volume Profile (Multi-TF)',icon:'\u2637'},{key:'alpaca24atr',label:'24 Hour Stock Trade Profile',icon:'\u2261'},{key:'atrscreener',label:'ATR Stock Screener',icon:'\u25A4'},{key:'companyfundamentals',label:'Company Fundamentals',icon:'\u25F0'},{key:'optionschain',label:'Options Chain Viewer',icon:'\u25C7'},{key:'gexprofile',label:'GEX & Options Profile',icon:'\u0393'},{key:'hedgecalc',label:'Config Calculator & Hedging',icon:'\u2637'},{key:'nextdayrange',label:'Next Day Range Tool',icon:'\u2194'},{key:'fullmarketscan',label:'Full Market Scan',icon:'\u2316'},{key:'overnighthourly',label:'Overnight Hourly Activity',icon:'\u263E'},{key:'tradingzones',label:'World Trading Time Zones',icon:'\u25D1'},{key:'dktracker',label:'Leverage DK Tracker',icon:'\u2A4D'},{key:'s1h',label:'Stage 1: Measurement',type:'header'},{key:'objectives',label:'Objectives',icon:'\u25C9',indent:true},{key:'theproblem',label:'The Problem',icon:'\u26A0',indent:true},{key:'logic',label:'Core Logic',icon:'\u2261',indent:true},{key:'tradefinder',label:'Polygon Trade Finder',icon:'\u2315',indent:true},{key:'alpacafinder',label:'Alpaca Trade Finder',icon:'\u2726',indent:true},{key:'upload',label:'Verify Logic Data Upload',icon:'\u21E7',indent:true},{key:'main',label:'Cycles Analysis',icon:'\u2941',indent:true},{key:'optimal',label:'Daily Optimal TP% Finder',icon:'\u2605',indent:true},{key:'s1div',type:'divider'},{key:'s2h',label:'Stage 2: Optimization',type:'header'},{key:'adaptive',label:'Adaptive Optimization Logic',icon:'\u2699',indent:true},{key:'hourlyopt',label:'Hourly Optimal TP% Finder',icon:'\u2606',indent:true},{key:'s2div',type:'divider'},{key:'s3h',label:'Stage 3: Correlation',type:'header'},{key:'corrlogic',label:'Correlation Analysis Logic',icon:'\u2263',indent:true},{key:'features',label:'Features List',icon:'\u2630',indent:true},{key:'builddata',label:'Build Data Set',icon:'\u25B7',indent:true},{key:'corrfinder',label:'Correlation Finder',icon:'\u2726',indent:true},{key:'s3div',type:'divider'},{key:'s4h',label:'Stage 4: Prediction',type:'header'},{key:'predictlogic',label:'Prediction Logic',icon:'\u2263',indent:true},{key:'modelfinder',label:'ML Model Finder',icon:'\u2726',indent:true},{key:'predict',label:'Hourly TP% Predictor',icon:'\u2605',indent:true},{key:'s4div',type:'divider'},{key:'s5h',label:'Stage 5: Reinforcement Learning & AI Agents',type:'header'},{key:'aiagents',label:'Overview',icon:'\u2726',indent:true},{key:'s5div',type:'divider'},{key:'s6h',label:'Stage 6: Screening',type:'header'},{key:'oscscreener',label:'Stock Oscillation Screener',icon:'\u25CE',indent:true},{key:'closehighscreener',label:'Close To Swing High Screener',icon:'\u2934',indent:true},{key:'dailyswingscreener',label:'Daily Close To High Screener',icon:'\u2935',indent:true},{key:'dirbias',label:'Directional Bias & Streaks',icon:'\u2195',indent:true},{key:'recovery',label:'Recovery After Drop',icon:'\u21A9',indent:true},{key:'pullback',label:'Pullback After Rally',icon:'\u21AA',indent:true},{key:'zscore',label:'Mean Reversion Z-Score',icon:'\u2124',indent:true},{key:'squeeze',label:'Volatility Squeeze Detector',icon:'\u2B25',indent:true},{key:'rangepos',label:'52-Week Range Position',icon:'\u2195',indent:true},{key:'confluence',label:'Multi-Signal Confluence',icon:'\u2726',indent:true},{key:'volregime',label:'Volatility Regime Classification',icon:'\u25A3',indent:true},{key:'hourlyregime',label:'Hourly Volatility Regimes',icon:'\u2591',indent:true},{key:'cyclesim',label:'Cycle Simulator',icon:'\u21BB',indent:true},{key:'mfetracker',label:'MFE Tracker',icon:'\u2197',indent:true},{key:'overlapscreener',label:'Overlap Ratio Screener',icon:'\u2588',indent:true},{key:'extvol',label:'Extended Hours Activity',icon:'\u23F0',indent:true},{key:'ahprofile',label:'After-Hours Profile',icon:'\u223F',indent:true},{key:'unimembership',label:'Universe Membership',icon:'\u25CE',indent:true},{key:'hourlydata',label:'Hourly Data',icon:'\u23F2',indent:true},{key:'tradeanalysis',label:'Trade Analysis',icon:'\u25A3',indent:true},{key:'atranalysis',label:'Highest ATR %',icon:'\u25B2',indent:true},{key:'s6div',type:'divider'},{key:'s7h',label:'Stage 7: Live Analytics',type:'header'},{key:'mfedash',label:'MFE Dashboard',icon:'\u2605',indent:true},{key:'trueswing',label:'True Swing Analyzer',icon:'\u223F',indent:true},{key:'gridscanner',label:'Oscillation Candidate Scanner',icon:'\u25A6',indent:true},{key:'s7div',type:'divider'},{key:'s8h',label:'Stage 8: Forecasting',type:'header'},{key:'rangepredictor',label:'Range Predictor',icon:'\u2194',indent:true},{key:'volconcentration',label:'Volume Concentration',icon:'\u2585',indent:true},{key:'cycledensity',label:'Cycle Density Scanner',icon:'\u21BB',indent:true},{key:'cyclespeed',label:'Cycle Speed Analyzer',icon:'\u23F1',indent:true},{key:'gridplanner',label:'Oscillation Deployment Planner',icon:'\u25A8',indent:true},{key:'hourlyreturns',label:'Hourly Returns Heatmap',icon:'\u2600',indent:true},{key:'volstability',label:'Vol Stability Ranking',icon:'\u2261',indent:true},{key:'s8div',type:'divider'},{key:'s9h',label:'Stage 9: Dollar Volume Time',type:'header'},{key:'dvtlogic',label:'Dollar Volume Time Logic',icon:'\u2263',indent:true},{key:'dvtcalibrate',label:'Calibrate Thresholds',icon:'\u2699',indent:true},{key:'dvtbuilder',label:'Dollar Bar Builder',icon:'\u25A6',indent:true},{key:'dvtcompare',label:'Dollar vs Clock Comparison',icon:'\u2A4D',indent:true},{key:'dvtfeatures',label:'Dollar Features List',icon:'\u2630',indent:true},{key:'dvtbuild',label:'Build Dollar Data Set',icon:'\u25B7',indent:true},{key:'dvtcorr',label:'Dollar Correlation Finder',icon:'\u2726',indent:true},{key:'s9div',type:'divider'},{key:'s10h',label:'Stage 10: Chart Patterns',type:'header'},{key:'chartpatterns',label:'Chart Pattern Detection',icon:'\u25E2',indent:true},{key:'s10div',type:'divider'},{key:'sAh',label:'Stage A: Stock Classification',type:'header'},{key:'stockclass',label:'Vol \u00D7 Trend Regime Grid',icon:'\u25A6',indent:true},{key:'sAdiv',type:'divider'},{key:'sBh',label:'Stage B: Live Oscillation',type:'header'},{key:'opttpmin',label:'Optimal TP% · Minute Bars',icon:'\u25C9',indent:true},{key:'sBdiv',type:'divider'},{key:'batch',label:'Import Stock Data',icon:'\u25B6'},{key:'dbmanage',label:'Database Management',icon:'\u2630',indent:true},{key:'rawdata',label:'Download Raw Data',icon:'\u21E9',indent:true},{key:'source',label:'Source Code',icon:'\u2039\u203A'},{key:'alerting',label:'Alerting System',icon:'\u2709'},{key:'settings',label:'Settings',icon:'\u2699'},{key:'logout',label:'Logout',icon:'\u2192'}];
   if(showSplash)return <Splash onDone={function(){setShowSplash(false);try{sessionStorage.setItem('aq_auth','1');}catch(e){}window.scrollTo(0,0);}}/>;
   return <div style={{background:C.bg,minHeight:'100vh',fontFamily:F,color:C.txt,padding:'12px 14px 80px',position:'relative',maxWidth:devMaxW,margin:'0 auto',transition:'background 0.3s, max-width 0.25s ease'}}>
     <AppVersionNotice/>
@@ -43419,82 +43419,81 @@ function App(){
     {page==='optimal'&&<OptimalTPPage apiKey={pgKey} init={optPageInit} onBack={function(){setOptPageInit(null);setPage('main');}}/>}
     {page==='upload'&&<UploadPage tpPct={parseFloat(tpStr)||1} onBack={function(){setPage('main');}}/>}
     {page==='tradefinder'&&<TradeFinderPage apiKey={pgKey} onBack={function(){setPage('main');}}/>}
-    {page==='alpacafinder'&&<AlpacaTradeFinderPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
-    {page==='alpaca24atr'&&<Alpaca24AtrPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} initialTicker={deepTk} onBack={function(){setPage('home');}}/>}
-    {page==='oscscreener'&&<OscillationScreenerPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='violentchop'&&<ViolentChopScreenerPage devView={devView} ghToken={ghToken} apiKey={pgKey} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='atrscreener'&&<ATRScreenerPage devView={devView} ghToken={ghToken} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='companyfundamentals'&&<CompanyFundamentalsPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='multiviewcharts'&&<MultiViewChartsPage apiKey={pgKey} initialTicker={deepTk} onBack={function(){setPage('home');}}/>}
-    {page==='chartexport'&&<ChartExportPage alpKey={alpKey} alpSecret={alpSecret} initialTicker={deepTk} onBack={function(){setPage('home');}}/>}
-    {page==='swingscreener'&&<SwingScreenerPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='minuteswingscreener'&&<MinuteSwingScreenerPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='overnighthourly'&&<OvernightHourlyPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='tradingzones'&&<WorldTradingTimeZonesPage onBack={function(){setPage('home');}}/>}
-    {page==='dktracker'&&<LeverageDecayTrackerPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='volumeprofile'&&<VolumeProfileMTFPage apiKey={pgKey} initialTicker={deepTk} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='dailylowswing'&&<DailyLowSwingPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='closehighscreener'&&<CloseHighScreenerPage pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='dailyswingscreener'&&<DailySwingScreenerPage pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='dirbias'&&<DirBiasPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='recovery'&&<RecoveryPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='pullback'&&<PullbackPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='zscore'&&<ZScorePage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='squeeze'&&<SqueezePage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='rangepos'&&<RangePositionPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='confluence'&&<ConfluencePage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='volregime'&&<VolRegimePage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='hourlyregime'&&<HourlyRegimePage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='cyclesim'&&<CycleSimPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='mfetracker'&&<MFETrackerPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='overlapscreener'&&<OverlapScreenerPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='extvol'&&<ExtendedHoursVolumePage ghToken={ghToken} onNav={setPage} onBack={function(){setPage('home');}}/>}
+    {page==='alpacafinder'&&<AlpacaTradeFinderPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='alpaca24atr'&&<Alpaca24AtrPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} initialTicker={deepTk} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='oscscreener'&&<OscillationScreenerPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='violentchop'&&<ViolentChopScreenerPage devView={devView} ghToken={ghToken} apiKey={pgKey} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='atrscreener'&&<ATRScreenerPage devView={devView} ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='companyfundamentals'&&<CompanyFundamentalsPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='multiviewcharts'&&<MultiViewChartsPage apiKey={pgKey} initialTicker={deepTk} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='chartexport'&&<ChartExportPage alpKey={alpKey} alpSecret={alpSecret} initialTicker={deepTk} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='swingscreener'&&<SwingScreenerPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='minuteswingscreener'&&<MinuteSwingScreenerPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='overnighthourly'&&<OvernightHourlyPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='tradingzones'&&<WorldTradingTimeZonesPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dktracker'&&<LeverageDecayTrackerPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='volumeprofile'&&<VolumeProfileMTFPage apiKey={pgKey} initialTicker={deepTk} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='dailylowswing'&&<DailyLowSwingPage devView={devView} pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='closehighscreener'&&<CloseHighScreenerPage pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dailyswingscreener'&&<DailySwingScreenerPage pgKey={pgKey} ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dirbias'&&<DirBiasPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='recovery'&&<RecoveryPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='pullback'&&<PullbackPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='zscore'&&<ZScorePage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='squeeze'&&<SqueezePage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='rangepos'&&<RangePositionPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='confluence'&&<ConfluencePage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='volregime'&&<VolRegimePage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='hourlyregime'&&<HourlyRegimePage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='cyclesim'&&<CycleSimPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='mfetracker'&&<MFETrackerPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='overlapscreener'&&<OverlapScreenerPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='extvol'&&<ExtendedHoursVolumePage ghToken={ghToken} onNav={setPage} onBack={function(){setPage('multiviewcharts');}}/>}
     {page==='ahprofile'&&<AHProfilePage apiKey={pgKey} onBack={function(){setPage('extvol');}}/>}
-    {page==='unimembership'&&<UniverseMembershipPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='hourlydata'&&<HourlyDataPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='tradeanalysis'&&<TradeAnalysisPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='atranalysis'&&<AtrAnalysisPage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='stockclass'&&<StockClassificationPage onBack={function(){setPage('home');}}/>}
-    {page==='opttpmin'&&<OptimalTpMinutePage ghToken={ghToken} onBack={function(){setPage('home');}}/>}
-    {page==='mfedash'&&<MFEDashPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='trueswing'&&<TrueSwingPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='gridscanner'&&<GridScannerPage onBack={function(){setPage('home');}}/>}
-    {page==='rangepredictor'&&<RangePredictorPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='volconcentration'&&<VolConcentrationPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='cycledensity'&&<CycleDensityPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='cyclespeed'&&<CycleSpeedPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='gridplanner'&&<GridPlannerPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='hourlyreturns'&&<HourlyReturnsPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='volstability'&&<VolStabilityPage onBack={function(){setPage('home');}}/>}
-    {page==='dvtlogic'&&<DollarVolumeTimeLogicPage onBack={function(){setPage('home');}}/>}
-    {page==='dvtcalibrate'&&<CalibrateThresholdsPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='dvtbuilder'&&<DollarBarBuilderPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='dvtcompare'&&<DollarVsClockComparePage onBack={function(){setPage('home');}}/>}
-    {page==='dvtfeatures'&&<DollarFeaturesListPage onBack={function(){setPage('home');}}/>}
-    {page==='dvtbuild'&&<BuildDollarDataSetPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='dvtcorr'&&<DollarCorrelationFinderPage onBack={function(){setPage('home');}}/>}
-    {page==='chartpatterns'&&<ChartPatternPage apiKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='home'&&<StockProfileCheatSheetPage apiKey={pgKey}/>}
-    {page==='theproblem'&&<HomePage onNav={function(k){setPage(k);}} onBack={function(){setPage('home');}}/>}
-    {page==='objectives'&&<ObjectivesPage onBack={function(){setPage('home');}}/> }
-    {page==='stocksatglance'&&<StocksAtGlancePage devView={devView} onBack={function(){setPage('home');}} apiKey={pgKey} sb={getSbHeaders} supaUrl={SB_URL} onApiDocs={function(){setPage('glanceapi');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='unimembership'&&<UniverseMembershipPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='hourlydata'&&<HourlyDataPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='tradeanalysis'&&<TradeAnalysisPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='atranalysis'&&<AtrAnalysisPage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='stockclass'&&<StockClassificationPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='opttpmin'&&<OptimalTpMinutePage ghToken={ghToken} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='mfedash'&&<MFEDashPage ghToken={ghToken} apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='trueswing'&&<TrueSwingPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='gridscanner'&&<GridScannerPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='rangepredictor'&&<RangePredictorPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='volconcentration'&&<VolConcentrationPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='cycledensity'&&<CycleDensityPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='cyclespeed'&&<CycleSpeedPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='gridplanner'&&<GridPlannerPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='hourlyreturns'&&<HourlyReturnsPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='volstability'&&<VolStabilityPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dvtlogic'&&<DollarVolumeTimeLogicPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dvtcalibrate'&&<CalibrateThresholdsPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dvtbuilder'&&<DollarBarBuilderPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dvtcompare'&&<DollarVsClockComparePage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dvtfeatures'&&<DollarFeaturesListPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dvtbuild'&&<BuildDollarDataSetPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='dvtcorr'&&<DollarCorrelationFinderPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='chartpatterns'&&<ChartPatternPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='theproblem'&&<HomePage onNav={function(k){setPage(k);}} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='objectives'&&<ObjectivesPage onBack={function(){setPage('multiviewcharts');}}/> }
+    {page==='stocksatglance'&&<StocksAtGlancePage devView={devView} onBack={function(){setPage('multiviewcharts');}} apiKey={pgKey} sb={getSbHeaders} supaUrl={SB_URL} onApiDocs={function(){setPage('glanceapi');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
     {page==='glanceapi'&&<GlanceApiDocsPage onBack={function(){setPage('stocksatglance');}}/>}
-    {page==='optionschain'&&<OptionsChainPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
-    {page==='gexprofile'&&<GexOptionsProfilePage alpKey={alpKey} alpSecret={alpSecret} initialSymbol={deepTk} onBack={function(){setPage('home');}}/>}
-    {page==='hedgecalc'&&<HedgeCalcPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
-    {page==='nextdayrange'&&<NextDayRangePage apiKey={pgKey} alpKey={alpKey} alpSecret={alpSecret} sb={getSbHeaders} supaUrl={SB_URL} onBack={function(){setPage('home');}}/>}
-    {page==='cyclesreturns'&&<CyclesReturnsListPage onBack={function(){setPage('home');}}/>}
-    {page==='stockselection'&&<StockSelectionPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
-    {page==='volrankings'&&<VolatilityRankingsPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
-    {page==='hiddenlevels'&&<HiddenLevelsPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('home');}}/>}
-    {page==='compound'&&<CompoundTrackerPage onBack={function(){setPage('home');}}/>}
-    {page==='mostactives'&&<MostActivesPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} pgKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='fullmarketscan'&&<FullMarketScanPage pgKey={pgKey} onBack={function(){setPage('home');}}/>}
-    {page==='sectoroverview'&&<SectorOverviewPage onBack={function(){setPage('home');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
-    {page==='cheatsheet'&&<StockProfileCheatSheetPage apiKey={pgKey} initialTicker={csTarget} onBack={function(){setCsTarget('');setPage('home');}}/>}
+    {page==='optionschain'&&<OptionsChainPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='gexprofile'&&<GexOptionsProfilePage alpKey={alpKey} alpSecret={alpSecret} initialSymbol={deepTk} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='hedgecalc'&&<HedgeCalcPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='nextdayrange'&&<NextDayRangePage apiKey={pgKey} alpKey={alpKey} alpSecret={alpSecret} sb={getSbHeaders} supaUrl={SB_URL} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='cyclesreturns'&&<CyclesReturnsListPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='stockselection'&&<StockSelectionPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='volrankings'&&<VolatilityRankingsPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='hiddenlevels'&&<HiddenLevelsPage alpKey={alpKey} alpSecret={alpSecret} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='compound'&&<CompoundTrackerPage onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='mostactives'&&<MostActivesPage devView={devView} alpKey={alpKey} alpSecret={alpSecret} pgKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='fullmarketscan'&&<FullMarketScanPage pgKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
+    {page==='sectoroverview'&&<SectorOverviewPage onBack={function(){setPage('multiviewcharts');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
+    {page==='cheatsheet'&&<StockProfileCheatSheetPage apiKey={pgKey} initialTicker={csTarget} onBack={function(){setCsTarget('');setPage('multiviewcharts');}}/>}
     {page==='dbmanage'&&<DbManagePage onBack={function(){setPage('main');}}/>}
     {page==='source'&&<SourcePage onBack={function(){setPage('main');}}/>}
-    {page==='alerting'&&<AlertingSystemPage onBack={function(){setPage('home');}}/>}
+    {page==='alerting'&&<AlertingSystemPage onBack={function(){setPage('multiviewcharts');}}/>}
     {page==='settings'&&<SettingsPage apiKey={pgKey} sbUrl={sbUrl} sbKey={sbKey} ghToken={ghToken} alpKey={alpKey} alpSecret={alpSecret} onSave={function(k){setPgKey(k);}} onSaveSb={function(u,k){setSbUrl(u);setSbKey(k);SB_URL=u;SB_KEY=k;}} onSaveGh={function(t){setGhToken(t);}} onSaveAlp={function(k,s){setAlpKey(k);setAlpSecret(s);}} onBack={function(){setPage('main');}}/>}
     {page==='logic'&&<LogicPage onBack={function(){setPage('main');}}/>}
     {page==='main'&&<div>
