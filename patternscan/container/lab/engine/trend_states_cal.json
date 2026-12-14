@@ -1,0 +1,41 @@
+{
+ "AMZN": {
+  "source": "EXP-0268 (D-323), calibrated 2026-12-04 on 2016-01-04 to 2026-12-04; drift-free noise thresholds (review N2)",
+  "D": {
+   "N": 20,
+   "h": 5,
+   "use": "description only (EXP-0268: no forecast value detected)",
+   "note": "EXP-0268 (pre-registered, 2016-26): no forecast value detected for these states; the test could only see effects above about 2% per 5 sessions. At this 20-session window trends neither continued nor reversed in 2022-26 (+0.05%; 2016-21 -0.93%). After AMZN downtrends much of the next week's bounce was the market's own (QQQ); after uptrends AMZN lagged QQQ (2022-26, 40-session window: -1.5%).",
+   "states": {
+    "TREND UP": "What followed, 2016-2026 (317 days, 74 separate spells): over the next 5 sessions AMZN rose 50% of the time, mean -0.11% (-0.09% against QQQ); all days: 56%, +0.42% (+0.07%). Description, not a forecast.",
+    "TREND DOWN": "What followed, 2016-2026 (116 days, 32 separate spells): over the next 5 sessions AMZN rose 60% of the time, mean +1.13% (+0.06% against QQQ); all days: 56%, +0.42% (+0.07%). Description, not a forecast.",
+    "NEUTRAL": "What followed, 2016-2026 (1799 days, 326 separate spells): over the next 5 sessions AMZN rose 57% of the time, mean +0.40% (+0.07% against QQQ); all days: 56%, +0.42% (+0.07%). Description, not a forecast.",
+    "MEAN-REVERTING": "What followed, 2016-2026 (490 days, 219 separate spells): over the next 5 sessions AMZN rose 58% of the time, mean +0.70% (+0.20% against QQQ); all days: 56%, +0.42% (+0.07%). Description, not a forecast."
+   }
+  },
+  "W": {
+   "N": 13,
+   "h": 4,
+   "use": "description only (EXP-0268: no forecast value detected)",
+   "note": "EXP-0268: no forecast value detected; the test could only see effects above about 5% per 4 weeks, so inconclusive.",
+   "states": {
+    "TREND UP": "What followed, 2016-2026 (126 weeks, 27 separate spells): over the next 4 weeks AMZN rose 68% of the time, mean +1.44% (+0.97% against QQQ); all weeks: 62%, +1.52% (+0.23%). Description, not a forecast.",
+    "TREND DOWN": "2016-2026: 8 weeks in this state in 6 separate spells: too few to describe what followed.",
+    "NEUTRAL": "What followed, 2016-2026 (289 weeks, 95 separate spells): over the next 4 weeks AMZN rose 63% of the time, mean +1.81% (+0.37% against QQQ); all weeks: 62%, +1.52% (+0.23%). Description, not a forecast.",
+    "MEAN-REVERTING": "What followed, 2016-2026 (130 weeks, 63 separate spells): over the next 4 weeks AMZN rose 55% of the time, mean +0.73% (-0.81% against QQQ); all weeks: 62%, +1.52% (+0.23%). Description, not a forecast."
+   }
+  },
+  "M": {
+   "N": 12,
+   "h": 3,
+   "use": "description only (EXP-0268: no forecast value detected)",
+   "note": "EXP-0268: cannot be tested on AMZN alone (3 monthly trend states in 2022-26; only effects above about 13% per 3 months were detectable), so inconclusive.",
+   "states": {
+    "TREND UP": "2016-2026: 43 months in this state in 5 separate spells: too few to describe what followed.",
+    "TREND DOWN": "2016-2026: 3 months in this state in 2 separate spells: too few to describe what followed.",
+    "NEUTRAL": "What followed, 2016-2026 (51 months, 19 separate spells): over the next 3 months AMZN rose 65% of the time, mean +4.41% (-0.69% against QQQ); all months: 66%, +4.57% (+0.21%). Description, not a forecast.",
+    "MEAN-REVERTING": "What followed, 2016-2026 (19 months, 12 separate spells): over the next 3 months AMZN rose 68% of the time, mean +1.50% (-0.66% against QQQ); all months: 66%, +4.57% (+0.21%). Description, not a forecast."
+   }
+  }
+ }
+}

@@ -1,0 +1,38 @@
+name: Deploy Chart Pattern Scan
+
+# The scanner behind the app's Chart Pattern Scan page (patternscan/: a Worker plus a container image built from
+# patternscan/container/Dockerfile). Wrangler builds the image with the runner's Docker and pushes it to Cloudflare's registry.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'patternscan/**'
+      - '.github/workflows/deploy-patternscan.yml'
+
+concurrency: { group: deploy-patternscan, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - name: Install
+        working-directory: patternscan
+        run: npm ci --no-audit --no-fund
+      - name: Deploy Worker and container
+        working-directory: patternscan
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Check it answers
+        run: |
+          for i in 1 2 3 4 5 6; do
+            s=$(curl -s -o /dev/null -w '%{http_code}' https://aqa-pattern-scan.alcharles1980.workers.dev/api/usage) && [ "$s" = 200 ] && { echo "usage 200"; exit 0; }
+            sleep 10
+          done
+          echo "the Worker did not answer /api/usage"; exit 1

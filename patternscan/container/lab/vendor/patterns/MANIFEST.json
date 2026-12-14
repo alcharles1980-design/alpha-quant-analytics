@@ -1,0 +1,218 @@
+{
+ "candlekit": {
+  "title": "candlekit (py-candlekit, Zhiro Dadkhah)",
+  "source": "https://pypi.org/project/py-candlekit/ version 1.0.1 (wheel sha256 d7497b61b367a844d3e15ce335a351460c35784c85e3c868e1e97497deb7c2b5)",
+  "licence": "MIT",
+  "what": "candlestick patterns after Nison (doji, hammer, shooting star, belt hold, marubozu, engulfing, piercing, dark cloud, harami cross, kicking, stars, three soldiers / crows, three inside / outside, three methods): a second engine beside TA-Lib",
+  "patches": 0,
+  "files": {
+   "LICENSE": "ad947767fe054f38b16d4b6fa75546addb89800ba283d917576ad542568227c7",
+   "__init__.py": "dcd3f340b7121d0b6d59b7d97a1a55a491a5dd13f5c2d596da50efed64f998e4",
+   "entity.py": "520564000a23a8e4793769362a196e449b46d9e0117acf95361cd95c602293cc",
+   "patterns.py": "c2971f6011b40bd2ab2404fcd348d9e6829589e76303aa91a186e02572077ce1",
+   "utils.py": "804e35f7d18d329f8e2549a5ec870879d4290241edfdeba0f86826d5816339c1"
+  }
+ },
+ "harmonic_dj": {
+  "title": "HarmonicPatterns (djoffrey)",
+  "source": "https://github.com/djoffrey/HarmonicPatterns at commit 1e0cd81a96132a1c3337dbbfce39f13d4606758b (2026-06-26)",
+  "licence": "MIT",
+  "what": "harmonics on a multi-window zigzag: ABCD, Gartley, Bat, Alt Bat, Butterfly, Crab, Deep Crab, Shark, 5-0, Cypher; forming patterns with the projected D",
+  "patches": 1,
+  "files": {
+   "LICENSE": "2a01b5c38913772713960cb260adc764fdda271cb08c8d3af23312821d3edcbf",
+   "__init__.py": "74c26ae8472bd82734b8f54aa68c4c4a9bdd837a1b043d49cb2f962957277283",
+   "harmonic_patterns.py": "bb5fbedf0136c85f6f18d5d7cd8841f702e9e33551272a9bf055849efe833653"
+  }
+ },
+ "neurotrader": {
+  "title": "TechnicalAnalysisAutomation (neurotrader888)",
+  "source": "https://github.com/neurotrader888/TechnicalAnalysisAutomation at commit da99c20bf3d977b639451258cd6cfca9baa1dcc3 (2023-04-25)",
+  "licence": "MIT",
+  "what": "head & shoulders (+ inverse, rolling-window extremes), flags and pennants (trendline and perceptually-important-point versions), harmonics by directional change (Gartley, Bat, Butterfly, Crab, Deep Crab, Cypher, Shark), market-profile support / resistance",
+  "patches": 9,
+  "files": {
+   "LICENSE": "d0eea335221a9ce020333f13fc56056a940a309d0f54f058ca5bdf83aad955c0",
+   "__init__.py": "9da83474b2634061692f130cdaa689992f381b3308c640c43c81cb1d4b831e34",
+   "directional_change.py": "96d7120a10162810618a1cb47db0b3068a7bc5d9e5f551660d4cfcf41c90c33f",
+   "flags_pennants.py": "cf85efd5817a5fe01555d6b64b038e3e1cf4a22eded514c5064bb6357daf1c45",
+   "harmonic_patterns.py": "a3b1190e18defba3fadac128de036981d8a0923ad9c6083ab97e8e5459fcbbea",
+   "head_shoulders.py": "e469ce79adad92c5529d36bc2a552b41e0831263cf2d89a2588ca5d210ac0ffc",
+   "mp_support_resist.py": "927b035b32ca992b393b5d0db2b24048cf16df4caf59d4420f72a7c749dc7742",
+   "perceptually_important.py": "c721858287634f57da2bbcba95a543ed725c8d4d9f5b15f72593cf61b1f2b2bf",
+   "rolling_window.py": "58ea065d44bf1136fb6d31791e8398f4c4a4417b8d03120aeeea5cfdfcf8d480",
+   "trendline_automation.py": "24e019e7d4730b5f6b1f35fa31d0c27061d0a84914357c1d4a7a2b65f03ca3b8"
+  }
+ },
+ "pytrendline": {
+  "title": "pytrendline (ednunezg)",
+  "source": "https://github.com/ednunezg/pytrendline at commit d575f958818089a41e669262ae843e287251d072 (2024-11-12)",
+  "licence": "MIT",
+  "what": "support and resistance trend lines scored by points, length and closeness, duplicates grouped, breakouts marked",
+  "patches": 2,
+  "files": {
+   "LICENSE": "01296b77b3002604b1171a8cb43abbcf99aa815dd5dcde958f338a73a316429a",
+   "__init__.py": "1f55c6453213686a406d83e246e2c8c652182ebd067a7965d14935a396076c87",
+   "detect.py": "73d0dc59548a23b3b95a21aefadbb01bbfe683efc6b145e837faefeb9b511287",
+   "plot.py": "0b8f28182e113bca01a39c85e56287c149e829490d4bcc2dcaba3ec6fb13bb77",
+   "structs.py": "4771d29f1b420d3543a0eba2a17308041cc5d8c35ee9ef1706b50dec8ac8c65b",
+   "util.py": "709061d451e22d98bfc7dc80d8611f57cf1363d02483e073d5b76d232583e7a5"
+  }
+ },
+ "smc": {
+  "title": "smart-money-concepts (smartmoneyconcepts)",
+  "source": "https://github.com/joshyattridge/smart-money-concepts at commit 1b62fd6c41e1f508e7ed76831a039fa4c82d42f6 (2026-04-03)",
+  "licence": "MIT",
+  "what": "order blocks, liquidity pools, break of structure / change of character, fair value gaps, swing highs / lows, retracements",
+  "patches": 1,
+  "files": {
+   "LICENSE": "c597f69f08d5096ccaa9cc877c58be0542006cc76703577ed1a8ed4631a19a0c",
+   "__init__.py": "025221a43023c50ffb3fa7543e10577fd1e6c5131de03259a85ad274b0de28e0",
+   "smc.py": "6dd994e65322233be420ae750075cbe11a6ca55531521f2afe26b14adf036793"
+  }
+ },
+ "stock_pattern": {
+  "title": "stock-pattern (BennyThadikaran)",
+  "source": "https://github.com/BennyThadikaran/stock-pattern at commit 85c710daa5809f8f85c9e6f3f98ceea200317566 (2025-12-02)",
+  "licence": "GPL-3.0 (private use only; never redistribute)",
+  "what": "VCP (volatility contraction), bull / bear flags, double tops / bottoms, triangles, head & shoulders (+ inverse), trend lines, ABCD, Bat, Gartley, Crab, Butterfly",
+  "patches": 0,
+  "files": {
+   "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+   "__init__.py": "326ce7edb30518f25e51e8e1a4e200d2df2ae40489bce33726703b47e2d4e111",
+   "utils.py": "0dc2760dd69a5ade73ab1c7b3c7ea5174a4004a8d26aad9af9a6b2268a52f3d8"
+  }
+ },
+ "stumpy": {
+  "title": "STUMPY (TD Ameritrade / stumpy-dev): matrix profile",
+  "source": "https://pypi.org/project/stumpy/ version 1.14.1 (wheel sha256 1150c95905fdee5f6cb8c77d7136035c2ef4f4aed8d41af73a550a4cf55c7fc5)",
+  "licence": "BSD-3-Clause",
+  "what": "matrix profile and MASS distance search: the past windows whose shape (z-normalised) is closest to the latest bars (analogs), motifs and discords; needs numba",
+  "patches": 1,
+  "rewrites": 0,
+  "files": {
+   "LICENSE": "36af10790ccc8faa741b5e483f648d101f4df9795e485e2b01b089039a388a4f",
+   "__init__.py": "4166116dd064e9eb060ecd4e3af2b6dacaa6ee431752d3be08d423cb7642eac7",
+   "aamp.py": "6e4e1c50cf4ff6c00cfaf8a2c5a4c7f13838b7b434c619f7428048add31577cb",
+   "aamp_mmotifs.py": "ecd4fba48b3afc545b1a182f3b26fd2c00434e9bfd9c9d72f9a19dea85c8304c",
+   "aamp_motifs.py": "7f989d1f97c49c5911123102f1f9e9b14804e0aeed8a5f33fe3a49e43371804a",
+   "aamp_ostinato.py": "6ed8b11959ad303e81119b4eaa38bb0670c4541b05d7c1a0e377ad5c4e070b8d",
+   "aamp_stimp.py": "fec1c6f2c73be91500d5f2f9cfe40acd4d4bb52d63ec9417a09fdb950e6d8c1c",
+   "aampdist.py": "cadab1e180d4602854a1d1f1348538d06bc639cf6399889f689b8cd1101934e1",
+   "aampdist_snippets.py": "ea24dae706f33b56dae9e8cd84882aaa8b658d22aba4bfd8c894e9b145f7ee0a",
+   "aamped.py": "8bb3013cb615096aa0d93bcb378962f0889fac6e26c781d1115be91e759d994e",
+   "aampi.py": "62ca642ca00b4ea16f1372013beb8a56ec6d6981538b285614c210fd1a4aaadc",
+   "cache.py": "36754bed3724bfc0892947c11715ca5a5bb817c6574827c620026bed3a6f21ea",
+   "chains.py": "4cd5c64d01ac5ff02e85e2d7360c0f609b39734cecc7ac70eabb5d629d8f4d36",
+   "config.py": "5f686b221621be2540c183b3a1dc76f2c0a4944127effa305c2d48b00fae803c",
+   "core.py": "ce0b9f2d9dcd059b894ed137e864160353c6ffdd9b0b696f8b9ac79bc16e122b",
+   "fastmath.py": "e766ae5fa7c59a3f9e26ebcad545b12e1716e7a180f81cf9938f72e78c16910a",
+   "floss.py": "487803fea0728bd95b78e8b43d3342583d983c358f977be14eeb284d7b723d45",
+   "gpu_aamp.py": "2c7b16a127acf55d82068e8586aa44d0f7531b9146b32ea0ae80e98703d7006e",
+   "gpu_aamp_ostinato.py": "fdd8bf92d0bc7820eb905d7f55970172a6a951e2d7b011939a091018f7bdae7d",
+   "gpu_aamp_stimp.py": "07208c040ad7e2d9149c0d4b7e6de48b61c9e0432a8d63d19c633201ec780d96",
+   "gpu_aampdist.py": "59c59b97fd8f3ce5b8c23be007dfbad3ea6e6c794bea4ac726d986e4bc856e20",
+   "gpu_mpdist.py": "b5ac46e844c57d8ec143bd4960e68a1f9fe957cc1725d4dba237a85e9998eee8",
+   "gpu_ostinato.py": "76f1ae994ed7e8ab1d5e6dfeb49addfdf0292f17361b3b327694ac08f8f85c0b",
+   "gpu_stimp.py": "14a5536c5f78957728588dfa6bacd3f4b531aeee212c5746cd024906ea52f2f5",
+   "gpu_stump.py": "315e9dc4c5fa25535fad12e4b8ad79d5157fba465d04b15346344406e0d75455",
+   "maamp.py": "6f4e896740a6854bd83a123592372f5f0ef18211c361b18cf5f81424e4482ed8",
+   "maamped.py": "8a4d62f35b55a6cb5fccddbc2da93710732a40097a2f40bfba7bbfc8902f7407",
+   "mmotifs.py": "7e21f7090d1cf19393620074efc16fc2b46971da8bb5e43017c277b2f4747394",
+   "mmparray.py": "1e52f82122ea5b9eb054f1871f05978487e0569e4b756f551a4b499e21322b9e",
+   "motifs.py": "b3c507fe644f1d1c37e72a5301973fa5ef71e9f9cbd46aa1962db5974b64ec32",
+   "mparray.py": "aad5600047c7e26d18db26a96e73157fe4ee548971fcc765068993640795c3a2",
+   "mpdist.py": "56a603575110eadc62addbe2cf1a45bab111e4cbfacf059a191b9951ea047b73",
+   "mstump.py": "16abddef02f2b7c3baf1400c01a81615cd517b566f04a7856142bc293575ada6",
+   "mstumped.py": "f9a5bb2b3d6958c4855e150b613d3c783ab9d7ca9ddb205387f02638cd3df870",
+   "ostinato.py": "fbdca491064c1b01cb5c21cac2831bfb4fa1f58ae23dbe7fe543739d65ec0c45",
+   "scraamp.py": "77309363dea9c069627ad66c4ff196a8ceaf4552be3ac63dd71a267a5f0885c0",
+   "scrump.py": "e6ed944e0c83d994f00b24719c9245068b607f5ab86873a3d5e9bbe3f4e29077",
+   "snippets.py": "0fdc7716aa68e19d73a3171f31698742669ec66bc4088a5439f8cf901db1ed78",
+   "stamp.py": "eab06e3a7eacfd1d7038400edb3c9d8123b55e4794d9d00347633c9ddb2b889c",
+   "stimp.py": "557d9e3e44b01bccfd70ce5e62fc4e62fe585ed335b3dfd666f4b83ac7ae3c2d",
+   "stomp.py": "9c5502df83ae92508bf6c5d22b57792a627be0bdc096cd2b0171ce89f9ce4151",
+   "stump.py": "2bcfbe76549765be9e9ca900497ca91768fd272541c533fafd16dab3b12203e9",
+   "stumped.py": "57cdcefbb1f5935fb12d5ddc121ca518cccc848d7a2e946afc430e4c143a9d19",
+   "stumpi.py": "688cf5b07507035bfbdfde61affdcfee46ddd97e2fef69952af80afa3a452ce8"
+  }
+ },
+ "taew": {
+  "title": "python-taew (Elliott wave labelling)",
+  "source": "https://github.com/DrEdwardPCB/python-taew at commit e94d044684d8c628cd9b0dd246e162ead1ca025d (2021-05-08)",
+  "licence": "MIT",
+  "what": "Elliott wave 1-2-3-4-5 counts (traditional, alternative, practical 3 / 4 / 5-wave rules) with Fibonacci checks",
+  "patches": 1,
+  "files": {
+   "LICENSE": "42f19a0955477b1c8f7c1cdf387c2de20b5b50638713890b8b62498003a20657",
+   "__init__.py": "906022eaec0a4917cc1b0dda1f9d942565f6d4ffd03481eb2d33f4e16bd23a93",
+   "ew.py": "69c391589e02eb9ccb79a527430e5ae2e3f636ed82dae627be89b4c664ffea6c"
+  }
+ },
+ "trendlib": {
+  "title": "trendlib (GAIIN Technologies): Rust-core indicators and patterns",
+  "source": "https://pypi.org/project/trendlib/ version 0.1.0a4 (source sha256 ef6d6ce3f0cac502d9c711abb786ac7e8beef999f48351eb4c71bc39b2a13ba8; Rust core built here with maturin)",
+  "licence": "Apache-2.0",
+  "what": "63 chart patterns (head and shoulders, double / triple tops, wedges, channels, triangles, flags, cup with handle, busted patterns, Adam & Eve ...), 12 harmonics including Wolfe waves, 19 bar patterns, 61 candlesticks and 170+ indicators; built here from its pinned source (Rust core, forbid(unsafe_code), no runtime dependencies)",
+  "patches": 0,
+  "rewrites": 10,
+  "files": {
+   "LICENSE": "b83025f381e45d803225b99b23dff73b9b47796c3c2cf8ec51e65ceb9fff3169",
+   "NOTICE": "24d092bbb56a823135ddfde085e86cc714d6fdd8ad1529e314aac42489fbe3e2",
+   "__init__.py": "5aa6ea416c79c7e554c463ac98408f1e9236e964ea60d68645171672b5f73691",
+   "_convert.py": "4d45aaac4014a6e70fc147ca26049ba736240f5d14f17ba0bc5f2ac58124aebb",
+   "_core.abi3.so": "30023c5f1ba5d56fc65e3adc34ff2cefd4f6e0604d69e3f1c4967496e9ca3723",
+   "_core.pyi": "2715f5ccf92d5a2b032a8c879b346906e9cc56224aff8bab7d2c1bcfa75c3903",
+   "_functions.py": "19179d1e6e198c3a65fe7c0ce5d853cb5121ed881a924c0944795116393c4ff3",
+   "_stream_base.py": "5e7fd7fd7cc73685b07e7ad53785eb34147fae808df57b60c895dca0368c53a0",
+   "errors.py": "e6aae1b5d6ac47de890048ab95121545fbb422e57753837b7ec89aac8f1f66a4",
+   "stream.py": "c29dc669c7142fe25c319fbe53b5473dfaffe195a4ecd65bb7053bce26e3c389"
+  }
+ },
+ "trendln": {
+  "title": "trendln (Gregory Morse)",
+  "source": "https://pypi.org/project/trendln/ version 0.1.18 (wheel sha256 7d2982ef7de565494580a8bcca23cdd4ed239048b45a4861b88dbe793bc0a5e0)",
+  "licence": "MIT",
+  "what": "support and resistance trend lines through 3+ extrema (numerical-differentiation extrema; n-squared, Hough and probabilistic Hough line search)",
+  "patches": 0,
+  "files": {
+   "LICENSE": "59eaa1e3216aff351d3507477ee5d60f3f411e268c93c1937a2ee33b2784281c",
+   "__init__.py": "05928717a135ae6235ae697e0d519bdf54ab31d7b36f35824d41d7a13a763ec7"
+  }
+ },
+ "wave_alpha": {
+  "title": "wave-alpha (Alex Chen): Elliott wave engine",
+  "source": "https://pypi.org/project/wave-alpha/ version 0.14.3 (wheel sha256 6a679bb389486eb736ab7625c3b2d59ffc76e4cd58522947a4b3472f025923e1)",
+  "licence": "MIT",
+  "what": "Elliott wave counts that enforce the rules (impulse, leading / ending diagonal, zigzag, flat, expanded flat, contracting triangle, WXY) on multi-degree ATR zigzag pivots, scored by fit, Fibonacci confluence and recency; only its pivots, Elliott templates and data types are kept (its data download, LLM, web and backtest parts are not)",
+  "patches": 1,
+  "rewrites": 23,
+  "files": {
+   "LICENSE": "af5236820e9b31aa5b0413829e6fd968fe370887f08781a2e983545031efddb4",
+   "__init__.py": "1268d0659894e6d21ca1141ec731cbfefdaf7bd2d303d8242f86033cee89d08d",
+   "domain.py": "0b03bb7dbba63e88642c940652593b161e5b78da2949dac5fb18440a2f6efb66",
+   "elliott/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "elliott/dsl.py": "0144042355ce7176cce8b634a1aed36f465b3f06526a15cacd937debd6693951",
+   "elliott/enumerator.py": "70b58d84bfcd59cddd82f7f4054e9bcefdaf11e9eec88fce540ac0e71e5611b7",
+   "elliott/fib.py": "67d9b22b2bc9b4e2d9c316215baf590f1f9e1dd7357b4a2355bfd7240e32ab22",
+   "elliott/fib_bands.py": "0f70bc21846feb90e36f26144193ff9e5accc61dbad0212655c2b6ecccd36236",
+   "elliott/fib_features.py": "cd90f935339902beef610f5009a7f0202df44eedeb1ce6a26b8bb91d64ae4a7b",
+   "elliott/models.py": "f2cb941e6548a0ffe3f41afd16d67af2fa8fe62433dd5e2069d98cd0b5a99bf1",
+   "elliott/templates.py": "7221fc5cee2724f93c5287041015e979c7b6fbed54f497f1dc34ece9c297516b",
+   "elliott/templates_data/contracting_triangle.yaml": "4861502585c5823d983a977f91b851abdaf1cff4914b880d54b80bab3f5eb556",
+   "elliott/templates_data/ending_diagonal.yaml": "fd404c28f8a1ab4e892f1021d058a6d44514fd4f4fd79407ef2faa6711edab7c",
+   "elliott/templates_data/expanded_flat.yaml": "6abd7cfc89d25798afadedebdb0306b10f975351124f02cd71fb16d4178d4f32",
+   "elliott/templates_data/flat.yaml": "b9a66034f23c61fccc188ee538a596bea41f8c76ff74c7ba23de7ee2363aa922",
+   "elliott/templates_data/impulse.yaml": "6606f8cee059fbb1aea66da2c7f73b5b7d5041ed9cb675e36abfa181f52a9dec",
+   "elliott/templates_data/leading_diagonal.yaml": "0c79684cdc61686d945437a140f6daa25a50d0f8b39645718c5db441eeed6994",
+   "elliott/templates_data/wxy.yaml": "03d237e0aa40498e7dee85a45d8e7862be5117835d2253eeb7745bc7b8ec22f8",
+   "elliott/templates_data/zigzag.yaml": "543ec15a825ae7423849675726205ebe6a8e7cb637de2b22ff5da801ef5adc68",
+   "elliott/validator.py": "9f8611b52fe1cefd7c36415665aab3f7d7b4e8d8f4c13221b1bfaefe303188af",
+   "pivots/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "pivots/atr.py": "03cc138abb2b3ea4ad3478803eef231eb2978abf983497555a2f9d44c653c8d3",
+   "pivots/models.py": "07604afbd0f922c17f5d94eecef91f9cb430c05d0943aa27babdeb2bec1265c1",
+   "pivots/multi_degree.py": "f079982b50cec2949eb387190cd92e2889e3a4cdf96108f9dc280cb32475b820",
+   "pivots/zigzag.py": "ef822552456c94cab3023fe18ffe31f959cfd07c48903bbf4fcbb16ca7aef8cf"
+  }
+ }
+}

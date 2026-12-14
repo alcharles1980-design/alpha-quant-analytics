@@ -1,0 +1,14 @@
+# Pinned to the versions the scan was checked with (13 Dec 2026, Python 3.13).
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+matplotlib==3.11.2
+pillow==13.0.0
+requests==2.34.2
+TA-Lib==0.8.4
+mplfinance==0.12.10b0
+findiff==0.16.1
+numba==0.68.1
+llvmlite==0.50.0
+pydantic==2.13.5
+PyYAML==6.0.3
