@@ -1905,6 +1905,27 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
 
+### OPS — Chart Pattern Scan: results survive a locked phone; scans across 4 am (Dec 13 2026; no app version)
+
+**User request** (Sun 13 Dec, 22:47 ET): "just check over everything, make sure it all works".
+
+**Checked:** prod-check all green (17 sources current), system-check 0 failures 0 warnings, preflight clean, no handoff gaps, live
+version.json = the v794 build.
+
+**Found and fixed (scanner only, `patternscan/`):**
+- **A locked phone lost the scan.** A phone that locks or leaves the page stops polling; the container slept 90 s after the last request
+  and a finished result (kept only in its memory) was lost, so the next look said "interrupted" and a second scan was used. Now
+  `Scanner.onActivityExpired` asks the container for its jobs (`GET /jobs`), stores finished results and errors in KV, stays awake while
+  a scan runs, and only then stops; the Worker acks collected results (`POST /ack`). A failed scan is kept on its job key and reported at
+  the next look. A stored result is accepted for an idle container only if it is newer than the scan (a lost "Scan again" is not passed
+  off as the old result).
+- **A scan crossing 4 am ET** was looked up under the new day and not found. The container now keeps the day the scan started (`day`
+  in `/run`); the Worker also looks at the previous day's job for 15 minutes after 4 am and stores the result under the new day.
+
+**Verified:** a local test of the Worker (fake KV and container; `/tmp/wt/test.mjs` pattern): 20 of 20 (normal, phone away, still
+running, error while away, across 4 am, lost rescan, idle stop); the live v794 Worker fails 8 of them (the control). The container
+server locally: `/jobs` with the day, `/ack` drops a finished job.
+
 ### v794 — Chart Pattern Scan connected: the lab's chart scan in a Cloudflare Container (Dec 13 2026)
 
 **User request** (Sun 13 Dec, 20:53 ET): "Yes, go ahead, build it" (the plan agreed 19:16-20:18 ET, IN-FLIGHT of v792/v793).

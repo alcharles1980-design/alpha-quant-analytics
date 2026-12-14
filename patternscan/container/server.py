@@ -7,6 +7,8 @@ progress and its result for a few minutes.
   GET  /ping                    -> 200 "ok"
   POST /run      {sym, key_id, secret}   start a scan (or say it is already running / done)
   GET  /status?sym=SYM          -> {state: idle|running|done|error, ...}; 'done' carries the result
+  GET  /jobs                    -> [{sym, state, day, age_s}]: every job held (the Worker collects finished ones before sleeping)
+  POST /ack?sym=SYM             forget a finished job once the Worker has stored it
 
 The Alpaca key arrives with each /run request (the Worker reads AQA's own Algo Trader Plus key); it is passed to the scan in the
 environment of its subprocess only and never written or logged. Data calls are GETs to data.alpaca.markets and the paper API's
@@ -77,12 +79,12 @@ def _run(sym, key_id, secret):
     return dict(state='done', seconds=secs, rc=rc, result=dict(run=R, md=md), images=imgs)
 
 
-def _start(sym, key_id, secret):
+def _start(sym, key_id, secret, day=None):
     with LOCK:
         j = JOBS.get(sym)
         if j and (j['state'] == 'running' or (j['state'] in ('done', 'error') and time.time() - j['t'] < 30)):
             return j
-        JOBS[sym] = dict(state='running', phase='queued', t=time.time())
+        JOBS[sym] = dict(state='running', phase='queued', t=time.time(), day=day)
 
     def go():
         try:
@@ -90,7 +92,7 @@ def _start(sym, key_id, secret):
         except Exception as e:                       # never leave a job 'running'
             res = dict(state='error', error=f'{type(e).__name__}: {e}'[:300])
         with LOCK:
-            JOBS[sym] = dict(res, t=time.time())
+            JOBS[sym] = dict(res, t=time.time(), day=day)
     threading.Thread(target=go, daemon=True).start()
     return JOBS[sym]
 
@@ -123,10 +125,21 @@ class H(BaseHTTPRequestHandler):
             out = {k: v for k, v in j.items() if k != 't'}
             out['age_s'] = round(time.time() - j['t'], 1)
             return self._send(200, out)
+        if u.path == '/jobs':
+            _gc()
+            with LOCK:
+                return self._send(200, [dict(sym=k, state=j['state'], day=j.get('day'), age_s=round(time.time() - j['t'], 1))
+                                        for k, j in JOBS.items()])
         self._send(404, dict(error='not found'))
 
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path == '/ack':
+            sym = (parse_qs(u.query).get('sym') or [''])[0].upper()
+            with LOCK:
+                if JOBS.get(sym, {}).get('state') in ('done', 'error'):
+                    JOBS.pop(sym, None)
+            return self._send(200, dict(ok=True))
         if u.path != '/run':
             return self._send(404, dict(error='not found'))
         try:
@@ -139,7 +152,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(400, dict(error='bad ticker'))
         if not body.get('key_id') or not body.get('secret'):
             return self._send(400, dict(error='no key'))
-        j = _start(sym, body['key_id'], body['secret'])
+        day = body.get('day') if re.match(r'^\d{4}-\d{2}-\d{2}$', str(body.get('day') or '')) else None
+        j = _start(sym, body['key_id'], body['secret'], day)
         self._send(202, dict(state=j['state'], phase=j.get('phase')))
 
 
