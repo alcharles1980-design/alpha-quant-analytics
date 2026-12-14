@@ -22,19 +22,22 @@ are kept out of here.
 | a new session in an **existing sandbox** | `CLAUDE.md` **§1** — reconcile `git log` against §9, read `integrity_log` |
 | about to **ship a change** | **§4** (the 9-step sweep) and **§4a** (the verification gate) |
 | debugging something that "should work" | **§5** — the failure modes, all paid for in production |
-| picking up **Most Actives** (active area) | **§9b** — current state of all four session tabs |
+| picking up **Stock Selection & Opportunities** (the main page) | the skill `.claude/skills/stock-selection-page/` |
+| picking up **Chart Pattern Scan** | `patternscan/README.md` and `CLAUDE.md` §9 v794-v796 |
+| picking up **Most Actives** | **§9b** — current state of the session tabs |
+| an AI agent other than Claude | [`AGENTS.md`](AGENTS.md) |
+| resuming interrupted work | `docs/IN-FLIGHT.md` |
 
 ---
 
 ## Quick start
 
-**This repo is PRIVATE** — a bare `git clone` fails with `could not read Username`, not with
-anything that says "private". Use a PAT, then strip it from the remote:
+**This repo is PUBLIC** (since Nov 2026): cloning needs no token. Pushing does (a short-lived PAT, or the session's git proxy);
+strip any token from the remote afterwards.
 
 ```bash
-git clone https://x-access-token:<PAT>@github.com/alcharles1980-design/alpha-quant-analytics.git
+git clone https://github.com/alcharles1980-design/alpha-quant-analytics.git
 cd alpha-quant-analytics
-git remote set-url origin https://github.com/alcharles1980-design/alpha-quant-analytics.git
 ./scripts/handoff-gap-check.sh   # works immediately — pure bash, no dependencies
 npm install
 npm run preflight                # version skew · route parity · duplicate definitions
@@ -55,7 +58,10 @@ committed one once the `BUILD_TS` stamp is normalised.
 | `scripts/verify-app.js` | Headless verification harness with the §4a disciplines built in. |
 | `*-worker.js` + `wrangler-*.toml` | Cloudflare Workers. Deployed by **GitHub Actions only**. |
 | `pipeline.js`, `chop_pipeline.js`, `*-scanner.js` | Data pipelines, run by Actions / pg_cron. |
-| `docs/CHANGELOG-ARCHIVE.md` | Version entries below v637, verbatim. |
+| `docs/CHANGELOG-ARCHIVE.md` | Version entries older than those in `CLAUDE.md` §9 (v770 and below), verbatim. |
+| `.claude/skills/` | Skills for this repo, incl. `stock-selection-page` (the whole page and its backend). |
+| `patternscan/` | Chart Pattern Scan: Worker + Cloudflare Container running the lab's chart scan. |
+| `cycles/`, `wholeday/`, `gammalab/`, `choplab/` | Nightly / intraday jobs (GitHub Actions dispatched by pg_cron, CLAUDE.md §8y). |
 | `docs/IN-FLIGHT.md` | What is mid-investigation right now. |
 
 ## Deploys

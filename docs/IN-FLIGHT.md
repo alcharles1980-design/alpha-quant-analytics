@@ -9,6 +9,10 @@ trust `git log` over it.
 
 ---
 
+## Status: DONE — Dec 14 2026, handoff refresh (no app version)
+
+CLAUDE.md §9 entries v770 and older (and the old summary paragraph) moved verbatim to `docs/CHANGELOG-ARCHIVE.md` (879 → 395 KB); new short "Current" summary at the top of §9; stale header facts fixed; README (repo public, signposts) and a new `AGENTS.md` for non-Claude agents. Nothing pending.
+
 ## Status: SHIPPED — Dec 14 2026 (v796 intraday trend windows calibrated, lab EXP-0322 / D-398)
 
 v796: Chart Pattern Scan's 30m / 1h / 4h trend windows 13 / 35 / 20 with time-of-day random paths for 30m and 1h (`patternscan/container/mtf.py`).
