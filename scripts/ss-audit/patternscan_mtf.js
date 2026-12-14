@@ -42,7 +42,7 @@ let fails = 0, n = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log
       return js({ error: 'not found' }, 404);
     });
   } else page.on('response', async rs => { const u = rs.url();
-    if (u.startsWith(API + '/api/scan') && rs.request().method() === 'GET') { try { const j = await rs.json(); if (j.state === 'done') RES = j; } catch (e) {} }
+    if (u.startsWith(API + '/api/scan')) { try { const j = await rs.json(); if (j.state === 'done') RES = j; } catch (e) {} }
     const im = u.match(/\/api\/img\/[^/]+\/[^/]+\/(\w+)$/); if (im && rs.status() === 200) seen[im[1]] = 1; });
 
   await page.goto(URL, { waitUntil: 'load' });
@@ -50,7 +50,8 @@ let fails = 0, n = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log
   await page.evaluate(() => { try { localStorage.removeItem('ps_last'); } catch (e) {} location.hash = 'patternscan'; }); await page.waitForTimeout(1500);
   await page.fill('[data-testid=cps-ticker]', SYM.toLowerCase()); await page.click('[data-testid=cps-scan]');
   await page.waitForTimeout(800);
-  ok(/seven time frames/.test(await page.innerText('[data-testid=cps-page]')), 'running line names seven time frames');
+  if (await page.$('[data-testid=cps-running]')) ok(/seven time frames/.test(await page.innerText('[data-testid=cps-running]')), 'running line names seven time frames');  // a kept result shows at once, with no running line
+  if (REAL) { await page.waitForTimeout(2500); if (await page.$('[data-testid=cps-old]')) { console.log('kept result is from the previous version: tapping Scan again'); await page.click('[data-testid=cps-old] [data-testid=cps-again]'); } }
   await page.waitForSelector('[data-testid=cps-frame]', { timeout: REAL ? 420000 : 30000 });
   await page.waitForTimeout(1000);
   ok(RES && RES.result && RES.result.mtf, 'got a multi-time-frame result');

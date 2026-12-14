@@ -9,6 +9,11 @@ trust `git log` over it.
 
 ---
 
+## Status: SHIPPED — Dec 14 2026, 00:05 ET (v795 Chart Pattern Scan on seven time frames)
+
+v795: one scan = 30m / 1h / 4h / 1D / 1W / 1M / 1Y sections, chart first in each (`patternscan/container/mtf.py`, `standard-3`); live and
+checked with a real NVDA scan (CLAUDE.md §9 v795). Nothing pending. Open choice for Albert: calibrate the trend windows for 30m / 1h / 4h.
+
 ## Status: SHIPPED — Dec 13 2026, evening (v794 Chart Pattern Scan connected)
 
 v794: the scanner (`patternscan/`: Worker `aqa-pattern-scan` + Cloudflare Container running the lab's chart scan, lab `602e9cf2` without
