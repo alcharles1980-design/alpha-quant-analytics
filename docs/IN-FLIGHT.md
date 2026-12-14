@@ -9,9 +9,9 @@ trust `git log` over it.
 
 ---
 
-## Status: IN PROGRESS — Dec 13 2026, evening (v792 shipped; Chart Pattern Scan backend next)
+## Status: IN PROGRESS — Dec 13 2026, evening (v793 shipped; Chart Pattern Scan backend next)
 
-v792: old Chart Pattern Detection page removed; new page Chart Pattern Scan (`#patternscan`, Stage 10) takes a ticker but the scanner is
+v792: old Chart Pattern Detection page removed; new page Chart Pattern Scan (`#patternscan`; v793: last item of Most Important Tools) takes a ticker but the scanner is
 not connected (CLAUDE.md §9 v792). **Agreed next steps (Albert, 13 Dec 19:16-20:18 ET; he will say when):** a Cloudflare Container running
 the lab's pattern scan (quant-research-lab `tools/stock_run.py`, daily + weekly + monthly trend states, without the GPL stock_pattern
 library), a Worker in front with results in KV until 4 am ET next day (no Supabase), a daily scan limit (~50), the Alpaca data key as a

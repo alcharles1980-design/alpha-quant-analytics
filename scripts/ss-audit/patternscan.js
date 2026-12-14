@@ -1,4 +1,4 @@
-// v792: Chart Pattern Detection removed; new page Chart Pattern Scan (#patternscan) in its menu place (Stage 10). The scanner
+// v792/v793: Chart Pattern Detection removed; new page Chart Pattern Scan (#patternscan) in its menu place (Stage 10). The scanner
 // is not connected yet: the page takes a ticker, checks it and says so.
 // node patternscan792.js [dist] [390|1280]   (live v791 fails most checks: the control)
 const { URL, serveDist, chromium } = require('./lib');
@@ -24,8 +24,10 @@ let fails = 0, n = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log
     return box ? [...box.children].map(c => c.textContent.trim().replace(/^[^A-Za-z]+/, '')) : []; });
   ok(rows.length > 50, 'menu opened (' + rows.length + ' rows)');
   ok(!rows.some(t => /Chart Pattern Detection/.test(t)), 'no Chart Pattern Detection in the menu');
-  const i = rows.findIndex(t => /^Stage 10/i.test(t));
-  ok(i >= 0 && rows[i + 1] === 'Chart Pattern Scan', 'Chart Pattern Scan right under Stage 10 (' + rows[i + 1] + ')');
+  // v793: last item of Most Important Tools, right before Essential Tools; no empty Stage 10 heading left
+  const i = rows.findIndex(t => /^Essential Tools/i.test(t));
+  ok(i > 0 && rows[i - 1] === 'Chart Pattern Scan' && rows[i - 2] === 'Multi View Charts', 'Chart Pattern Scan last under Most Important Tools (' + rows.slice(i - 2, i).join(' | ') + ')');
+  ok(!rows.some(t => /^Stage 10/i.test(t)), 'no empty Stage 10 heading');
   ok(rows.filter(t => t === 'Chart Pattern Scan').length === 1, 'listed once');
   await page.evaluate(() => { const box = [...document.querySelectorAll('div')].find(d => d.style.zIndex === '100' && d.style.position === 'absolute');
     [...box.children].find(c => /Chart Pattern Scan/.test(c.textContent)).click(); });
