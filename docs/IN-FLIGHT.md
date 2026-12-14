@@ -9,10 +9,10 @@ trust `git log` over it.
 
 ---
 
-## Status: SHIPPED — Dec 14 2026, 00:05 ET (v795 Chart Pattern Scan on seven time frames)
+## Status: SHIPPED — Dec 14 2026 (v796 intraday trend windows calibrated, lab EXP-0322 / D-398)
 
-v795: one scan = 30m / 1h / 4h / 1D / 1W / 1M / 1Y sections, chart first in each (`patternscan/container/mtf.py`, `standard-3`); live and
-checked with a real NVDA scan (CLAUDE.md §9 v795). Nothing pending. Open choice for Albert: calibrate the trend windows for 30m / 1h / 4h.
+v796: Chart Pattern Scan's 30m / 1h / 4h trend windows 13 / 35 / 20 with time-of-day random paths for 30m and 1h (`patternscan/container/mtf.py`).
+Nothing pending. Lead noted in the lab (not tested): 4h trends faded over the next week in both periods.
 
 ## Status: SHIPPED — Dec 13 2026, evening (v794 Chart Pattern Scan connected)
 

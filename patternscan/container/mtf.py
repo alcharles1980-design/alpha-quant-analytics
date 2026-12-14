@@ -39,10 +39,11 @@ LIBS = 'smc,harmonic_dj,taew,neurotrader,trendln,pytrendline,candlekit,wave_alph
 ET = 'America/New_York'
 DATA = 'https://data.alpaca.markets'
 STANDIN0 = dt.date(1901, 1, 1)
-# key, label, bars shown, trend window, nearby windows (D / W / M: the lab's own)
+# key, label, bars shown, trend window, nearby windows (D / W / M: the lab's own). Intraday windows from the lab's EXP-0322
+# (D-398, 14 Dec 2026): no window had forecast value (0 of 6), so readable windows: 30m one session, 1h one week, 4h two weeks.
 TFS = [
-    ('30m', '30-minute', 160, 26, (13, 20, 26, 39, 52)),
-    ('1h', '1-hour', 160, 28, (14, 21, 28, 42, 56)),
+    ('30m', '30-minute', 160, 13, (7, 10, 13, 20, 26)),
+    ('1h', '1-hour', 160, 35, (21, 28, 35, 49, 70)),
     ('4h', '4-hour', 160, 20, (10, 15, 20, 30, 40)),
     ('1D', 'daily', 160, None, TS.NEIGHBOURS['D']),
     ('1W', 'weekly', 104, None, TS.NEIGHBOURS['W']),
@@ -50,6 +51,10 @@ TFS = [
     ('1Y', 'yearly', 40, 4, (3, 4, 5, 6)),
 ]
 
+# EXP-0322 part A: the random-path baseline for each intraday frame. 'slot' keeps the window's time-of-day make-up (the overnight
+# gap and the opening bar sit where they really are); 'iid' is the lab's baseline (engine/trend_states.py).
+BASELINE = {'30m': 'slot', '1h': 'slot', '4h': 'iid'}
+SLOT_MIN = {'30m': 30, '1h': 60, '4h': 240}
 
 def _headers():
     kid, sec = os.environ.get('APCA_DATA_KEY_ID'), os.environ.get('APCA_DATA_SECRET_KEY')
@@ -112,13 +117,21 @@ def frames(sym, now):
         m['date'] = m.t.dt.strftime('%Y-%m-%d %H:%M')
         m['mins'] = ((m.t - m.open).dt.total_seconds() // 60).astype(int)
         m['end'] = np.minimum(m.t + pd.Timedelta(minutes=30), m.close)
+        # trend states read split-adjusted closes (as the lab's engine/trend_states.py and EXP-0322); the charts use adjustment=all
+        try:
+            ms = fetch(sym, '30Min', (now - pd.Timedelta(days=430)).strftime('%Y-%m-%d'), adjustment='split')
+            m['cs'] = m.t.map(dict(zip(ms.t, ms.c.astype(float)))).astype(float)
+        except Exception:
+            m['cs'] = np.nan
         out['30m'] = m[['date', 'o', 'h', 'l', 'c', 'v', 'day', 'end']].rename(columns={'day': 'last_session'}).reset_index(drop=True)
-        h1 = m.assign(k=m.day + '|' + (m.mins // 60).astype(str))
-        h1['end'] = np.minimum(h1.open + pd.to_timedelta((h1.mins // 60 + 1) * 60, unit='m'), h1.close)
-        out['1h'] = _agg(h1, 'k', 'date', 'day')
-        h4 = m.assign(k=m.day + '|' + (m.mins // 240).astype(str))
-        h4['end'] = np.minimum(h4.open + pd.to_timedelta((h4.mins // 240 + 1) * 240, unit='m'), h4.close)
-        out['4h'] = _agg(h4, 'k', 'date', 'day')
+        out['30m']['slot'] = (m.mins // 30).to_numpy(); out['30m']['cs'] = m.cs.to_numpy()
+        for key, w in (('1h', 60), ('4h', 240)):
+            hx = m.assign(k=m.day + '|' + (m.mins // w).astype(str))
+            hx['end'] = np.minimum(hx.open + pd.to_timedelta((hx.mins // w + 1) * w, unit='m'), hx.close)
+            f = _agg(hx, 'k', 'date', 'day')
+            g = hx.groupby('k', sort=True)
+            f['slot'] = (g.mins.first() // w).to_numpy(); f['cs'] = g.cs.last().to_numpy()
+            out[key] = f
     # daily and up
     d = fetch(sym, '1Day', '2016-01-01')
     if not len(d):
@@ -264,6 +277,84 @@ def one_frame(sym, k, label, show, bars, out, log):
     return res, img
 
 
+SLOTS_IN = {'30m': 13, '1h': 7, '4h': 2}
+
+
+def _slot_noise(r, rs, S, N, start, seed=268):
+    """EXP-0322 slot baseline: N driftless returns whose j-th comes from slot (start + j) mod S (slot means removed)."""
+    rng = np.random.default_rng(seed + 1000 * start); s = np.empty((TS.NULL_DRAWS, N))
+    pools = {q: r[rs == q] - r[rs == q].mean() for q in range(S)}
+    for j in range(N):
+        p = pools[(start + j) % S]; s[:, j] = p[rng.integers(0, len(p), TS.NULL_DRAWS)]
+    return np.abs(s.sum(1)) / np.abs(s).sum(1), s.sum(1)
+
+
+def _readings_slot(c, slots, N, S, cache):
+    """The lab's two readings (D-324) with slot-respecting noise: thresholds depend on the window's starting slot."""
+    lc = np.log(c.to_numpy(float)); r = np.diff(lc); rs = slots[1:]
+    er, net = TS.er_series(lc, N)
+    start = np.roll(slots, N - 1)                                  # slot of the window's first return
+    th = {}
+    for q in range(S):
+        if (N, q) not in cache:
+            cache[(N, q)] = _slot_noise(r, rs, S, N, q)
+        e0, n0 = cache[(N, q)]
+        th[q] = (np.quantile(e0, TS.Q_LO), np.quantile(e0, TS.Q_HI), np.quantile(n0, TS.Q_LO), np.quantile(n0, TS.Q_HI))
+    T = np.array([th[int(q)] for q in start])
+    ok = np.isfinite(er) & np.isfinite(net)
+    path = np.where(~ok, 'n/a', np.where(er >= T[:, 1], 'smooth', np.where(er <= T[:, 0], 'choppy', 'normal')))
+    drc = np.where(~ok, 'n/a', np.where(net >= T[:, 3], 'UP', np.where(net <= T[:, 2], 'DOWN', 'FLAT')))
+    ers = np.where(~ok, 'n/a', np.where(path == 'smooth', np.where(net > 0, 'TREND UP', 'TREND DOWN'),
+                                         np.where(path == 'choppy', 'MEAN-REVERTING', 'NEUTRAL')))
+    L = pd.Series(lc); mm = L.rolling(N).mean().to_numpy(); sd = L.rolling(N).std(ddof=0).to_numpy()
+    with np.errstate(invalid='ignore', divide='ignore'):
+        z = np.where(sd > 0, (lc - mm) / sd, 0.0)
+    F = pd.DataFrame({'c': c.to_numpy(float), 'er': er, 'net': net, 'z': z, 'er_state': ers, 'path': path, 'direction': drc},
+                     index=c.index)
+    F['state'] = np.where(ok, F.direction + ', ' + F.path, 'n/a')
+    q = int(start[-1]); e0, n0 = cache[(N, q)]
+    return F, e0, n0, dict(er_lo=th[q][0], er_hi=th[q][1], net_lo=th[q][2], net_hi=th[q][3])
+
+
+def _without_largest_slot(c, slots, N, S):
+    """(direction, path) of the last window with its largest bar return removed; noise of the remaining N-1 slots."""
+    lc = np.log(c.to_numpy(float)); r = np.diff(lc); rs = slots[1:]
+    w = r[-N:]; ws = rs[-N:]; i = int(np.argmax(np.abs(w))); rest = np.delete(w, i); keep = np.delete(ws, i)
+    net = float(rest.sum()); er = abs(net) / float(np.abs(rest).sum())
+    rng = np.random.default_rng(268); s = np.empty((TS.NULL_DRAWS, N - 1))
+    pools = {q: r[rs == q] - r[rs == q].mean() for q in range(S)}
+    for j, q in enumerate(keep):
+        p = pools[int(q)]; s[:, j] = p[rng.integers(0, len(p), TS.NULL_DRAWS)]
+    e0 = np.abs(s.sum(1)) / np.abs(s).sum(1); n0 = s.sum(1)
+    path = 'smooth' if er >= np.quantile(e0, TS.Q_HI) else ('choppy' if er <= np.quantile(e0, TS.Q_LO) else 'normal')
+    d = 'UP' if net >= np.quantile(n0, TS.Q_HI) else ('DOWN' if net <= np.quantile(n0, TS.Q_LO) else 'FLAT')
+    return d, path
+
+
+def one_slot(c, slots, N, tf):
+    """TS._one with the EXP-0322 slot baseline: the same fields, words and confidence rule."""
+    S = SLOTS_IN[tf]; cache = {}
+    F, er0, net0, th = _readings_slot(c, slots, N, S, cache); row = F.iloc[-1]
+    er_pct = float(100 * (er0 <= row.er).mean()); net_pct = float(100 * (net0 <= row.net).mean())
+    near = [_readings_slot(c, slots, n, S, {})[0].iloc[-1] for n in TS.NEIGHBOURS[tf] if len(c) > n + 2]
+    st_d = float(np.mean([x.direction == row.direction for x in near])) if near else np.nan
+    st_p = float(np.mean([x.path == row.path for x in near])) if near else np.nan
+    wd, wp = _without_largest_slot(c, slots, N, S)
+    cd, md = TS._word(row.direction, net_pct, st_d, wd == row.direction, 'UP', 'DOWN')
+    cp, mp = TS._word(row.path, er_pct, st_p, wp == row.path, 'smooth', 'choppy')
+    pc = lambda x: float(100 * (np.exp(x) - 1))
+    spell = int((F.state[::-1] == row.state).cumprod().sum())
+    return dict(bar_date=c.index[-1], window_start=c.index[-N - 1] if len(c) > N else None, state=row.state, bars_in_state=spell,
+                direction=dict(label=row.direction, net_move_pct=pc(row.net), noise_percentile=net_pct, up_if_at_least_pct=pc(th['net_hi']),
+                               down_if_at_most_pct=pc(th['net_lo']), confidence=cd, margin_pct_points=md, same_nearby_windows=st_d,
+                               holds_without_biggest_bar=bool(wd == row.direction)),
+                path=dict(label=row.path, er=float(row.er), noise_percentile=er_pct, smooth_if_er_at_least=th['er_hi'],
+                          choppy_if_er_at_most=th['er_lo'], confidence=cp, margin_pct_points=mp, same_nearby_windows=st_p,
+                          holds_without_biggest_bar=bool(wp == row.path)),
+                er_state=TS.DISPLAY[row.er_state], net_move_pct=pc(row.net), er=float(row.er), er_noise_percentile=er_pct,
+                threshold_low=th['er_lo'], threshold_high=th['er_hi'], z_from_window_mean=float(row.z))
+
+
 def trend(k, win, nb, bars, now, split=None):
     done = bars[bars.end <= now]
     closes = done.c.to_numpy(float)
@@ -271,6 +362,8 @@ def trend(k, win, nb, bars, now, split=None):
         closes = np.array([split.get(x, np.nan) for x in done.last_session.astype(str)])
         if np.isnan(closes).any():
             closes = done.c.to_numpy(float)
+    if k in BASELINE and 'cs' in done and done.cs.notna().all():
+        closes = done.cs.to_numpy(float)
     c = pd.Series(closes, index=done.date.astype(str).to_numpy())
     N = win
     if N is None:
@@ -278,9 +371,12 @@ def trend(k, win, nb, bars, now, split=None):
     TS.NEIGHBOURS[k] = tuple(nb)
     if len(c) < N + 3:
         return dict(timeframe=k, window_bars=N, state='n/a', note=f'only {len(c)} completed bars (needs {N + 3})')
-    info = TS._one(c, N, k)
+    if BASELINE.get(k) == 'slot':
+        info = one_slot(c, done.slot.to_numpy(int), N, k)
+    else:
+        info = TS._one(c, N, k)
     info = json.loads(json.dumps(info, default=lambda o: o.item() if hasattr(o, 'item') else str(o)))
-    info.update(timeframe=k, window_bars=N, completed_bars=int(len(c)))
+    info.update(timeframe=k, window_bars=N, completed_bars=int(len(c)), baseline=BASELINE.get(k, 'iid'))
     return info
 
 

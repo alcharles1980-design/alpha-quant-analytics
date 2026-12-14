@@ -11715,6 +11715,7 @@ function psLabPattern(q){
   return s+' ('+q.start+' → '+q.end+')';
 }
 // the analysis of one time frame, from its own bars (mtf.py)
+var PS_WIN={'30m':' (one session)','1h':' (one week)','4h':' (two weeks)','1D':' (a month)','1W':' (a quarter)','1M':' (half a year)'};
 function PsFrame(p){
   var fr=p.fr,lab=fr.lab,libs=fr.libs,ts=fr.trend||{},k=fr.key;
   var kind=p.alt[k]||'lab',im=(p.images||[]).filter(function(x){return x.kind===k+'_'+kind;})[0];
@@ -11740,7 +11741,7 @@ function PsFrame(p){
       style={{display:'block',width:'100%',aspectRatio:im.w+'/'+im.h,borderRadius:4,margin:'6px 0 4px',cursor:'zoom-in',background:'#22262f'}}/>}
     {hasLibs&&<div style={{display:'flex',gap:6,margin:'2px 0 6px'}}>{tabBtn('lab','Patterns & trendlines')}{tabBtn('libs','Pattern libraries')}</div>}
     <PsBlock k="trend" title="TREND">{ts.state&&ts.state!=='n/a'?<span>
-      <b style={{color:psStateCol(ts.state)}}>{ts.state}</b>{' for '+ts.bars_in_state+' bar'+(ts.bars_in_state===1?'':'s')+' · moved '+psPct(ts.net_move_pct)+' over the last '+ts.window_bars+' bars'}
+      <b style={{color:psStateCol(ts.state)}}>{ts.state}</b>{' for '+ts.bars_in_state+' bar'+(ts.bars_in_state===1?'':'s')+' · moved '+psPct(ts.net_move_pct)+' over the last '+ts.window_bars+' bars'+(PS_WIN[k]||'')}
       <span style={{color:C.txtDim}}>{' · direction '+(ts.direction&&ts.direction.confidence||'?')+', path '+(ts.direction?(ts.path&&ts.path.confidence||'?'):'')}</span></span>
       :<span style={{color:C.txtDim}}>{ts.note||'not enough completed bars'}</span>}</PsBlock>
     {lab&&<PsBlock k="read" title="CHART READ">
@@ -11880,7 +11881,7 @@ function ChartPatternScanPage(p){
           <b style={{color:C.txtBright}}>{f.key}</b>{' '}<span style={{color:psStateCol(s)}}>{s&&s!=='n/a'?s.split(',')[0]:'–'}</span></button>;})}</div>
       {FR.map(function(f){return <PsFrame key={f.key} fr={f} sym={res.sym} images={res.images} imgUrl={imgUrl} alt={alt} setAlt={setAlt} setZoom={setZoom}/>;})}
       <div data-testid="cps-caveat" style={{fontSize:8.5,color:C.txtDim,fontFamily:F,lineHeight:1.5,marginTop:8}}>
-        {'Description only: every pattern, from the lab and from each library, appears about as often in random prices as in real ones; none is a tested forecast. Trend states describe the last window of completed bars (windows for 30-minute, 1-hour, 4-hour and yearly bars are not calibrated). Bars: Alpaca SIP, regular session for 30-minute to 4-hour, adjusted for splits and dividends; yearly history starts in 2016. Source: the research lab’s chart toolkit, run by AQA’s scanner.'}</div>
+        {'Description only: every pattern, from the lab and from each library, appears about as often in random prices as in real ones; none is a tested forecast. Trend states describe the last window of completed bars, against random paths of the stock’s own moves (for 30-minute and 1-hour bars the paths keep each bar’s time of day). Windows: 30-minute one session, 1-hour one week, 4-hour two weeks (the lab’s EXP-0322: no window forecast the next bars, so readable ones), daily a month, weekly a quarter, monthly half a year (EXP-0268); the yearly window is not calibrated (too few years). Bars: Alpaca SIP, regular session for 30-minute to 4-hour, adjusted for splits and dividends; yearly history starts in 2016. Source: the research lab’s chart toolkit, run by AQA’s scanner.'}</div>
     </div>}
     {zoom&&res&&<div data-testid="cps-zoom" onClick={function(){setZoom(null);}} style={{position:'fixed',inset:0,zIndex:9999,background:'rgba(0,0,0,0.92)',overflow:'auto',touchAction:'pan-x pan-y pinch-zoom'}}>
       <div style={{position:'sticky',top:0,left:0,display:'flex',justifyContent:'space-between',padding:'8px 10px',background:'rgba(0,0,0,0.6)',color:'#fff',fontSize:11,fontFamily:F}}>
