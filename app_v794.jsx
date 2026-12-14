@@ -11681,34 +11681,207 @@ function TickerDetailModal(p){
 // v792 (Albert, 13 Dec 2026): replaces Stage 10's in-browser Chart Pattern Detection (removed). The scan itself is the
 // lab's pattern-scan (trendlines, the lab scanner, the outside libraries, trend states; daily + weekly) and will run in a
 // Cloudflare Container behind a Worker, with results kept until 4 am ET. Not connected yet: this version is the page.
+// v794: Chart Pattern Scan, connected. The scan runs in a Cloudflare Container behind the Worker aqa-pattern-scan (repo patternscan/):
+// the research lab's tools/stock_run.py (trend states daily / weekly / monthly, Finviz-style trendlines, the lab's pattern scanner and ten
+// outside pattern libraries, daily and weekly), copied verbatim without the GPL stock-pattern library. Results and charts are kept in the
+// Worker's KV until 4 am ET; at most 50 scans are started a day; showing a kept result again costs nothing. Description only.
+var PS_API='https://aqa-pattern-scan.alcharles1980.workers.dev';
+var PS_CHARTS={trendlines:'Trendlines (daily, Finviz style, on candle bodies)',patterns:'Lab pattern scan (daily)',libs:'Outside pattern libraries (daily)',
+  patterns_weekly:'Lab pattern scan (weekly)',libs_weekly:'Outside pattern libraries (weekly)'};
+function psStateCol(s){s=String(s||'');return /^UP/.test(s)?C.accent:/^DOWN/.test(s)?C.red:/^RANGE|MEAN/.test(s)?C.gold:C.txtDim;}
+function psPct(x,d){if(x==null||isNaN(x))return '–';var v=Number(x);return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d==null?1:d)+'%';}
+function psPx(x){if(x==null||isNaN(x))return '–';var v=Number(x);return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+// one '## ' section of the lab's combined reading, as its bullet lines
+function psSection(md,head){
+  var lines=String(md||'').split('\n'),out=[],on=false;
+  for(var i=0;i<lines.length;i++){var L=lines[i];
+    if(L.indexOf('## ')===0){if(on)break;on=L.indexOf('## '+head)===0;continue;}
+    if(on&&L.trim())out.push(L);}
+  return out;
+}
+function PsList(p){
+  if(!p.lines||!p.lines.length)return null;
+  return <div style={{fontSize:9.5,lineHeight:1.55,fontFamily:F,color:C.txt}}>{p.lines.map(function(L,i){
+    var ind=/^\s{2,}-/.test(L),txt=L.replace(/^\s*-\s?/,'');
+    var bold=/^[A-Z][a-z]+:$/.test(L.trim());
+    return <div key={i} style={{paddingLeft:ind?18:bold?0:8,textIndent:ind||bold?0:-8,color:bold?C.txtBright:C.txt,fontWeight:bold?700:400,marginTop:bold?4:0}}>{bold?L.trim():'• '+txt}</div>;})}</div>;
+}
+function PsCard(p){
+  return <div data-testid={p.tid} style={{border:'1px solid '+C.border,borderRadius:6,padding:'8px 10px',margin:'8px 0',background:C.bgCard}}>
+    <div style={{color:C.gold,fontSize:10.5,fontWeight:700,fontFamily:F,letterSpacing:0.5,marginBottom:5}}>{p.title}</div>
+    {p.note&&<div style={{color:C.txtDim,fontSize:8.5,fontFamily:F,lineHeight:1.45,marginBottom:5}}>{p.note}</div>}
+    {p.children}
+  </div>;
+}
+
 function ChartPatternScanPage(p){
   var s1=useState(''),tk=s1[0],setTk=s1[1];
   var s2=useState(null),msg=s2[0],setMsg=s2[1];
+  var s3=useState(null),job=s3[0],setJob=s3[1];          // {sym, state, phase, elapsed_s}
+  var s4=useState(null),res=s4[0],setRes=s4[1];          // a finished scan from the Worker
+  var s5=useState(null),use=s5[0],setUse=s5[1];          // {used, limit, day}
+  var s6=useState(null),zoom=s6[0],setZoom=s6[1];        // chart kind shown full screen
+  var pollRef=useRef(null),symRef=useRef(null);
   var phone=typeof window!=='undefined'&&Math.min(window.screen.width||9999,window.screen.height||9999)<600;
   var norm=function(v){return String(v||'').trim().toUpperCase().replace(/-/g,'.');};
   var valid=function(v){return /^[A-Z]{1,5}(\.[A-Z])?$/.test(v);};
-  var scan=function(){
+  var stopPoll=function(){if(pollRef.current){clearTimeout(pollRef.current);pollRef.current=null;}};
+  useEffect(function(){return stopPoll;},[]);
+  var api=async function(path,opt){
+    var r;
+    for(var k=0;k<3;k++){
+      try{r=await fetch(PS_API+path,Object.assign({cache:'no-store'},opt||{}));}catch(e){r=null;}
+      if(r&&(r.status<500||r.status===502||r.status===503))break;
+      await new Promise(function(ok){setTimeout(ok,[1500,4000][k]||0);});
+    }
+    if(!r)throw new Error('the scanner did not answer (network)');
+    var j=null;try{j=await r.json();}catch(e){}
+    return {status:r.status,j:j||{}};
+  };
+  var took=function(sym,j){
+    if(symRef.current!==sym)return true;                // the user moved on to another ticker
+    if(j.state==='done'){stopPoll();setJob(null);setRes(j);setMsg(null);try{localStorage.setItem('ps_last',sym);}catch(e){}
+      api('/api/usage').then(function(x){if(x.status===200)setUse(x.j);}).catch(function(){});return true;}
+    if(j.state==='error'||j.state==='limit'){stopPoll();setJob(null);setMsg({warn:true,text:sym+': '+(j.error||'the scan failed')});if(j.limit)setUse(j);return true;}
+    if(j.state==='running'){setJob({sym:sym,state:'running',phase:j.phase,elapsed_s:j.elapsed_s||0});return false;}
+    stopPoll();setJob(null);if(j.limit!=null)setUse(j);return true;   // 'none'
+  };
+  var poll=function(sym,t0){
+    stopPoll();
+    pollRef.current=setTimeout(async function(){
+      if(symRef.current!==sym)return;
+      try{var x=await api('/api/scan?sym='+encodeURIComponent(sym));if(took(sym,x.j))return;}
+      catch(e){setJob(function(o){return o&&Object.assign({},o,{note:'connection hiccup; still trying'});});}
+      if(Date.now()-t0>7*60e3){stopPoll();setJob(null);setMsg({warn:true,text:sym+': no result after 7 minutes. Tap Scan to check again (it does not start a second scan while one runs).'});return;}
+      poll(sym,t0);
+    },3000);
+  };
+  // show what is already known for a ticker (a kept result, or a scan in progress), never starting one
+  var look=async function(sym){
+    symRef.current=sym;stopPoll();setRes(null);setMsg(null);setJob(null);
+    try{var x=await api('/api/scan?sym='+encodeURIComponent(sym));if(!took(sym,x.j))poll(sym,Date.now());}
+    catch(e){setMsg({warn:true,text:'Could not reach the scanner: '+e.message});}
+  };
+  var scan=async function(again){
     var t=norm(tk);
     if(!t){setMsg({warn:true,text:'Type a ticker first.'});return;}
     if(!valid(t)){setMsg({warn:true,text:'"'+t+'" is not a US stock or ETF ticker (1 to 5 letters, e.g. NVDA or BRK.B).'});return;}
-    setMsg({warn:false,text:'The scanner is not connected yet, so '+t+' cannot be scanned. It is the next step of this page.'});
+    if(t!==tk)setTk(t);
+    try{history.replaceState(null,'','#patternscan:'+t);}catch(e){}
+    symRef.current=t;stopPoll();setMsg(null);if(!again||(res&&res.sym!==t))setRes(null);
+    setJob({sym:t,state:'running',phase:'sending',elapsed_s:0});
+    try{
+      var x=await api('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sym:t,again:!!again})});
+      if(x.j.used!=null)setUse({used:x.j.used,limit:x.j.limit});
+      if(!took(t,x.j))poll(t,Date.now());
+    }catch(e){setJob(null);setMsg({warn:true,text:'Could not reach the scanner: '+e.message});}
   };
+  useEffect(function(){
+    api('/api/usage').then(function(x){if(x.status===200)setUse(x.j);}).catch(function(){});
+    var t=norm(p.initialTicker||'');
+    if(!valid(t)){try{t=norm(localStorage.getItem('ps_last')||'');}catch(e){t='';}}
+    if(valid(t)){setTk(t);look(t);}
+  },[p.initialTicker]);
+
+  var R=res&&res.result&&res.result.run||null,md=res&&res.result&&res.result.md||'';
+  var ts=R&&R.trend_states,lab=R&&R.lab_daily,close=lab&&lab.close||(R&&R.libs_daily&&R.libs_daily.close);
+  var imgUrl=function(k){return PS_API+'/api/img/'+res.day+'/'+encodeURIComponent(res.sym)+'/'+k;};
+  var et=function(iso){try{return new Date(iso).toLocaleString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',month:'short',day:'numeric'})+' ET';}catch(e){return iso;}};
+  var pm=R&&R.price_map||[];
+  var above=pm.filter(function(r){return r.side==='above';}).slice(-8),inside=pm.filter(function(r){return r.side==='inside';}),below=pm.filter(function(r){return r.side==='below';}).slice(0,8);
+  var pmRow=function(r,i){return <div key={i} style={{display:'flex',gap:8,fontSize:9.5,fontFamily:F,lineHeight:1.5}}>
+    <span style={{minWidth:62,textAlign:'right',color:C.txtBright,fontWeight:700}}>{psPx(r.price)}</span>
+    <span style={{minWidth:46,textAlign:'right',color:r.side==='above'?C.accent:r.side==='below'?C.red:C.gold}}>{psPct(r.dist_pct)}</span>
+    <span style={{color:C.txt,flex:1}}>{r.what}<span style={{color:C.txtDim}}>{' ['+r.source+']'}{r.low!=null?' '+psPx(r.low)+'–'+psPx(r.high):''}</span></span></div>;};
+  var tl=lab&&lab.trendlines||{};
   return <div data-testid="cps-page" style={{padding:phone?'0 8px 30px':'0 14px 30px',maxWidth:1100}}>
     <div style={{display:'flex',alignItems:'center',gap:10,margin:'12px 0 6px'}}>
       <div style={{color:C.gold,fontSize:14,fontFamily:F,fontWeight:700,letterSpacing:1}}>Chart Pattern Scan</div>
     </div>
     <div data-testid="cps-intro" style={{color:C.txtDim,fontSize:9.5,lineHeight:1.55,fontFamily:F,margin:'4px 0 12px'}}>
-      {'Type a ticker and tap Scan. The scan reads trendlines, chart patterns, candlesticks, levels and trend states on daily and weekly bars, from the lab’s pattern scanner and outside pattern libraries, and shows where they agree. Patterns describe the chart; they are not a tested trading signal.'}
+      {'Type a ticker and tap Scan. The scan reads trendlines, chart patterns, candlesticks, levels and trend states on daily and weekly bars, from the lab’s pattern scanner and outside pattern libraries, and shows where they agree. A scan takes about a minute; its result is kept until 4 am ET, so opening it again is instant. Patterns describe the chart; they are not a tested trading signal.'}
     </div>
     <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
       <input data-testid="cps-ticker" placeholder="e.g. NVDA" value={tk} autoCapitalize="characters" autoCorrect="off" spellCheck={false}
         onChange={function(ev){setTk(ev.target.value.toUpperCase());setMsg(null);}}
-        onKeyDown={function(ev){if(ev.key==='Enter')scan();}}
+        onKeyDown={function(ev){if(ev.key==='Enter')scan(false);}}
         style={{width:150,padding:'7px 9px',fontSize:13,fontFamily:F,background:C.bg,color:C.txtBright,border:'1px solid '+C.border,borderRadius:5,outline:'none'}}/>
-      <button data-testid="cps-scan" onClick={scan}
-        style={{padding:'7px 16px',fontSize:12,fontWeight:700,fontFamily:F,borderRadius:5,border:'1px solid '+C.accent,background:C.accent+'22',color:C.accent,cursor:'pointer'}}>Scan</button>
+      <button data-testid="cps-scan" onClick={function(){scan(false);}} disabled={!!job}
+        style={{padding:'7px 16px',fontSize:12,fontWeight:700,fontFamily:F,borderRadius:5,border:'1px solid '+C.accent,background:C.accent+'22',color:C.accent,cursor:job?'default':'pointer',opacity:job?0.5:1}}>Scan</button>
+      {use&&<span data-testid="cps-usage" style={{fontSize:8.5,color:C.txtDim,fontFamily:F}}>{use.used+' of '+use.limit+' scans used today (resets 4 am ET)'}</span>}
     </div>
+    {job&&<div data-testid="cps-running" style={{marginTop:10,fontSize:10,fontFamily:F,color:C.accent}}>
+      {'Scanning '+job.sym+'… '+(job.elapsed_s||0)+' s'+(job.phase==='starting'?' (the scanner is starting)':job.phase==='queued'||job.phase==='sending'?' (queued)':'')+' · usually about a minute'+(job.note?' · '+job.note:'')}</div>}
     {msg&&<div data-testid="cps-msg" style={{marginTop:10,fontSize:10,fontFamily:F,lineHeight:1.5,color:msg.warn?C.warn:C.txtDim}}>{msg.text}</div>}
+    {res&&R&&<div data-testid="cps-result" style={{marginTop:12}}>
+      <div style={{display:'flex',alignItems:'baseline',gap:10,flexWrap:'wrap'}}>
+        <span data-testid="cps-sym" style={{color:C.txtBright,fontSize:16,fontWeight:800,fontFamily:F}}>{res.sym}</span>
+        <span style={{color:C.txtDim,fontSize:9,fontFamily:F}}>{'daily bars to '+(lab&&lab.asof||R.trend_states&&R.trend_states.asof||'?')+' · scanned '+et(res.made_at)+(res.seconds?' in '+Math.round(res.seconds)+' s':'')+' · kept until 4 am ET'}</span>
+        <button data-testid="cps-again" onClick={function(){scan(true);}} disabled={!!job}
+          style={{padding:'3px 9px',fontSize:9.5,fontFamily:F,borderRadius:4,border:'1px solid '+C.border,background:'transparent',color:C.txtDim,cursor:job?'default':'pointer'}}>Scan again</button>
+      </div>
+      <PsCard tid="cps-head" title="Headline">
+        <div style={{fontSize:11,fontFamily:F,color:C.txtBright,lineHeight:1.6}}>
+          {'Close '+psPx(close)}{lab&&lab.atr14?<span>{' · ATR(14) '+psPx(lab.atr14)+' ('+(100*lab.atr14/close).toFixed(1)+'%)'}</span>:null}
+          {lab?<span>{' · Finviz-style label: '}<b style={{color:C.gold}}>{(lab.finviz||[]).join(', ')||'none'}</b></span>:null}
+        </div>
+        {ts&&ts.session_in_progress&&<div style={{fontSize:9,color:C.warn,fontFamily:F}}>{'The last bar is today’s session still in progress: its candle and anything ending today can still change.'}</div>}
+      </PsCard>
+      {ts&&ts.timeframes&&<PsCard tid="cps-trend" title="Trend states" note={'The last window on each time frame, against the stock’s own noise. Market = QQQ. A description, not a forecast.'}>
+        <div style={{display:'grid',gridTemplateColumns:phone?'1fr':'repeat(3,1fr)',gap:6}}>{['D','W','M'].map(function(k){var t=ts.timeframes[k];if(!t)return null;
+          return <div key={k} data-cps-tf={k} style={{border:'1px solid '+C.border,borderRadius:5,padding:'6px 8px'}}>
+            <div style={{fontSize:9,color:C.txtDim,fontFamily:F}}>{t.timeframe.charAt(0).toUpperCase()+t.timeframe.slice(1)+' · last '+t.window_bars+' bars to '+t.bar_date}</div>
+            <div style={{fontSize:13,fontWeight:800,fontFamily:F,color:psStateCol(t.state)}}>{t.state}</div>
+            <div style={{fontSize:9,fontFamily:F,color:C.txt,lineHeight:1.5}}>{'moved '+psPct(t.net_move_pct)+' · '+t.bars_in_state+' bar'+(t.bars_in_state===1?'':'s')+' in this state'}<br/>
+              {'direction '+(t.direction&&t.direction.confidence||'?')+', path '+(t.path&&t.path.confidence||'?')}<br/>
+              <span style={{color:C.txtDim}}>{'QQQ '+t.market_state+' · vs QQQ '+t.vs_market_state}{t.so_far?' · so far '+t.so_far.state:''}</span></div>
+          </div>;})}</div>
+      </PsCard>}
+      <PsCard tid="cps-agree" title="Where two or more sources agree" note="Daily, recent. Zones count only where their prices overlap.">
+        <PsList lines={psSection(md,'Where two or more sources agree')}/>
+        {(R.agreement_weekly||[]).length>0&&<div style={{fontSize:9,fontFamily:F,color:C.txtDim,marginTop:4}}>{'Weekly: '+R.agreement_weekly.map(function(a){return a.family+' '+a.direction+' ('+a.sources.join(', ')+')';}).join('; ')}</div>}
+      </PsCard>
+      {(R.confluence||[]).length>0&&<PsCard tid="cps-conf" title="Where levels from different methods coincide" note={'Clusters no wider than 0.6 ATR; % to the nearer edge from the close '+psPx(close)+'.'}>
+        {R.confluence.slice(0,6).map(function(c,i){return <div key={i} style={{fontSize:9.5,fontFamily:F,lineHeight:1.5,marginBottom:3}}>
+          <b style={{color:C.txtBright}}>{psPx(c.low)+'–'+psPx(c.high)}</b>
+          <span style={{color:c.side==='above'?C.accent:c.side==='below'?C.red:C.gold}}>{' '+c.side+' '+psPct(c.dist_pct)}</span>
+          <span style={{color:C.txtDim}}>{' · '+c.n+' levels from '+c.sources.join(', ')+': '}</span><span style={{color:C.txt}}>{c.what.join('; ')}</span></div>;})}
+      </PsCard>}
+      {pm.length>0&&<PsCard tid="cps-map" title={'Price map (every source; close '+psPx(close)+')'} note="The nearest levels above and below; % to the nearer edge of a zone.">
+        <div style={{fontSize:9,color:C.txtDim,fontFamily:F}}>Above</div>{above.length?above.map(pmRow):<div style={{fontSize:9,color:C.txtDim,fontFamily:F}}>none</div>}
+        {inside.length>0&&<div><div style={{fontSize:9,color:C.txtDim,fontFamily:F,marginTop:4}}>Zones holding the close</div>{inside.map(pmRow)}</div>}
+        <div style={{fontSize:9,color:C.txtDim,fontFamily:F,marginTop:4}}>Below</div>{below.length?below.map(pmRow):<div style={{fontSize:9,color:C.txtDim,fontFamily:F}}>none</div>}
+      </PsCard>}
+      {lab&&<PsCard tid="cps-tl" title="Trendlines (candle bodies, Finviz style)">
+        {['resistance','support'].map(function(k){var x=tl[k];return <div key={k} style={{fontSize:9.5,fontFamily:F,lineHeight:1.5,color:C.txt}}>
+          <b style={{color:k==='support'?C.accent:C.red,textTransform:'capitalize'}}>{k+': '}</b>{x?psPx(x.value_at_end)+' now, '+x.touches+' touches from '+x.date0+' ('+(x.slope>=0?'+':'−')+Math.abs(x.slope).toFixed(3)+' $ a bar)':'none'}</div>;})}
+        {(lab.trendline_breaks||[]).map(function(b,i){return <div key={i} style={{fontSize:9.5,fontFamily:F,color:C.txt,lineHeight:1.5}}>{'• '+b.name+' on '+b.date+' at '+psPx(b.line_value)+(b.held===true?'; still beyond the line':b.held===false?'; failed: back inside on '+b.back_inside:'')}</div>;})}
+      </PsCard>}
+      <PsCard tid="cps-pat" title="Patterns (lab scanner, daily)"><PsList lines={psSection(md,'Patterns (lab scanner)')}/></PsCard>
+      <PsCard tid="cps-libs" title="Outside pattern libraries (daily, recent)" note="Ten open-source libraries run on the same bars: order blocks and fair value gaps, harmonics, Elliott counts, head and shoulders, flags, trend lines, candlesticks, past shapes like now, chart patterns.">
+        <PsList lines={psSection(md,'Outside libraries')}/></PsCard>
+      {(R.last_sessions||[]).length>0&&<PsCard tid="cps-last" title="Last sessions (candles)">
+        {R.last_sessions.map(function(s,i){return <div key={i} style={{fontSize:9.5,fontFamily:F,lineHeight:1.5,marginBottom:3,color:C.txt}}>
+          <b style={{color:C.txtBright}}>{s.date}</b>{' o '+psPx(s.o)+' h '+psPx(s.h)+' l '+psPx(s.l)+' c '+psPx(s.c)+' '}
+          <span style={{color:s.chg_pct>0?C.accent:s.chg_pct<0?C.red:C.txtDim}}>{psPct(s.chg_pct,2)}</span>
+          <span style={{color:C.txtDim}}>{' · '+([].concat(s.lab_setups,s.candlekit).join('; ')||'no candlestick setup')}</span></div>;})}
+      </PsCard>}
+      <PsCard tid="cps-week" title="Weekly view"><PsList lines={psSection(md,'Weekly view')}/></PsCard>
+      {(res.images||[]).length>0&&<PsCard tid="cps-charts" title="Charts" note="Tap a chart to see it full size (scroll and pinch to zoom).">
+        {['trendlines','patterns','libs','patterns_weekly','libs_weekly'].map(function(k){var im=(res.images||[]).filter(function(x){return x.kind===k;})[0];if(!im)return null;
+          return <div key={k} style={{margin:'6px 0 12px'}}>
+            <div style={{fontSize:9.5,color:C.txtBright,fontFamily:F,marginBottom:3}}>{PS_CHARTS[k]||k}</div>
+            <img data-cps-img={k} src={imgUrl(k)} alt={PS_CHARTS[k]||k} loading="lazy" onClick={function(){setZoom(k);}}
+              style={{width:'100%',aspectRatio:im.w+'/'+im.h,borderRadius:4,border:'1px solid '+C.border,cursor:'zoom-in',background:'#fff'}}/></div>;})}
+      </PsCard>}
+      <div data-testid="cps-caveat" style={{fontSize:8.5,color:C.txtDim,fontFamily:F,lineHeight:1.5,marginTop:8}}>
+        {'Description only: every pattern, from the lab and from each library, appears about as often in random prices as in real ones; none is a tested forecast. Trend states describe the last window. Source: the research lab’s chart scan (Alpaca SIP daily bars, split- and dividend-adjusted), run by AQA’s scanner.'}</div>
+    </div>}
+    {zoom&&res&&<div data-testid="cps-zoom" onClick={function(){setZoom(null);}} style={{position:'fixed',inset:0,zIndex:9999,background:'rgba(0,0,0,0.92)',overflow:'auto',touchAction:'pan-x pan-y pinch-zoom'}}>
+      <div style={{position:'sticky',top:0,left:0,display:'flex',justifyContent:'space-between',padding:'8px 10px',background:'rgba(0,0,0,0.6)',color:'#fff',fontSize:11,fontFamily:F}}>
+        <span>{res.sym+' · '+(PS_CHARTS[zoom]||zoom)}</span><span style={{cursor:'pointer',fontWeight:700}}>{'✕ Close'}</span></div>
+      <img src={imgUrl(zoom)} alt="" onClick={function(ev){ev.stopPropagation();}} style={{display:'block',width:phone?'230vw':'100%',maxWidth:phone?'none':'1800px',margin:'0 auto',background:'#fff'}}/>
+    </div>}
   </div>;
 }
 
@@ -42016,11 +42189,11 @@ function App(){
     var parseHash=function(){
       var h=window.location.hash.slice(1);
       if(h&&h.indexOf('cheatsheet:')===0){var tk=h.split(':')[1];setCsTarget(tk||'');return 'cheatsheet';}
-      var dm=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport):(.+)$/);
+      var dm=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport|patternscan):(.+)$/);
       if(dm){setDeepTk(dm[2]);return dm[1];}
       // Bare page nav (e.g. from the menu) to a deep-link page: clear any stale deep-link
       // ticker so it doesn't wrongly pre-load the previously deep-linked symbol.
-      if(h==='volumeprofile'||h==='gexprofile'||h==='alpaca24atr'||h==='multiviewcharts'||h==='chartexport')setDeepTk('');
+      if(h==='volumeprofile'||h==='gexprofile'||h==='alpaca24atr'||h==='multiviewcharts'||h==='chartexport'||h==='patternscan')setDeepTk('');
       return (!h||h==='home')?'multiviewcharts':h;
     };
     var onPop=function(){setPageRaw(parseHash());};
@@ -42054,7 +42227,7 @@ function App(){
   var ps=useState(function(){
     var h=window.location.hash.slice(1);
     if(h&&h.indexOf('cheatsheet:')===0)return 'cheatsheet';
-    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport):(.+)$/);
+    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport|patternscan):(.+)$/);
     if(m)return m[1];
     return (!h||h==='home')?'multiviewcharts':h;
   }),page=ps[0],setPageRaw=ps[1];
@@ -42075,7 +42248,7 @@ function App(){
   // prefilled, nothing loaded.
   var dlt=useState(function(){
     var h=window.location.hash.slice(1);
-    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport):(.+)$/);
+    var m=h.match(/^(volumeprofile|gexprofile|alpaca24atr|multiviewcharts|chartexport|patternscan):(.+)$/);
     return m?m[2]:'';
   }),deepTk=dlt[0],setDeepTk=dlt[1];
   var s2=useState('SOXL'),ticker=s2[0],setTicker=s2[1];
@@ -42434,7 +42607,7 @@ function App(){
     {page==='dvtfeatures'&&<DollarFeaturesListPage onBack={function(){setPage('multiviewcharts');}}/>}
     {page==='dvtbuild'&&<BuildDollarDataSetPage apiKey={pgKey} onBack={function(){setPage('multiviewcharts');}}/>}
     {page==='dvtcorr'&&<DollarCorrelationFinderPage onBack={function(){setPage('multiviewcharts');}}/>}
-    {page==='patternscan'&&<ChartPatternScanPage/>}
+    {page==='patternscan'&&<ChartPatternScanPage initialTicker={deepTk}/>}
     {page==='theproblem'&&<HomePage onNav={function(k){setPage(k);}} onBack={function(){setPage('multiviewcharts');}}/>}
     {page==='objectives'&&<ObjectivesPage onBack={function(){setPage('multiviewcharts');}}/> }
     {page==='stocksatglance'&&<StocksAtGlancePage devView={devView} onBack={function(){setPage('multiviewcharts');}} apiKey={pgKey} sb={getSbHeaders} supaUrl={SB_URL} onApiDocs={function(){setPage('glanceapi');}} onCheatSheet={function(tk){setCsTarget(tk);setPage('cheatsheet');}}/>}
