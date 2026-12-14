@@ -43,7 +43,7 @@ export class Scanner extends Container {
 }
 
 const SYM_RE = /^[A-Z]{1,5}(\.[A-Z])?$/;
-const KINDS = ['trendlines', 'patterns', 'libs', 'patterns_weekly', 'libs_weekly'];
+const KIND_RE = /^(30m|1h|4h|1D|1W|1M|1Y)_(lab|libs)$/;   // v795: one chart per time frame and source
 const ORIGINS = ['https://alpha-quant-analytics.alcharles1980.workers.dev'];
 
 function etParts(ms) {
@@ -94,9 +94,8 @@ async function readDone(env, day, sym) {
 // a finished run from the container: images to KV (binary), the rest as one JSON value
 async function store(env, day, sym, j, exp, jobDay) {
   const kinds = [];
-  for (const k of KINDS) {
-    const im = j.images && j.images[k];
-    if (!im) continue;
+  for (const [k, im] of Object.entries(j.images || {})) {
+    if (!KIND_RE.test(k) || !im) continue;
     const bin = Uint8Array.from(atob(im.b64), (c) => c.charCodeAt(0));
     await env.KV.put(`i:${day}:${sym}:${k}`, bin, { expiration: exp });
     kinds.push({ kind: k, w: im.w, h: im.h });
@@ -135,7 +134,7 @@ export default {
 
     if (u.pathname === '/api/usage') return json(req, await usage(env, day));
 
-    const m = u.pathname.match(/^\/api\/img\/(\d{4}-\d{2}-\d{2})\/([A-Z.]{1,7})\/([a-z_]+)$/);
+    const m = u.pathname.match(/^\/api\/img\/(\d{4}-\d{2}-\d{2})\/([A-Z.]{1,7})\/([0-9A-Za-z_]+)$/);
     if (m) {
       const v = await env.KV.get(`i:${m[1]}:${m[2]}:${m[3]}`, 'arrayBuffer');
       if (!v) return new Response('not found', { status: 404, headers: cors(req) });

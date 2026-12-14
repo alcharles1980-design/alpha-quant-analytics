@@ -1,6 +1,6 @@
 """Chart Pattern Scan: the container's HTTP server (AQA v794).
 
-Runs the research lab's chart scan (lab/tools/stock_run.py, copied verbatim; see ../README.md) for one ticker and hands back the
+Runs the multi-time-frame chart scan (mtf.py over the research lab's toolkit in lab/; see ../README.md) for one ticker and hands back the
 result. The Worker in front (../worker.js) owns the cache, the daily limit and the key; this server keeps no state beyond a run in
 progress and its result for a few minutes.
 
@@ -23,7 +23,7 @@ LAB = Path(__file__).resolve().parent / 'lab'
 WORK = Path('/tmp/scans')
 # the eleven outside libraries less stock-pattern (GPL-3.0: the lab keeps it private; AQA's repository is public)
 LIBS = 'smc,harmonic_dj,taew,neurotrader,trendln,pytrendline,candlekit,wave_alpha,stumpy,trendlib'
-TIMEOUT_S = 300
+TIMEOUT_S = 420
 KEEP_S = 900
 SYM_RE = re.compile(r'^[A-Z]{1,5}(\.[A-Z])?$')
 JOBS, LOCK = {}, threading.Lock()
@@ -40,6 +40,7 @@ def _webp(path, width=1800, q=82):
 
 
 def _run(sym, key_id, secret):
+    """The multi-time-frame scan (mtf.py, v795): 30-minute, 1-hour, 4-hour, daily, weekly, monthly and yearly."""
     out = WORK / sym
     shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith('APCA_')}
@@ -48,35 +49,28 @@ def _run(sym, key_id, secret):
     with SLOTS:
         JOBS[sym]['phase'] = 'scanning'
         try:
-            p = subprocess.run([sys.executable, 'tools/stock_run.py', sym, str(out), '--libs', LIBS], cwd=LAB, env=env,
+            p = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / 'mtf.py'), sym, str(out)], env=env,
                                capture_output=True, text=True, timeout=TIMEOUT_S)
             rc, err = p.returncode, (p.stderr or '').strip().splitlines()[-1:] or ['']
         except subprocess.TimeoutExpired:
             rc, err = -1, [f'the scan took longer than {TIMEOUT_S} s']
     secs = round(time.time() - t0, 1)
-    runs = sorted(glob.glob(str(out / f'{sym}_run_*.json')))
-    if not runs:
+    f = out / 'mtf.json'
+    if not f.exists():
         msg = err[0][:300] if err else 'no output'
         if 'No Alpaca key' in msg or '401' in msg or '403' in msg:
             msg = 'Alpaca refused the data request (key)'
-        elif 'list index out of range' in msg or 'IndexError' in msg or 'KeyError' in msg or 'empty' in msg.lower():
-            msg = f'no daily bars for {sym} (unknown or not traded on a US exchange)'
+        elif 'no daily bars' in msg or 'IndexError' in msg or 'KeyError' in msg or 'empty' in msg.lower():
+            msg = f'no daily bars for {sym} (unknown, too new, or not traded on a US exchange)'
         return dict(state='error', error=msg, seconds=secs)
-    R = json.load(open(runs[-1]))
-    md = open(runs[-1][:-5] + '.md').read()
-    if not R.get('lab_daily') and not R.get('libs_daily'):
-        return dict(state='error', error=f'no daily bars for {sym} (unknown, too new, or not traded on a US exchange)', seconds=secs)
+    R = json.load(open(f))
+    if not R.get('frames'):
+        return dict(state='error', error=f'no bars for {sym}', seconds=secs)
     imgs = {}
-    for f in sorted(glob.glob(str(out / 'slides' / f'{sym}_*.png'))):
-        name = Path(f).stem
-        kind = ('trendlines' if '_trendlines_' in name else 'patterns_weekly' if '_patterns_weekly_' in name else
-                'patterns' if '_patterns_' in name else 'libs_weekly' if '_libs_weekly_' in name else 'libs' if '_libs_' in name else name)
-        b64, w, h = _webp(f)
+    for kind, path in json.load(open(out / 'images.json')).items():
+        b64, w, h = _webp(path)
         imgs[kind] = dict(b64=b64, w=w, h=h)
-    R.pop('outdir', None)
-    for k in ('charts', 'slide_images'):
-        R.pop(k, None)
-    return dict(state='done', seconds=secs, rc=rc, result=dict(run=R, md=md), images=imgs)
+    return dict(state='done', seconds=secs, rc=rc, result=dict(mtf=R), images=imgs)
 
 
 def _start(sym, key_id, secret, day=None):

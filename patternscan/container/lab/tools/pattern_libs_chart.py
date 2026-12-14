@@ -15,6 +15,8 @@ from matplotlib.lines import Line2D
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _ps_axis as PSX  # noqa: E402  (AQA v795)
 from engine import patterns as P, pattern_libs as PL  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -183,13 +185,16 @@ for y, col, txt in tags:
     yy = max(y, placed[-1] + sep) if placed else y
     placed.append(yy)
     ax.text(len(V) + 3, yy, txt, color='black', fontsize=7, va='center', bbox=dict(boxstyle='square,pad=0.2', fc=col, ec='none'), zorder=10, clip_on=False)
-dt = pd.to_datetime(V.date)
-mt = [i for i in range(1, len(V)) if (dt[i].month != dt[i - 1].month if A.tf == 'daily' else dt[i].year != dt[i - 1].year or dt[i].month in (1, 4, 7, 10) and dt[i].month != dt[i - 1].month)]
-ax.set_xticks(mt); ax.set_xticklabels([dt[i].strftime('%b' if A.tf == 'daily' else '%b %y') for i in mt], color=TXT)
+if PSX.active():                                     # AQA (v795): real bar times from stand-in dates (tools/_ps_axis.py)
+    mt, _ml = PSX.ticks(V.date); ax.set_xticks(mt); ax.set_xticklabels(_ml, color=TXT)
+else:
+    dt = pd.to_datetime(V.date)
+    mt = [i for i in range(1, len(V)) if (dt[i].month != dt[i - 1].month if A.tf == 'daily' else dt[i].year != dt[i - 1].year or dt[i].month in (1, 4, 7, 10) and dt[i].month != dt[i - 1].month)]
+    ax.set_xticks(mt); ax.set_xticklabels([dt[i].strftime('%b' if A.tf == 'daily' else '%b %y') for i in mt], color=TXT)
 ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(                 # a price tag hides the tick label under it (D-336)
     lambda v, _: '' if any(abs(v - yy) < sep * 0.8 for yy in placed) else f'{v:.2f}'))
 
-fig.text(0.04, 1 - 0.38 / FH, f"{SYM} {A.tf}: outside pattern libraries as of {last.date}", color='white', fontsize=13, weight='bold')
+fig.text(0.04, 1 - 0.38 / FH, (f"{SYM} {PSX.label()}: outside pattern libraries as of {PSX.real(last.date)}" if PSX.active() else f"{SYM} {A.tf}: outside pattern libraries as of {last.date}"), color='white', fontsize=13, weight='bold')
 fig.text(0.04, 1 - 0.62 / FH, f"C {last.c:.2f}   SMA20 (grey dashes) {last.sma20:.2f}  SMA50 (dash-dot) {last.sma50:.2f}  SMA200 (solid) {last.sma200:.2f}   ATR(14) {RES['atr']:.2f}   "
          f"lab trendlines: {tl['pattern']}   recent = last {A.recent} bars", color=TXT, fontsize=8.5)
 leg = [Line2D([], [], color=C_RES, lw=2, label='lab resistance'), Line2D([], [], color=C_SUP, lw=2, label='lab support')] + \

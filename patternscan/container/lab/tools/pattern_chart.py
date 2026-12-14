@@ -15,6 +15,8 @@ from matplotlib.lines import Line2D
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _ps_axis as PSX  # noqa: E402  (AQA v795)
 from engine import patterns as P, trendlines as T  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -193,13 +195,16 @@ for y, col, txt in tags:
     placed.append(yy)
     ax.text(len(V) + 3, yy, txt, color='black' if col == '#f2c94c' else 'white', fontsize=8, va='center',
             bbox=dict(boxstyle='square,pad=0.2', fc=col, ec='none'), zorder=10, clip_on=False)
-dt = pd.to_datetime(V.date)
-mt = [i for i in range(1, len(V)) if dt[i].month != dt[i - 1].month]
-ax.set_xticks(mt); ax.set_xticklabels([dt[i].strftime('%b') for i in mt], color=TXT)
+if PSX.active():                                     # AQA (v795): real bar times from stand-in dates (tools/_ps_axis.py)
+    mt, _ml = PSX.ticks(V.date); ax.set_xticks(mt); ax.set_xticklabels(_ml, color=TXT)
+else:
+    dt = pd.to_datetime(V.date)
+    mt = [i for i in range(1, len(V)) if dt[i].month != dt[i - 1].month]
+    ax.set_xticks(mt); ax.set_xticklabels([dt[i].strftime('%b') for i in mt], color=TXT)
 ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(                 # a price tag hides the tick label under it (D-336)
     lambda v, _: '' if any(abs(v - yy) < sep * 0.8 for yy in placed) else f'{v:.2f}'))
 
-fig.text(0.04, 1 - 0.38 / FH, f"{SYM} {A.tf}: patterns as of {last.date}", color='white', fontsize=13, weight='bold')
+fig.text(0.04, 1 - 0.38 / FH, (f"{SYM} {PSX.label()}: patterns as of {PSX.real(last.date)}" if PSX.active() else f"{SYM} {A.tf}: patterns as of {last.date}"), color='white', fontsize=13, weight='bold')
 fig.text(0.04, 1 - 0.62 / FH, f"O {last.o:.2f}  H {last.h:.2f}  L {last.l:.2f}  C {last.c:.2f}   SMA20 {last.sma20:.2f}  SMA50 {last.sma50:.2f}  "
          f"SMA200 {last.sma200:.2f}   ATR(14) {R['atr14']:.2f}   trendlines: {tl['pattern']}", color=TXT, fontsize=8.5)
 leg = [Line2D([], [], color=C_RES, lw=2.2, label='resistance line'), Line2D([], [], color=C_SUP, lw=2.2, label='support line'),
