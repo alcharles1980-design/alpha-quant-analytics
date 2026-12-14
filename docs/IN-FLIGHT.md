@@ -9,6 +9,15 @@ trust `git log` over it.
 
 ---
 
+## Status: IN PROGRESS — Dec 13 2026, evening (v792 shipped; Chart Pattern Scan backend next)
+
+v792: old Chart Pattern Detection page removed; new page Chart Pattern Scan (`#patternscan`, Stage 10) takes a ticker but the scanner is
+not connected (CLAUDE.md §9 v792). **Agreed next steps (Albert, 13 Dec 19:16-20:18 ET; he will say when):** a Cloudflare Container running
+the lab's pattern scan (quant-research-lab `tools/stock_run.py`, daily + weekly + monthly trend states, without the GPL stock_pattern
+library), a Worker in front with results in KV until 4 am ET next day (no Supabase), a daily scan limit (~50), the Alpaca data key as a
+Worker secret, then the page shows the results (headline, trend states, agreement, price map, last 5 candles, weekly view, charts).
+Hourly bars left out (untested in the lab). Est. ~45-75 s a scan; ~200-300 scans a month inside the $5 Workers plan.
+
 ## Status: SHIPPED — Dec 12 2026, evening (v791)
 
 v791: Stock Selection has a "Select a stock list" heading under the title with one line on how the lists are segmented (CLAUDE.md §9 v791). Nothing pending.
