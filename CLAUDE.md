@@ -1922,6 +1922,15 @@ version.json = the v794 build.
 - **A scan crossing 4 am ET** was looked up under the new day and not found. The container now keeps the day the scan started (`day`
   in `/run`); the Worker also looks at the previous day's job for 15 minutes after 4 am and stores the result under the new day.
 
+- **The container never stopped, so it was billed all day.** The server runs as the container's PID 1 and Linux ignores SIGTERM for
+  PID 1 unless the program handles it, so every `stop()` (the old default every 90 s too) did nothing: the container metrics show it up
+  every minute since the first deploy, ~6 GiB allocated (~$39 a month if left; inside the plan's included 25 GiB-hours so far).
+  `server.py` now exits on SIGTERM / SIGINT. Reproduced under `unshare -p` as PID 1: the old server survives SIGTERM, the new one exits.
+  Lesson: a container's main process must handle SIGTERM (or run under an init); check a container really stops in its metrics
+  (`containersMetricsAdaptiveGroups` by minute), not from the stop call.
+- **A deploy does not reach a live Durable Object at once:** the first live test ran the old class code (log "Activity expired,
+  signalling container to stop") until "Durable Object reset because its code was updated" at 03:59 UTC; retest after that line.
+
 **Verified:** a local test of the Worker (fake KV and container; `/tmp/wt/test.mjs` pattern): 20 of 20 (normal, phone away, still
 running, error while away, across 4 am, lost rescan, idle stop); the live v794 Worker fails 8 of them (the control). The container
 server locally: `/jobs` with the day, `/ack` drops a finished job.

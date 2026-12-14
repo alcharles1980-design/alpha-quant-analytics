@@ -36,6 +36,7 @@ export class Scanner extends Container {
         await this.containerFetch(`http://scanner/ack?sym=${encodeURIComponent(jb.sym)}`, { method: 'POST' });
       } catch (e) { busy = true; }        // could not collect it: try again at the next expiry rather than lose it
     }
+    console.log(`scanner idle check: ${(jobs || []).length} job(s); ${busy ? 'staying awake' : 'stopping'}`);
     if (busy) { this.renewActivityTimeout(); return; }
     await this.stop();
   }

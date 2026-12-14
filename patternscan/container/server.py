@@ -157,6 +157,15 @@ class H(BaseHTTPRequestHandler):
         self._send(202, dict(state=j['state'], phase=j.get('phase')))
 
 
+def _bye(signum, frame):
+    # This server is the container's PID 1, and Linux ignores SIGTERM for PID 1 unless the program handles it, so without this
+    # the Worker's stop() never stopped the container: it stayed up, billed on its 6 GiB, all day (found 13 Dec 2026).
+    os._exit(0)
+
+
 if __name__ == '__main__':
+    import signal
+    signal.signal(signal.SIGTERM, _bye)
+    signal.signal(signal.SIGINT, _bye)
     WORK.mkdir(parents=True, exist_ok=True)
     ThreadingHTTPServer(('0.0.0.0', 8080), H).serve_forever()
