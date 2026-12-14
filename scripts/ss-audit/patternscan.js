@@ -14,6 +14,9 @@ let fails = 0, n = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log
   page.on('request', r => { if (/api\.polygon\.io/.test(r.url())) polygon++; });
   await page.route('https://haeqzegdlwryvaecanrn.supabase.co/**', r => { const q = r.request();
     if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) || /rpc\//.test(q.url()) && !/publish|upsert|set_/.test(q.url())) return r.continue(); writes++; return r.abort(); });
+  // v794: the scanner is answered by a stub here (no scan is started); patternscan_scan.js tests the scanner itself
+  await page.route('https://aqa-pattern-scan.alcharles1980.workers.dev/**', r => r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' },
+    contentType: 'application/json', body: JSON.stringify(r.request().method() === 'POST' ? { state: 'error', error: 'stub' } : { state: 'none', used: 0, limit: 50 }) }));
   await page.goto(URL, { waitUntil: 'load' });
   await page.waitForSelector('text=ENTER', { timeout: 30000 }); await page.fill('input', 'BT'); await page.click('text=ENTER'); await page.waitForTimeout(2500);
 
@@ -37,12 +40,12 @@ let fails = 0, n = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log
   ok(/Chart Pattern Scan/.test(await page.innerText('[data-testid=cps-page]')), 'title');
 
   // ticker checks
-  const tryTk = async (v, enter) => { await page.fill('[data-testid=cps-ticker]', v); if (enter) await page.press('[data-testid=cps-ticker]', 'Enter'); else await page.click('[data-testid=cps-scan]'); await page.waitForTimeout(200);
+  const tryTk = async (v, enter) => { await page.fill('[data-testid=cps-ticker]', v); if (enter) await page.press('[data-testid=cps-ticker]', 'Enter'); else await page.click('[data-testid=cps-scan]'); await page.waitForTimeout(700);
     return (await page.$('[data-testid=cps-msg]')) ? page.innerText('[data-testid=cps-msg]') : ''; };
   ok(/Type a ticker/.test(await tryTk('', false)), 'empty -> asks for a ticker');
   ok(/not a US stock/.test(await tryTk('NVDA1', false)), 'NVDA1 refused');
-  ok(/BRK\.B cannot be scanned/.test(await tryTk('brk-b', false)), 'brk-b -> BRK.B, not connected message');
-  ok(/NVDA cannot be scanned/.test(await tryTk('nvda', true)), 'Enter key scans; nvda upper-cased');
+  ok(/^BRK\.B: stub/.test(await tryTk('brk-b', false)), 'brk-b -> BRK.B sent to the scanner');
+  ok(/^NVDA: stub/.test(await tryTk('nvda', true)), 'Enter key scans; nvda upper-cased');
   ok(await page.inputValue('[data-testid=cps-ticker]') === 'NVDA', 'input upper-cases as typed');
 
   // the old route draws nothing, and no Polygon requests (the old page used Polygon)
