@@ -79,12 +79,15 @@ def run(args):
     subprocess.run([sys.executable] + args, cwd=HERE, check=True)
 
 
-def last_done(day=None):
-    """The latest completed session (20:00 ET passed) on or before `day`, and the one before it."""
+def last_done(day=None, start=None):
+    """The latest completed session (20:00 ET passed) on or before `day`, and the one before it. The list covers the 20 calendar days
+    before `day`, or from `start` when that is earlier (16 Dec 2026: a 20-bot-day catch-up spans ~28 calendar days and was refused)."""
     import scan_orig as S
     now = pd.Timestamp.now(tz='America/New_York')
     end = pd.Timestamp(day).date() if day else now.date()
-    cal = [str(d) for d in S.cal(end - dt.timedelta(days=20), end)]
+    a = end - dt.timedelta(days=20)
+    if start: a = min(a, pd.Timestamp(start).date())
+    cal = [str(d) for d in S.cal(a, end)]
     done = [d for d in cal if pd.Timestamp(d).tz_localize('America/New_York') + pd.Timedelta(hours=20) <= now]
     return done[-1], done[-2], done
 
@@ -308,7 +311,7 @@ def beta(day_arg=None, names_arg=None):
     import beta_rank as BR
     days = [x.strip() for x in (day_arg or '').split(',') if x.strip()]
     if len(days) > 1:
-        done = last_done(max(days))[2]; sessions = sorted(set(days))
+        done = last_done(max(days), min(days))[2]; sessions = sorted(set(days))
         if not set(sessions) <= set(done): raise RuntimeError(f'beta: {sorted(set(sessions) - set(done))} are not finished bot days')
     else:
         sessions = last_done(days[0] if days else None)[2][-2:]
