@@ -1915,6 +1915,18 @@ which resolved the long-open "VWAP draws nothing" report) and print the real ses
 > point about what each check is blind to: passing every automated check says nothing about
 > whether the document is readable in the order a human will read it.
 
+### OPS — Beta catch-ups for new names refused since 12 Dec; fixed (Dec 16 2026; no app version)
+
+**User request** (Wed 16 Dec, 22:57 ET): "Which jobs on GitHub have failed?" Failed runs since 3 Dec: 15 `cycles.yml` mode=beta runs (12-16 Dec),
+one real cause; the rest one-offs, each job green since (`beta-live` 503 from get_app_client_keys on 15 Dec and CHTR refused once on 14 Dec,
+`wholeday` 12 Dec asked for a session outside its 260, `gamma` publish 504 and Yahoo writes on 11 Dec, Chart Pattern Scan deploy before the
+token permission on 14 Dec, `chop` 7 Dec, three `gamma` 3-4 Dec, the 5 Dec Saturday run fixed in v773).
+- **Cause:** `ops.tracked_fill_beta` (v771) asks for a name's 20 newest bot days (~28 calendar days), while `run_cycles.last_done()` listed
+  only the 20 calendar days before the last one, so every catch-up was refused ("are not finished bot days"), re-run twice by
+  `ops.cycles_failure_check` and given up (an urgent push each day). CHTR, CMG, HONA, MDY, MOD, RBLX and VT had no 20-day Beta history.
+- **Fix** (commit `26a1cf1`): `last_done(day, start)` covers from the first requested day. The failing list of 16 Dec is refused by the old code
+  and accepted by the new (stubbed calendar); the nightly's last two days unchanged. Catch-up run 49972015224: 140 of 140 rows published and read back.
+
 ### v796 — Chart Pattern Scan: intraday trend windows calibrated (EXP-0322) (Dec 14 2026)
 
 **User request** (Mon 14 Dec, 00:08 ET), answering "Should I calibrate the trend windows for the 30-minute, 1-hour and 4-hour charts the
